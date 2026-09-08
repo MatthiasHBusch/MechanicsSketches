@@ -208,6 +208,7 @@ COMPONENT_FACTORIES = {
     "wall_hatching": ms_elements.make_wall_hatching,
     "angle_arc": ms_elements.make_angle_arc,
     "right_angle_marker": ms_elements.make_right_angle_marker,
+    "spring": ms_elements.make_spring,
     "torsion_spring": ms_elements.make_torsion_spring,
     "leader_line": ms_elements.make_leader_line,
 }
@@ -251,6 +252,7 @@ COMPONENT_ADD_FUNCTIONS = {
     "wall_hatching": "add_wall_hatching",
     "angle_arc": "add_angle_arc",
     "right_angle_marker": "add_right_angle_marker",
+    "spring": "add_spring",
     "torsion_spring": "add_torsion_spring",
     "leader_line": "add_leader_line",
 }

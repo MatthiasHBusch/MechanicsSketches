@@ -297,6 +297,13 @@ Same visual style as the hatching under the support symbols — for spring found
 | `add_dimension_arrow_pp(sketch, ax, ay, bx, by, scale_factor, annotation, fontsize_scale, fontsize, ...)` | Dimension arrow between two points (computes center, length, angle) | A→B direction |
 | `add_dimension_thickness_pp(sketch, ax, ay, bx, by, scale_factor, annotation, fontsize_scale, fontsize, ...)` | Thickness dimension between two points (computes center, distance, angle) | A→B direction |
 
+#### Springs
+
+| Function | German Name | Description |
+|----------|-------------|-------------|
+| `make_spring(ax, ay, bx, by, scale_factor, coils=6, width=1.2, lead=0.5, style="zigzag", linewidth=None, layer=5, annotation, fontsize_scale, fontsize, offsetx, offsety, rotate_annotation)` | Feder (linear) | Linear tension/compression spring A→B (endpoint form like `add_dimension_arrow_pp`): straight lead, `coils` full oscillations, straight lead. Both ends land exactly on A and B. `coils` = full oscillations (a zigzag coil has **two** apexes). `width` = peak-to-peak width, `lead` = length of the straight end pieces, both in units of `scale_factor`; `lead` is clamped to L/4 for short springs. `style`: `"zigzag"` (default, triangular wave) or `"helix"` (sinusoidal, 24 samples per coil). `linewidth=None` → `0.05 * scale_factor`, an explicit value overrides it (as in `make_line`). Label (e.g. `"$c$"`) beside the spring at mid-length, upright. |
+| `add_spring(sketch, ..., name="")` | | Add to sketch with group wrapper |
+
 #### Angle & Pointer Annotations
 
 | Function | German Name | Description |
@@ -687,6 +694,17 @@ add_angle_arc(sketch, cx=0, cy=0, radius=3*S, theta1=0, theta2=90,
 add_right_angle_marker(sketch, cx=0, cy=0, angle_deg=0, scale_factor=S)
 add_right_angle_marker(sketch, cx=5*S, cy=0, angle_deg=0, scale_factor=S, style="square")
 
+# Linear spring from a body down to the ground hatching
+add_spring(sketch, 0, 0, 0, -6*S, scale_factor=S, coils=7, annotation=r"$c$")
+add_ground_hatching(sketch, 0, -6*S, length=4*S, scale_factor=S*0.5)
+
+# Sinusoidal "Schraubenfeder" look, wider, in any direction
+add_spring(sketch, 0, 0, 5*S, 3*S, scale_factor=S, coils=5,
+           style="helix", width=1.6)
+
+# Sheet working in printed pt: keep the API geometry, pull the linewidth
+add_spring(sketch, 0, 0, 0, -45, scale_factor=S, coils=7, linewidth=0.75)
+
 # Torsion spring around a hinge with spring-constant label
 add_torsion_spring(sketch, cx=0, cy=0, scale_factor=S, annotation=r"$c$")
 
@@ -864,6 +882,7 @@ COMPONENT_FACTORIES = {
     "wall_hatching": make_wall_hatching,
     "angle_arc": make_angle_arc,
     "right_angle_marker": make_right_angle_marker,
+    "spring": make_spring,
     "torsion_spring": make_torsion_spring,
     "leader_line": make_leader_line,
 }

@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.4.0] - 2026-09-08
+
+### Added
+- `spring` element: linear tension/compression spring (Zug-/Druckfeder) A→B —
+  straight lead, `coils` full oscillations, straight lead; `style="zigzag"`
+  (default) or `"helix"`, `linewidth` override for sheets working in printed pt
+- `polyline` and `ellipse` primitives; `linestyle` for circle/arc/polygon/rectangle
+- `ground_hatching` / `wall_hatching`: free-standing hatching in support style
+- `angle_arc`, `right_angle_marker`: angle annotations
+- `torsion_spring` element: spiral torsion spring around a point (Drehfeder)
+- `leader_line` element: pointer line, `"straight"` / `"squiggle"` / `"bezier"`
+- `arrow_length` parameter for `force` / `force_pull`
+- `abs_length_ax1` / `abs_length_ax2` for `coordinate_system`
+
 ## [1.3.0] - 2026-05-08
 
 ### Added

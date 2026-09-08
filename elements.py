@@ -1971,6 +1971,126 @@ def add_right_angle_marker(sketch, cx, cy, angle_deg=0.0, scale_factor=1.0, styl
     add_to_sketch(sketch, group)
     return group
 
+# --- Feder (linear) -------------------------------------------------------------
+
+def make_spring(ax, ay, bx, by, scale_factor=1.0, coils=6, width=1.2, lead=0.5,
+                style="zigzag", linewidth=None, layer=5, annotation="",
+                fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
+                rotate_annotation=0):
+    """Creates a linear tension/compression spring (Zug-/Druckfeder) A -> B.
+
+    The spring runs along the straight line from A to B: a straight lead
+    piece of length ``lead``, then ``coils`` full oscillations of the
+    peak-to-peak width ``width``, then a second straight lead piece. Both
+    endpoints lie exactly on A and B, so the element can be attached
+    directly to a body and a foundation.
+
+    Args:
+        ax, ay: Start point A (e.g. on the body).
+        bx, by: End point B (e.g. on the ground hatching).
+        scale_factor: Uniform scale for width, lead and linewidth
+                      (NOT for the length, which follows A and B).
+        coils: Number of full oscillations (Windungen) between the leads.
+               A zigzag coil has two apexes, so coils=6 gives 12 apexes.
+        width: Peak-to-peak width of the spring in units of scale_factor.
+        lead: Length of the straight end pieces in units of scale_factor.
+              Reduced automatically if the spring is too short.
+        style: "zigzag" (default, triangular wave — the usual symbol in
+               German engineering mechanics) or "helix" (sinusoidal,
+               "Schraubenfeder" look).
+        linewidth: Absolute linewidth override. Default None =
+                   0.05 * scale_factor (like the other elements).
+        layer: Layer/z-order.
+        annotation: Label text (LaTeX supported, e.g. the spring constant
+                    "$c$"), placed beside the spring at mid-length.
+        fontsize_scale: Relative font size multiplier.
+        fontsize: Absolute font size override (overrides fontsize_scale).
+        offsetx, offsety: Extra offset for the annotation position.
+        rotate_annotation: Absolute label rotation in degrees (default 0 =
+                           upright, independent of the spring direction).
+    """
+    if style not in ("zigzag", "helix"):
+        raise ValueError(f"Unknown spring style: '{style}' "
+                         f"(expected 'zigzag' or 'helix')")
+
+    dx, dy = bx - ax, by - ay
+    total = math.hypot(dx, dy)
+    if total < 1e-12:
+        return []
+    angle_deg = math.degrees(math.atan2(dy, dx))
+
+    base_lw = 0.05
+    lw = base_lw * scale_factor if linewidth is None else linewidth
+
+    # Local frame: A at the origin, B on the +x axis.
+    length = total / scale_factor
+    n_coils = max(1, int(round(coils)))
+    amp = 0.5 * width
+    # Keep a usable zigzag section even for very short springs.
+    lead = min(lead, 0.25 * length)
+    x_a, x_b = lead, length - lead
+
+    points = [(0.0, 0.0), (x_a, 0.0)]
+    if style == "zigzag":
+        n_apex = 2 * n_coils
+        for k in range(n_apex):
+            t = (k + 0.5) / n_apex
+            points.append((x_a + (x_b - x_a) * t, amp if k % 2 == 0 else -amp))
+    else:  # "helix"
+        n_seg = 24 * n_coils
+        for i in range(1, n_seg):
+            t = i / n_seg
+            points.append((x_a + (x_b - x_a) * t,
+                           amp * math.sin(2 * math.pi * n_coils * t)))
+    points += [(x_b, 0.0), (length, 0.0)]
+
+    primitives = [make_polyline(points, base_lw, layer)]
+
+    primitives = scale(primitives, 0, 0, scale_factor, scale_linewidth=True)
+    primitives = rotate(primitives, 0, 0, angle_deg)
+    primitives = translate(primitives, ax, ay)
+    # Apply the linewidth override / default after scaling (scale_linewidth
+    # would otherwise multiply an explicitly given value again).
+    for prim in primitives:
+        prim["lw"] = lw
+
+    if annotation != "":
+        # fontsize is absolute (final size after scaling), fontsize_scale is relative
+        fs = fontsize / scale_factor if fontsize is not None else fontsize_scale
+        text = make_text(0.5 * length, amp + 0.9, annotation, fs, 10)
+        text = scale(text, 0, 0, scale_factor, scale_linewidth=True)
+        text = rotate(text, 0, 0, angle_deg)
+        text = translate(text, ax + offsetx, ay + offsety)
+        # Keep the label upright unless a rotation is requested explicitly
+        text = rotate(text, text["x"], text["y"], rotate_annotation - angle_deg)
+        primitives.append(text)
+
+    return primitives
+
+def add_spring(sketch, ax, ay, bx, by, scale_factor=1.0, coils=6, width=1.2, lead=0.5,
+               style="zigzag", linewidth=None, layer=5, annotation="",
+               fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
+               rotate_annotation=0, name=""):
+    objects = make_spring(ax=ax, ay=ay, bx=bx, by=by, scale_factor=scale_factor,
+                          coils=coils, width=width, lead=lead, style=style,
+                          linewidth=linewidth, layer=layer, annotation=annotation,
+                          fontsize_scale=fontsize_scale, fontsize=fontsize,
+                          offsetx=offsetx, offsety=offsety,
+                          rotate_annotation=rotate_annotation)
+    if name == "":
+        name = f"Feder ({ax}, {ay}) -> ({bx}, {by}), {coils} Wdg."
+    group = make_group(objects, name)
+    group["c_type"] = "spring"
+    group["c_params"] = {"ax": ax, "ay": ay, "bx": bx, "by": by,
+                         "scale_factor": scale_factor, "coils": coils,
+                         "width": width, "lead": lead, "style": style,
+                         "linewidth": linewidth, "layer": layer,
+                         "annotation": annotation, "fontsize_scale": fontsize_scale,
+                         "fontsize": fontsize, "offsetx": offsetx, "offsety": offsety,
+                         "rotate_annotation": rotate_annotation}
+    add_to_sketch(sketch, group)
+    return group
+
 # --- Drehfeder ------------------------------------------------------------------
 
 def make_torsion_spring(cx, cy, turns=2.5, r0=0.18, dr=0.16, angle_deg=90.0,

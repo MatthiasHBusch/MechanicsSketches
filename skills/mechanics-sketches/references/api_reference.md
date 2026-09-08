@@ -232,6 +232,32 @@ add_coordinate_system(sketch, cx, cy, angle_deg=0, scale_factor=1.0,
 #                   size, independent of scale_factor). Default: 3.0 * scale_factor.
 ```
 
+### Springs
+
+```python
+add_spring(sketch, ax, ay, bx, by, scale_factor=1.0, coils=6, width=1.2,
+           lead=0.5, style="zigzag", linewidth=None, layer=5, annotation="",
+           fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
+           rotate_annotation=0, name="")
+# Linear tension/compression spring (Zug-/Druckfeder) from A to B, any
+# direction. Straight lead — coils full oscillations — straight lead; the
+# endpoints land exactly on A and B, so it attaches to a body and a ground
+# hatching without a gap. The length follows from A/B; scale_factor scales
+# only width, lead and linewidth.
+# coils: full oscillations (Windungen). A zigzag coil has TWO apexes.
+# width: peak-to-peak width in units of scale_factor.
+# lead:  straight end pieces in units of scale_factor (clamped to L/4).
+# style: "zigzag" (default, triangular wave) or "helix" (sinusoidal).
+# linewidth: absolute override; default None = 0.05 * scale_factor.
+# annotation: spring constant (e.g. r"$c$"), beside the spring at mid-length.
+
+add_torsion_spring(sketch, cx, cy, turns=2.5, r0=0.18, dr=0.16, angle_deg=90.0,
+                   scale_factor=1.0, annotation="", fontsize_scale=1,
+                   fontsize=None, offsetx=0.0, offsety=0.0, name="")
+# Torsion spring (Drehfeder): CCW spiral around a point, e.g. a hinge.
+# r0 = start radius, dr = radius growth per turn (local units * scale_factor).
+```
+
 ### Text
 
 ```python

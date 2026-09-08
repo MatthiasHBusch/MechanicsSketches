@@ -181,6 +181,12 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_visual_benchmarks.py -v
 | Dimension | `add_dimension_arrow()` | Double-headed measuring arrow |
 | Thickness | `add_dimension_thickness()` | Inward-pointing dimension |
 | Coord. system | `add_coordinate_system()` | x-y-z axis indicator |
+| Spring | `add_spring()` | Linear tension/compression spring A→B (zigzag or helix) |
+| Torsion spring | `add_torsion_spring()` | Spiral torsion spring around a point (Drehfeder) |
+| Hatching | `add_ground_hatching()` / `add_wall_hatching()` | Free-standing hatching in support style |
+| Angle arc | `add_angle_arc()` | Angle annotation with arrowhead and label |
+| Right angle | `add_right_angle_marker()` | Right-angle corner symbol |
+| Leader line | `add_leader_line()` | Pointer line (straight / squiggle / bezier) |
 
 Each component has a `make_*` variant that returns primitives without adding to a sketch.
 
