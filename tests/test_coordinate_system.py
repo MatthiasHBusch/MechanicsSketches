@@ -59,5 +59,44 @@ def test_coordinate_system_offsets():
     print(f"Written: {out}")
 
 
+def test_coordinate_system_abs_lengths():
+    """Absolute axis lengths: arrow tips must land at cx + abs_length_ax1 etc.,
+    independent of scale_factor."""
+    from MechanicsSketches.elements import make_coordinate_system
+
+    for S in [10, 30, 60]:
+        prims = make_coordinate_system(cx=100, cy=50, scale_factor=S,
+                                       abs_length_ax1=120, abs_length_ax2=90)
+        # Arrowhead tips are polygon points; find max extent along x and y.
+        xs = [p for o in prims if o["type"] == "polygon" for p, _ in o["points"]]
+        ys = [p for o in prims if o["type"] == "polygon" for _, p in o["points"]]
+        # Tip = shaft end + arrowhead (0.5 local units * S past the shaft)
+        assert abs(max(xs) - (100 + 120 + 0.5 * S)) < 1e-6, f"S={S}: ax1 tip {max(xs)}"
+        assert abs(max(ys) - (50 + 90 + 0.5 * S)) < 1e-6, f"S={S}: ax2 tip {max(ys)}"
+
+    # Default behaviour unchanged: length 3.0 * scale_factor
+    prims = make_coordinate_system(cx=0, cy=0, scale_factor=30)
+    xs = [p for o in prims if o["type"] == "polygon" for p, _ in o["points"]]
+    assert abs(max(xs) - (3.0 * 30 + 0.5 * 30)) < 1e-6
+
+
+def test_coordinate_system_abs_lengths_visual():
+    sketch = create_sketch("Coordinate System Absolute Lengths")
+    S = 30
+    for i, (l1, l2) in enumerate([(None, None), (60, 60), (150, 90), (90, 180)]):
+        cx = i * 300
+        add_coordinate_system(sketch, cx=cx, cy=0, scale_factor=S,
+                              abs_length_ax1=l1, abs_length_ax2=l2)
+        add_to_sketch(sketch, make_text(cx, -120, f"abs: ax1={l1}, ax2={l2}",
+                                        fontsize=12, ha="center", va="top"))
+
+    from MechanicsSketches.qt_renderer import render
+    out = os.path.join(OUTPUT_DIR, "debug_coordinate_system_abs_length_qt.pdf")
+    render(sketch, filename=out)
+    print(f"Written: {out}")
+
+
 if __name__ == "__main__":
     test_coordinate_system_offsets()
+    test_coordinate_system_abs_lengths()
+    test_coordinate_system_abs_lengths_visual()

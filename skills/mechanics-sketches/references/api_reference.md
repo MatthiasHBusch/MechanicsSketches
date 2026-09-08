@@ -223,10 +223,13 @@ add_dimension_thickness_pp(sketch, ax, ay, bx, by, scale_factor=1.0,
 add_coordinate_system(sketch, cx, cy, angle_deg=0, scale_factor=1.0,
                       ax1="$x$", ax2="$y$", ax3="$z$",
                       last_axis_out_of_image=True,
-                      fontsize_scale=1.0, fontsize=None, rotate_annotation=False, name="")
+                      fontsize_scale=1.0, fontsize=None, rotate_annotation=False, name="",
+                      abs_length_ax1=None, abs_length_ax2=None)
 # angle_deg=0 → ax1 points right, ax2 points up.
 # last_axis_out_of_image=True → dot (⊙), False → cross (⊗).
 # fontsize: absolute font size in points. Final rendered size regardless of scale_factor.
+# abs_length_ax1/2: absolute axis-arrow lengths in scene units (final rendered
+#                   size, independent of scale_factor). Default: 3.0 * scale_factor.
 ```
 
 ### Text

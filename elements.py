@@ -1,6 +1,7 @@
 import math
 from .base import (
     make_line, make_circle, make_rectangle, make_polygon, make_arc, make_text,
+    make_polyline, make_ellipse,
     scale, rotate, translate,
     add_to_sketch, make_group
 )
@@ -285,6 +286,102 @@ def add_hinge(sketch, cx=0.0, cy=0.0, scale_factor=1.0, name=""):
     group = make_group(objects, name)
     group["c_type"] = "hinge"
     group["c_params"] = {"cx": cx, "cy": cy, "scale_factor": scale_factor}
+    add_to_sketch(sketch, group)
+    return group
+
+# --- Schraffuren (Boden / Wand) -------------------------------------------------
+
+def _make_hatching(length, up=False):
+    """Internal: hatching baseline along x from -length/2 to +length/2 at y=0
+    with 45-degree hatching strokes, in local (unscaled) coordinates.
+
+    Style (stroke length, spacing, linewidths) matches the hatching used by
+    make_pinned_support / make_roller_support / make_fixed_support.
+
+    Args:
+        length: Baseline length in local units.
+        up: False (default) = strokes below the baseline (ground below),
+            True = strokes above the baseline (mirrored).
+    """
+    hatching_distance = 0.6
+    hatching_length = 0.6
+    base_lw = 0.05
+    primitives = [make_line(-length/2, 0, length/2, 0, base_lw, 3)]
+    dy = hatching_length if up else -hatching_length
+    x = -length/2 + hatching_length
+    while x <= length/2 + 1e-9:
+        primitives.append(make_line(x, 0, x - hatching_length, dy, 0.5 * base_lw, 3))
+        x += hatching_distance
+    return primitives
+
+def make_ground_hatching(cx, cy, length, angle_deg=0.0, scale_factor=1.0, up=False):
+    """Creates a free-standing ground hatching (baseline + 45-degree strokes).
+
+    A horizontal line with hatching strokes below it, in the same style as the
+    hatching under pinned/roller supports. Use it for spring foundations,
+    guides, or any rigid environment that is not covered by a support symbol.
+
+    At angle_deg=0, the baseline is horizontal with strokes pointing down-left.
+
+    Args:
+        cx, cy: Center of the baseline.
+        length: Baseline length in coordinate units (divided by scale_factor internally).
+        angle_deg: Rotation in degrees. 0 = horizontal ground below the line.
+        scale_factor: Uniform scale (controls stroke length/spacing/linewidth).
+        up: If True, the strokes point upward instead (ground above the line).
+    """
+    primitives = _make_hatching(length / scale_factor, up=up)
+
+    primitives = scale(primitives, 0, 0, scale_factor, scale_linewidth=True)
+    primitives = rotate(primitives, 0, 0, angle_deg)
+    primitives = translate(primitives, cx, cy)
+
+    return primitives
+
+def add_ground_hatching(sketch, cx, cy, length, angle_deg=0.0, scale_factor=1.0, up=False, name=""):
+    objects = make_ground_hatching(cx=cx, cy=cy, length=length, angle_deg=angle_deg, scale_factor=scale_factor, up=up)
+    if name == "":
+        name = f"Bodenschraffur ({cx}, {cy}, {length}, {angle_deg}°)"
+    group = make_group(objects, name)
+    group["c_type"] = "ground_hatching"
+    group["c_params"] = {"cx": cx, "cy": cy, "length": length, "angle_deg": angle_deg, "scale_factor": scale_factor, "up": up}
+    add_to_sketch(sketch, group)
+    return group
+
+def make_wall_hatching(cx, cy, length, angle_deg=0.0, scale_factor=1.0, side="left"):
+    """Creates a free-standing wall hatching (vertical baseline + 45-degree strokes).
+
+    A vertical line with hatching strokes to one side, in the same style as
+    make_fixed_support. Use it for walls beside a structure (guides, clamped
+    edges) where the fixed-support component does not fit.
+
+    At angle_deg=0, the baseline is vertical with strokes to the left
+    (side="left", matching add_fixed_support at angle_deg=0).
+
+    Args:
+        cx, cy: Center of the baseline.
+        length: Baseline length in coordinate units (divided by scale_factor internally).
+        angle_deg: Additional rotation in degrees.
+        scale_factor: Uniform scale (controls stroke length/spacing/linewidth).
+        side: "left" (default) = wall material on the left of the line,
+              "right" = mirrored.
+    """
+    primitives = _make_hatching(length / scale_factor, up=(side == "right"))
+
+    primitives = scale(primitives, 0, 0, scale_factor, scale_linewidth=True)
+    # -90°: baseline becomes vertical; ground-below becomes hatching-left
+    primitives = rotate(primitives, 0, 0, -90.0 + angle_deg)
+    primitives = translate(primitives, cx, cy)
+
+    return primitives
+
+def add_wall_hatching(sketch, cx, cy, length, angle_deg=0.0, scale_factor=1.0, side="left", name=""):
+    objects = make_wall_hatching(cx=cx, cy=cy, length=length, angle_deg=angle_deg, scale_factor=scale_factor, side=side)
+    if name == "":
+        name = f"Wandschraffur ({cx}, {cy}, {length}, {angle_deg}°)"
+    group = make_group(objects, name)
+    group["c_type"] = "wall_hatching"
+    group["c_params"] = {"cx": cx, "cy": cy, "length": length, "angle_deg": angle_deg, "scale_factor": scale_factor, "side": side}
     add_to_sketch(sketch, group)
     return group
 
@@ -575,7 +672,7 @@ def add_arrow(sketch, cx=0.0, cy=0.0, length=1.0, angle_deg=0.0, scale_factor=1.
     add_to_sketch(sketch, group)
     return group
 
-def make_force(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, tip_at_surface=False):
+def make_force(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, tip_at_surface=False, arrow_length=3.0):
     """Creates a force arrow pointing toward the application point.
 
     At angle_deg=0, the force points downward (arrow tip near the beam,
@@ -591,7 +688,7 @@ def make_force(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", f
                     If False (default), there is a small gap between the
                     tip and the application point (suitable for beams).
     """
-    arrow_length = 3.0
+    # arrow_length: total arrow length (head + shaft) in units of scale_factor (default 3.0)
     arrow_head_length = 0.7
     arrow_head_width = 0.5
     dy_c = 0.1 if tip_at_surface else 0.5
@@ -615,8 +712,8 @@ def make_force(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", f
 
     return primitives
 
-def add_force(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, tip_at_surface=False):
-    objects = make_force(cx=cx, cy=cy, angle_deg=angle_deg, scale_factor=scale_factor, annotation=annotation, fontsize_scale=fontsize_scale, fontsize=fontsize, offsetx=offsetx, offsety=offsety, rotate_annotation=rotate_annotation, tip_at_surface=tip_at_surface)
+def add_force(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, tip_at_surface=False, arrow_length=3.0):
+    objects = make_force(cx=cx, cy=cy, angle_deg=angle_deg, scale_factor=scale_factor, annotation=annotation, fontsize_scale=fontsize_scale, fontsize=fontsize, offsetx=offsetx, offsety=offsety, rotate_annotation=rotate_annotation, tip_at_surface=tip_at_surface, arrow_length=arrow_length)
     if name == "":
         name = f"Kraft ({cx}, {cy}, {angle_deg}°, {scale_factor})"
     group = make_group(objects, name)
@@ -625,7 +722,7 @@ def add_force(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", 
     add_to_sketch(sketch, group)
     return group
 
-def make_force_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0):
+def make_force_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, arrow_length=3.0):
     """Creates a pulling force arrow anchored at the structural contact point.
 
     Unlike make_force (where cx/cy is near the arrowhead), here cx/cy is
@@ -647,8 +744,7 @@ def make_force_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation=
     """
     # Geometry constants (must match make_force)
     dy_c = 0.5
-    arrow_length = 3.0
-    total_h = dy_c + arrow_length  # 3.5
+    total_h = dy_c + arrow_length
 
     theta = math.radians(angle_deg)
     sin_t = math.sin(theta)
@@ -665,7 +761,7 @@ def make_force_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation=
     cy_int = cy + shift_y
 
     # Generate force arrow without annotation (we reposition it ourselves)
-    primitives = make_force(cx_int, cy_int, angle_deg, scale_factor)
+    primitives = make_force(cx_int, cy_int, angle_deg, scale_factor, arrow_length=arrow_length)
 
     if annotation != "":
         # Place annotation near the arrowhead (tip), which is far from the
@@ -682,8 +778,8 @@ def make_force_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation=
 
     return primitives
 
-def add_force_pull(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0):
-    objects = make_force_pull(cx=cx, cy=cy, angle_deg=angle_deg, scale_factor=scale_factor, annotation=annotation, fontsize_scale=fontsize_scale, fontsize=fontsize, offsetx=offsetx, offsety=offsety, rotate_annotation=rotate_annotation)
+def add_force_pull(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, arrow_length=3.0):
+    objects = make_force_pull(cx=cx, cy=cy, angle_deg=angle_deg, scale_factor=scale_factor, annotation=annotation, fontsize_scale=fontsize_scale, fontsize=fontsize, offsetx=offsetx, offsety=offsety, rotate_annotation=rotate_annotation, arrow_length=arrow_length)
     if name == "":
         name = f"Zugkraft ({cx}, {cy}, {angle_deg}°, {scale_factor})"
     group = make_group(objects, name)
@@ -1489,7 +1585,7 @@ def add_pressure(sketch, cx=0.0, cy=0.0, scale_factor=1.0, n=8, annotation="", f
 
 # --- Dimensions & Coordinate System -------------------------------------------
 
-def make_coordinate_system(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, ax1="$x$", ax2="$y$", ax3="$z$", last_axis_out_of_image=True, fontsize_scale=1, fontsize=None, rotate_annotation=0, offset_ax1_x=0.0, offset_ax1_y=0.0, offset_ax2_x=0.0, offset_ax2_y=0.0, offset_ax3_x=0.0, offset_ax3_y=0.0):
+def make_coordinate_system(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, ax1="$x$", ax2="$y$", ax3="$z$", last_axis_out_of_image=True, fontsize_scale=1, fontsize=None, rotate_annotation=0, offset_ax1_x=0.0, offset_ax1_y=0.0, offset_ax2_x=0.0, offset_ax2_y=0.0, offset_ax3_x=0.0, offset_ax3_y=0.0, abs_length_ax1=None, abs_length_ax2=None):
     """Creates a coordinate system with two in-plane axes and an optional third axis.
 
     At angle_deg=0, ax1 points right (+x) and ax2 points up (+y).
@@ -1500,8 +1596,16 @@ def make_coordinate_system(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, ax1=
         ax1, ax2, ax3: Axis labels (LaTeX supported). Set ax3="" to hide.
         last_axis_out_of_image: True = dot (out of plane), False = cross (into plane).
         scale_factor: Uniform scale.
+        abs_length_ax1: Absolute length of the ax1 arrow in scene units (final
+                    rendered size, independent of scale_factor). When set,
+                    overrides the default length (3.0 x scale_factor).
+        abs_length_ax2: Absolute length of the ax2 arrow in scene units.
     """
     arrow_length = 3.0
+    # Absolute lengths are final scene sizes; the whole system is scaled by
+    # scale_factor at the end, so divide here (same convention as fixed_support).
+    arrow_length_1 = abs_length_ax1 / scale_factor if abs_length_ax1 is not None else arrow_length
+    arrow_length_2 = abs_length_ax2 / scale_factor if abs_length_ax2 is not None else arrow_length
     # linewidth
     base_lw = 0.05
     # fontsize is absolute (final size after all scaling), so divide by scale_factor
@@ -1513,10 +1617,10 @@ def make_coordinate_system(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, ax1=
 
     # Build arrows WITHOUT label offsets — offsets are applied after the
     # rotation by angle_deg so they always act in the unrotated scene frame.
-    arr1 = make_arrow(0, 0, arrow_length, 0, annotation=ax1,
+    arr1 = make_arrow(0, 0, arrow_length_1, 0, annotation=ax1,
                       fontsize_scale=fontsize_scale, fontsize=arrow_fontsize,
                       rotate_annotation=rotate_annotation)
-    arr2 = make_arrow(0, 0, arrow_length, 90, annotation=ax2,
+    arr2 = make_arrow(0, 0, arrow_length_2, 90, annotation=ax2,
                       fontsize_scale=fontsize_scale, fontsize=arrow_fontsize,
                       rotate_annotation=rotate_annotation)
 
@@ -1563,13 +1667,13 @@ def make_coordinate_system(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, ax1=
 
     return primitives
 
-def add_coordinate_system(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, ax1="$x$", ax2="$y$", ax3="$z$", last_axis_out_of_image=True, fontsize_scale=1, fontsize=None, name="", rotate_annotation=0, offset_ax1_x=0.0, offset_ax1_y=0.0, offset_ax2_x=0.0, offset_ax2_y=0.0, offset_ax3_x=0.0, offset_ax3_y=0.0):
-    objects = make_coordinate_system(cx=cx, cy=cy, angle_deg=angle_deg, scale_factor=scale_factor, ax1=ax1, ax2=ax2, ax3=ax3, last_axis_out_of_image=last_axis_out_of_image, fontsize_scale=fontsize_scale, fontsize=fontsize, rotate_annotation=rotate_annotation, offset_ax1_x=offset_ax1_x, offset_ax1_y=offset_ax1_y, offset_ax2_x=offset_ax2_x, offset_ax2_y=offset_ax2_y, offset_ax3_x=offset_ax3_x, offset_ax3_y=offset_ax3_y)
+def add_coordinate_system(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, ax1="$x$", ax2="$y$", ax3="$z$", last_axis_out_of_image=True, fontsize_scale=1, fontsize=None, name="", rotate_annotation=0, offset_ax1_x=0.0, offset_ax1_y=0.0, offset_ax2_x=0.0, offset_ax2_y=0.0, offset_ax3_x=0.0, offset_ax3_y=0.0, abs_length_ax1=None, abs_length_ax2=None):
+    objects = make_coordinate_system(cx=cx, cy=cy, angle_deg=angle_deg, scale_factor=scale_factor, ax1=ax1, ax2=ax2, ax3=ax3, last_axis_out_of_image=last_axis_out_of_image, fontsize_scale=fontsize_scale, fontsize=fontsize, rotate_annotation=rotate_annotation, offset_ax1_x=offset_ax1_x, offset_ax1_y=offset_ax1_y, offset_ax2_x=offset_ax2_x, offset_ax2_y=offset_ax2_y, offset_ax3_x=offset_ax3_x, offset_ax3_y=offset_ax3_y, abs_length_ax1=abs_length_ax1, abs_length_ax2=abs_length_ax2)
     if name == "":
         name = f"Koordinatensystem ({cx}, {cy}, {angle_deg}°)"
     group = make_group(objects, name)
     group["c_type"] = "coordinate_system"
-    group["c_params"] = {"cx": cx, "cy": cy, "angle_deg": angle_deg, "scale_factor": scale_factor, "ax1": ax1, "ax2": ax2, "ax3": ax3, "last_axis_out_of_image": last_axis_out_of_image, "fontsize_scale": fontsize_scale, "fontsize": fontsize, "rotate_annotation": rotate_annotation, "offset_ax1_x": offset_ax1_x, "offset_ax1_y": offset_ax1_y, "offset_ax2_x": offset_ax2_x, "offset_ax2_y": offset_ax2_y, "offset_ax3_x": offset_ax3_x, "offset_ax3_y": offset_ax3_y}
+    group["c_params"] = {"cx": cx, "cy": cy, "angle_deg": angle_deg, "scale_factor": scale_factor, "ax1": ax1, "ax2": ax2, "ax3": ax3, "last_axis_out_of_image": last_axis_out_of_image, "fontsize_scale": fontsize_scale, "fontsize": fontsize, "rotate_annotation": rotate_annotation, "offset_ax1_x": offset_ax1_x, "offset_ax1_y": offset_ax1_y, "offset_ax2_x": offset_ax2_x, "offset_ax2_y": offset_ax2_y, "offset_ax3_x": offset_ax3_x, "offset_ax3_y": offset_ax3_y, "abs_length_ax1": abs_length_ax1, "abs_length_ax2": abs_length_ax2}
     add_to_sketch(sketch, group)
     return group
 
@@ -1736,6 +1840,272 @@ def add_dimension_thickness_pp(sketch, ax, ay, bx, by, scale_factor=1.0, name=""
     group = make_group(objects, name)
     group["c_type"] = "dimension_thickness"
     group["c_params"] = {"cx": cx, "cy": cy, "thickness": thickness, "angle_deg": angle_deg, "scale_factor": scale_factor, "annotation": annotation, "fontsize_scale": fontsize_scale, "fontsize": fontsize, "offsetx": offsetx, "offsety": offsety, "rotate_annotation": rotate_annotation}
+    add_to_sketch(sketch, group)
+    return group
+
+# --- Winkel-Annotationen --------------------------------------------------------
+
+def make_angle_arc(cx, cy, radius, theta1, theta2, scale_factor=1.0, annotation="",
+                   arrow="end", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0):
+    """Creates an angle arc between two directions, with optional arrowhead(s) and label.
+
+    A circular arc from theta1 to theta2 (counterclockwise) around the angle
+    vertex (cx, cy) — e.g. for marking rotation angles like phi or alpha
+    between a reference axis and a rotated bar. The optional label is placed
+    radially outside the arc at the mid-angle.
+
+    Args:
+        cx, cy: Center of the arc (the angle vertex).
+        radius: Arc radius in coordinate units (divided by scale_factor internally).
+        theta1, theta2: Start/end angle in degrees (0 = +x direction, CCW positive).
+        scale_factor: Uniform scale (controls linewidth, arrowhead and label size).
+        annotation: Label text (LaTeX supported), placed radially outside at mid-angle.
+        arrow: Arrowhead placement: "end" (default, at theta2, pointing CCW),
+               "start" (at theta1, pointing CW), "both" or "none".
+        fontsize_scale: Relative font size multiplier.
+        fontsize: Absolute font size override (overrides fontsize_scale).
+        offsetx, offsety: Extra offset for the annotation position.
+    """
+    r = radius / scale_factor
+    base_lw = 0.04
+    arrow_head_length = 0.42
+    arrow_head_width = 0.3
+    primitives = [make_arc(0, 0, 2 * r, 2 * r, theta1, theta2, 0.0, base_lw, 8)]
+
+    def _head(theta_deg, ccw):
+        th = math.radians(theta_deg)
+        nx, ny = math.cos(th), math.sin(th)              # radial direction
+        s = 1.0 if ccw else -1.0
+        tx, ty = -s * math.sin(th), s * math.cos(th)     # tangent (flight direction)
+        tip_x, tip_y = r * nx, r * ny
+        base_x = tip_x - arrow_head_length * tx
+        base_y = tip_y - arrow_head_length * ty
+        return make_polygon([
+            [tip_x, tip_y],
+            [base_x + arrow_head_width/2 * nx, base_y + arrow_head_width/2 * ny],
+            [base_x - arrow_head_width/2 * nx, base_y - arrow_head_width/2 * ny]],
+            base_lw, 8, facecolor="black")
+
+    if arrow in ("end", "both"):
+        primitives.append(_head(theta2, ccw=True))
+    if arrow in ("start", "both"):
+        primitives.append(_head(theta1, ccw=False))
+
+    primitives = scale(primitives, 0, 0, scale_factor, scale_linewidth=True)
+    primitives = translate(primitives, cx, cy)
+
+    if annotation != "":
+        fs = fontsize / scale_factor if fontsize is not None else fontsize_scale
+        theta_mid = math.radians((theta1 + theta2) / 2)
+        label_r = r + 0.9
+        text = make_text(label_r * math.cos(theta_mid), label_r * math.sin(theta_mid),
+                         annotation, fs, 10)
+        text = scale(text, 0, 0, scale_factor, scale_linewidth=True)
+        text = translate(text, cx + offsetx, cy + offsety)
+        primitives.append(text)
+
+    return primitives
+
+def add_angle_arc(sketch, cx, cy, radius, theta1, theta2, scale_factor=1.0, annotation="",
+                  arrow="end", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, name=""):
+    objects = make_angle_arc(cx=cx, cy=cy, radius=radius, theta1=theta1, theta2=theta2,
+                             scale_factor=scale_factor, annotation=annotation, arrow=arrow,
+                             fontsize_scale=fontsize_scale, fontsize=fontsize,
+                             offsetx=offsetx, offsety=offsety)
+    if name == "":
+        name = f"Winkelbogen ({cx}, {cy}, r={radius}, {theta1}°..{theta2}°)"
+    group = make_group(objects, name)
+    group["c_type"] = "angle_arc"
+    group["c_params"] = {"cx": cx, "cy": cy, "radius": radius, "theta1": theta1, "theta2": theta2,
+                         "scale_factor": scale_factor, "annotation": annotation, "arrow": arrow,
+                         "fontsize_scale": fontsize_scale, "fontsize": fontsize,
+                         "offsetx": offsetx, "offsety": offsety}
+    add_to_sketch(sketch, group)
+    return group
+
+def make_right_angle_marker(cx, cy, angle_deg=0.0, scale_factor=1.0, style="arc_dot"):
+    """Creates a right-angle marker between two perpendicular directions.
+
+    style="arc_dot" (default): quarter-circle arc from angle_deg to
+    angle_deg + 90 with a filled dot on the bisector — the common symbol in
+    German engineering-mechanics sketches.
+    style="square": small square corner symbol instead.
+
+    Args:
+        cx, cy: Corner point (vertex of the right angle).
+        angle_deg: Direction of the first leg in degrees (the marker spans
+                   from angle_deg to angle_deg + 90).
+        scale_factor: Uniform scale.
+        style: "arc_dot" (default) or "square".
+    """
+    base_lw = 0.03
+    primitives = []
+
+    if style == "square":
+        s = 0.55
+        primitives.append(make_line(s, 0, s, s, base_lw, 6))
+        primitives.append(make_line(s, s, 0, s, base_lw, 6))
+    else:  # "arc_dot"
+        r = 0.8
+        primitives.append(make_arc(0, 0, 2 * r, 2 * r, 0, 90, 0.0, base_lw, 6))
+        dot_r = 0.05
+        dot_dist = 0.45
+        c = dot_dist / math.sqrt(2)
+        primitives.append(make_circle(c, c, dot_r, base_lw, 6, facecolor="black"))
+
+    primitives = scale(primitives, 0, 0, scale_factor, scale_linewidth=True)
+    primitives = rotate(primitives, 0, 0, angle_deg)
+    primitives = translate(primitives, cx, cy)
+
+    return primitives
+
+def add_right_angle_marker(sketch, cx, cy, angle_deg=0.0, scale_factor=1.0, style="arc_dot", name=""):
+    objects = make_right_angle_marker(cx=cx, cy=cy, angle_deg=angle_deg,
+                                      scale_factor=scale_factor, style=style)
+    if name == "":
+        name = f"Rechter Winkel ({cx}, {cy}, {angle_deg}°)"
+    group = make_group(objects, name)
+    group["c_type"] = "right_angle_marker"
+    group["c_params"] = {"cx": cx, "cy": cy, "angle_deg": angle_deg,
+                         "scale_factor": scale_factor, "style": style}
+    add_to_sketch(sketch, group)
+    return group
+
+# --- Drehfeder ------------------------------------------------------------------
+
+def make_torsion_spring(cx, cy, turns=2.5, r0=0.18, dr=0.16, angle_deg=90.0,
+                        scale_factor=1.0, annotation="", fontsize_scale=1, fontsize=None,
+                        offsetx=0.0, offsety=0.0):
+    """Creates a torsion spring (spiral) around a point, e.g. around a hinge.
+
+    A spiral starting at radius r0 (at direction angle_deg) and growing by dr
+    per full turn, drawn counterclockwise. Style matches the hand-drawn
+    torsion springs in the buckling sketches (Knick-Skizzen).
+
+    Args:
+        cx, cy: Center of the spiral (e.g. the hinge point).
+        turns: Number of full turns (default 2.5).
+        r0: Start radius in local units (multiplied by scale_factor).
+        dr: Radius growth per turn in local units (multiplied by scale_factor).
+        angle_deg: Direction of the inner spiral start in degrees (default 90 = up).
+        scale_factor: Uniform scale.
+        annotation: Label text (LaTeX supported, e.g. the spring constant "$c$"),
+                    placed to the lower right of the spiral.
+        fontsize_scale: Relative font size multiplier.
+        fontsize: Absolute font size override (overrides fontsize_scale).
+        offsetx, offsety: Extra offset for the annotation position.
+    """
+    base_lw = 0.03
+    n = max(8, int(turns * 40))
+    points = []
+    for i in range(n + 1):
+        t = i / n
+        a = math.radians(angle_deg) + 2 * math.pi * turns * t
+        r = r0 + dr * turns * t
+        points.append((r * math.cos(a), r * math.sin(a)))
+    primitives = [make_polyline(points, base_lw, 7)]
+
+    primitives = scale(primitives, 0, 0, scale_factor, scale_linewidth=True)
+    primitives = translate(primitives, cx, cy)
+
+    if annotation != "":
+        fs = fontsize / scale_factor if fontsize is not None else fontsize_scale
+        r_out = r0 + dr * turns
+        text = make_text(r_out + 0.9, 0.5 * r_out, annotation, fs, 10)
+        text = scale(text, 0, 0, scale_factor, scale_linewidth=True)
+        text = translate(text, cx + offsetx, cy + offsety)
+        primitives.append(text)
+
+    return primitives
+
+def add_torsion_spring(sketch, cx, cy, turns=2.5, r0=0.18, dr=0.16, angle_deg=90.0,
+                       scale_factor=1.0, annotation="", fontsize_scale=1, fontsize=None,
+                       offsetx=0.0, offsety=0.0, name=""):
+    objects = make_torsion_spring(cx=cx, cy=cy, turns=turns, r0=r0, dr=dr, angle_deg=angle_deg,
+                                  scale_factor=scale_factor, annotation=annotation,
+                                  fontsize_scale=fontsize_scale, fontsize=fontsize,
+                                  offsetx=offsetx, offsety=offsety)
+    if name == "":
+        name = f"Drehfeder ({cx}, {cy}, {turns} Wdg.)"
+    group = make_group(objects, name)
+    group["c_type"] = "torsion_spring"
+    group["c_params"] = {"cx": cx, "cy": cy, "turns": turns, "r0": r0, "dr": dr,
+                         "angle_deg": angle_deg, "scale_factor": scale_factor,
+                         "annotation": annotation, "fontsize_scale": fontsize_scale,
+                         "fontsize": fontsize, "offsetx": offsetx, "offsety": offsety}
+    add_to_sketch(sketch, group)
+    return group
+
+# --- Zeigelinie -------------------------------------------------------------------
+
+def make_leader_line(x0, y0, x1, y1, style="straight", scale_factor=1.0,
+                     amplitude=0.3, waves=1.5, curvature=0.35):
+    """Creates a leader line (Zeigelinie) from a feature point to a label position.
+
+    A thin pointer line from (x0, y0) — the feature being pointed at — to
+    (x1, y1), where the label sits. Three styles are available:
+    "straight" (single line), "squiggle" (sinusoidal wavy line, as in the
+    buckling sketches) and "bezier" (smooth quadratic curve).
+
+    Args:
+        x0, y0: Start point (at the feature).
+        x1, y1: End point (near the label).
+        style: "straight" (default), "squiggle" or "bezier".
+        scale_factor: Controls linewidth and squiggle amplitude.
+        amplitude: Squiggle amplitude in local units (multiplied by scale_factor).
+        waves: Number of full sine waves for style="squiggle" (default 1.5).
+        curvature: Perpendicular offset of the bezier control point as a
+                   fraction of the leader length (style="bezier"). Positive
+                   values bulge to the left of the direction of travel.
+    """
+    base_lw = 0.03
+    lw = base_lw * scale_factor
+    layer = 6
+
+    if style == "straight":
+        return [make_line(x0, y0, x1, y1, lw, layer)]
+
+    dx, dy = x1 - x0, y1 - y0
+    length = math.hypot(dx, dy)
+    if length < 1e-12:
+        return [make_line(x0, y0, x1, y1, lw, layer)]
+    nx, ny = -dy / length, dx / length   # unit normal (left of travel direction)
+
+    n = 32
+    points = []
+    if style == "squiggle":
+        amp = amplitude * scale_factor
+        for i in range(n + 1):
+            t = i / n
+            off = amp * math.sin(2 * math.pi * waves * t)
+            points.append((x0 + dx * t + nx * off, y0 + dy * t + ny * off))
+    elif style == "bezier":
+        # Quadratic bezier with control point offset perpendicular to the chord
+        ctrl_x = x0 + dx * 0.5 + nx * curvature * length
+        ctrl_y = y0 + dy * 0.5 + ny * curvature * length
+        for i in range(n + 1):
+            t = i / n
+            xt = (1 - t)**2 * x0 + 2 * (1 - t) * t * ctrl_x + t**2 * x1
+            yt = (1 - t)**2 * y0 + 2 * (1 - t) * t * ctrl_y + t**2 * y1
+            points.append((xt, yt))
+    else:
+        raise ValueError(f"Unknown leader line style: '{style}' "
+                         f"(expected 'straight', 'squiggle' or 'bezier')")
+
+    return [make_polyline(points, lw, layer)]
+
+def add_leader_line(sketch, x0, y0, x1, y1, style="straight", scale_factor=1.0,
+                    amplitude=0.3, waves=1.5, curvature=0.35, name=""):
+    objects = make_leader_line(x0=x0, y0=y0, x1=x1, y1=y1, style=style,
+                               scale_factor=scale_factor, amplitude=amplitude,
+                               waves=waves, curvature=curvature)
+    if name == "":
+        name = f"Zeigelinie ({x0}, {y0}) -> ({x1}, {y1})"
+    group = make_group(objects, name)
+    group["c_type"] = "leader_line"
+    group["c_params"] = {"x0": x0, "y0": y0, "x1": x1, "y1": y1, "style": style,
+                         "scale_factor": scale_factor, "amplitude": amplitude,
+                         "waves": waves, "curvature": curvature}
     add_to_sketch(sketch, group)
     return group
 

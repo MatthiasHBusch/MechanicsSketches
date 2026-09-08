@@ -98,13 +98,21 @@ def calculate_sketch_bounds(sketch):
                 min_y = min(min_y, cy - r)
                 max_y = max(max_y, cy + r)
                 found_any = True
-            elif obj_type == "polygon":
+            elif obj_type in ("polygon", "polyline"):
                 for px, py in obj.get("points", []):
                     min_x = min(min_x, px)
                     max_x = max(max_x, px)
                     min_y = min(min_y, py)
                     max_y = max(max_y, py)
                     found_any = True
+            elif obj_type == "ellipse":
+                cx, cy = obj.get("x", 0), obj.get("y", 0)
+                r = max(obj.get("rx", 1), obj.get("ry", 1))  # conservative (rotation-safe)
+                min_x = min(min_x, cx - r)
+                max_x = max(max_x, cx + r)
+                min_y = min(min_y, cy - r)
+                max_y = max(max_y, cy + r)
+                found_any = True
             elif obj_type == "arc":
                 cx, cy = obj.get("x", 0), obj.get("y", 0)
                 w, h = obj.get("width", 1), obj.get("height", 1)
@@ -196,6 +204,12 @@ COMPONENT_FACTORIES = {
     "coordinate_system": ms_elements.make_coordinate_system,
     "dimension_arrow": ms_elements.make_dimension_arrow,
     "dimension_thickness": ms_elements.make_dimension_thickness,
+    "ground_hatching": ms_elements.make_ground_hatching,
+    "wall_hatching": ms_elements.make_wall_hatching,
+    "angle_arc": ms_elements.make_angle_arc,
+    "right_angle_marker": ms_elements.make_right_angle_marker,
+    "torsion_spring": ms_elements.make_torsion_spring,
+    "leader_line": ms_elements.make_leader_line,
 }
 
 # Helper for regeneration
@@ -233,6 +247,12 @@ COMPONENT_ADD_FUNCTIONS = {
     "coordinate_system": "add_coordinate_system",
     "dimension_arrow": "add_dimension_arrow",
     "dimension_thickness": "add_dimension_thickness",
+    "ground_hatching": "add_ground_hatching",
+    "wall_hatching": "add_wall_hatching",
+    "angle_arc": "add_angle_arc",
+    "right_angle_marker": "add_right_angle_marker",
+    "torsion_spring": "add_torsion_spring",
+    "leader_line": "add_leader_line",
 }
 
 def _format_value(value):
@@ -252,48 +272,58 @@ def _format_value(value):
     else:
         return repr(value)
 
+def _linestyle_arg(obj):
+    """Return ', linestyle=...' code fragment if the linestyle is non-default."""
+    linestyle = obj.get("linestyle", "solid")
+    if isinstance(linestyle, (tuple, list)) or linestyle != "solid":
+        return f', linestyle={_format_value(linestyle)}'
+    return ''
+
 def _generate_python_for_primitive(obj):
     """Generate Python code for a primitive object."""
     obj_type = obj.get("type")
-    
+
     if obj_type == "line":
         x0, x1 = obj["x"]
         y0, y1 = obj["y"]
         lw = obj.get("lw", 1.0)
         layer = obj.get("l", 5)
         edgecolor = obj.get("edgecolor", "black")
-        linestyle = obj.get("linestyle", "solid")
-        
-        # Determine if we need to include linestyle
-        include_linestyle = False
-        if isinstance(linestyle, (tuple, list)):
-            # Always include custom patterns
-            include_linestyle = True
-        elif linestyle != "solid":
-            # Include predefined styles if not default
-            include_linestyle = True
-        
-        if include_linestyle:
-            return f'add_to_sketch(sketch, make_line({x0}, {y0}, {x1}, {y1}, linewidth={lw}, layer={layer}, edgecolor={_format_value(edgecolor)}, linestyle={_format_value(linestyle)}))'
-        else:
-            return f'add_to_sketch(sketch, make_line({x0}, {y0}, {x1}, {y1}, linewidth={lw}, layer={layer}, edgecolor={_format_value(edgecolor)}))'
-    
+        return f'add_to_sketch(sketch, make_line({x0}, {y0}, {x1}, {y1}, linewidth={lw}, layer={layer}, edgecolor={_format_value(edgecolor)}{_linestyle_arg(obj)}))'
+
+    elif obj_type == "polyline":
+        points = obj["points"]
+        lw = obj.get("lw", 1.0)
+        layer = obj.get("l", 5)
+        edgecolor = obj.get("edgecolor", "black")
+        return f'add_to_sketch(sketch, make_polyline({_format_value(points)}, linewidth={lw}, layer={layer}, edgecolor={_format_value(edgecolor)}{_linestyle_arg(obj)}))'
+
     elif obj_type == "circle":
         x, y, r = obj["x"], obj["y"], obj["r"]
         lw = obj.get("lw", 1.0)
         layer = obj.get("l", 5)
         facecolor = obj.get("facecolor", "white")
         edgecolor = obj.get("edgecolor", "black")
-        return f'add_to_sketch(sketch, make_circle({x}, {y}, {r}, linewidth={lw}, layer={layer}, facecolor={_format_value(facecolor)}, edgecolor={_format_value(edgecolor)}))'
-    
+        return f'add_to_sketch(sketch, make_circle({x}, {y}, {r}, linewidth={lw}, layer={layer}, facecolor={_format_value(facecolor)}, edgecolor={_format_value(edgecolor)}{_linestyle_arg(obj)}))'
+
+    elif obj_type == "ellipse":
+        x, y = obj["x"], obj["y"]
+        rx, ry = obj["rx"], obj["ry"]
+        angle = obj.get("angle", 0.0)
+        lw = obj.get("lw", 1.0)
+        layer = obj.get("l", 5)
+        facecolor = obj.get("facecolor", "white")
+        edgecolor = obj.get("edgecolor", "black")
+        return f'add_to_sketch(sketch, make_ellipse({x}, {y}, {rx}, {ry}, angle_deg={angle}, linewidth={lw}, layer={layer}, facecolor={_format_value(facecolor)}, edgecolor={_format_value(edgecolor)}{_linestyle_arg(obj)}))'
+
     elif obj_type == "polygon":
         points = obj["points"]
         lw = obj.get("lw", 1.0)
         layer = obj.get("l", 5)
         facecolor = obj.get("facecolor", "white")
         edgecolor = obj.get("edgecolor", "black")
-        return f'add_to_sketch(sketch, make_polygon({_format_value(points)}, linewidth={lw}, layer={layer}, facecolor={_format_value(facecolor)}, edgecolor={_format_value(edgecolor)}))'
-    
+        return f'add_to_sketch(sketch, make_polygon({_format_value(points)}, linewidth={lw}, layer={layer}, facecolor={_format_value(facecolor)}, edgecolor={_format_value(edgecolor)}{_linestyle_arg(obj)}))'
+
     elif obj_type == "arc":
         x, y = obj["x"], obj["y"]
         width, height = obj["width"], obj["height"]
@@ -302,8 +332,8 @@ def _generate_python_for_primitive(obj):
         lw = obj.get("lw", 1.0)
         layer = obj.get("l", 5)
         edgecolor = obj.get("edgecolor", "black")
-        return f'add_to_sketch(sketch, make_arc({x}, {y}, {width}, {height}, {theta1}, {theta2}, angle={angle}, linewidth={lw}, layer={layer}, edgecolor={_format_value(edgecolor)}))'
-    
+        return f'add_to_sketch(sketch, make_arc({x}, {y}, {width}, {height}, {theta1}, {theta2}, angle={angle}, linewidth={lw}, layer={layer}, edgecolor={_format_value(edgecolor)}{_linestyle_arg(obj)}))'
+
     elif obj_type == "text":
         x, y = obj["x"], obj["y"]
         text = obj["text"]
@@ -383,6 +413,27 @@ def generate_python_script(sketch, output_pdf_name=None):
 
 
 
+def apply_pen_linestyle(pen, linestyle):
+    """Apply a sketch linestyle to a QPen.
+
+    Accepts predefined strings ("solid", "dashed", "dotted", "dashdot")
+    or a custom dash pattern tuple/list (on, off, ...) in units of pen width.
+    Shared by all primitive items (line, polyline, circle, ellipse, polygon, arc).
+    """
+    if isinstance(linestyle, (tuple, list)):
+        # Custom dash pattern - Qt accepts Python list directly
+        # Pattern values are in units of pen width
+        pen.setDashPattern([float(value) for value in linestyle])
+    else:
+        linestyle_map = {
+            "solid": Qt.SolidLine,
+            "dashed": Qt.DashLine,
+            "dotted": Qt.DotLine,
+            "dashdot": Qt.DashDotLine
+        }
+        pen.setStyle(linestyle_map.get(linestyle, Qt.SolidLine))
+
+
 class SketchItemMixin:
     """Mixin to link QGraphicsItem with the sketch dictionary object."""
     def __init__(self, data_obj):
@@ -429,26 +480,8 @@ class GLine(SketchItemMixin, QGraphicsLineItem):
         pen = QPen(QColor(self.data_obj.get("edgecolor", "black")))
         # Non-cosmetic pen: linewidth scales with zoom (matching matplotlib)
         pen.setWidthF(self.data_obj.get("lw", 1.0) * LINEWIDTH_SCALE)
-        
         # Handle linestyle - can be string or tuple for custom patterns
-        linestyle = self.data_obj.get("linestyle", "solid")
-        
-        if isinstance(linestyle, (tuple, list)):
-            # Custom dash pattern - Qt accepts Python list directly
-            # Pattern values are in units of pen width
-            dash_pattern = [float(value) for value in linestyle]
-            pen.setDashPattern(dash_pattern)
-        else:
-            # Predefined string style
-            linestyle_map = {
-                "solid": Qt.SolidLine,
-                "dashed": Qt.DashLine,
-                "dotted": Qt.DotLine,
-                "dashdot": Qt.DashDotLine
-            }
-            qt_linestyle = linestyle_map.get(linestyle, Qt.SolidLine)
-            pen.setStyle(qt_linestyle)
-        
+        apply_pen_linestyle(pen, self.data_obj.get("linestyle", "solid"))
         self.setPen(pen)
 
     def mouseReleaseEvent(self, event):
@@ -481,6 +514,7 @@ class GCircle(SketchItemMixin, QGraphicsEllipseItem):
         pen = QPen(QColor(self.data_obj.get("edgecolor", "black")))
         # Non-cosmetic pen: linewidth scales with zoom (matching matplotlib)
         pen.setWidthF(self.data_obj.get("lw", 1.0) * LINEWIDTH_SCALE)
+        apply_pen_linestyle(pen, self.data_obj.get("linestyle", "solid"))
         self.setPen(pen)
         fc = self.data_obj.get("facecolor", "none")
         if fc != "none":
@@ -519,13 +553,14 @@ class GPolygon(SketchItemMixin, QGraphicsPolygonItem):
         pen = QPen(QColor(self.data_obj.get("edgecolor", "black")))
         # Non-cosmetic pen: linewidth scales with zoom (matching matplotlib)
         pen.setWidthF(self.data_obj.get("lw", 1.0) * LINEWIDTH_SCALE)
+        apply_pen_linestyle(pen, self.data_obj.get("linestyle", "solid"))
         self.setPen(pen)
         fc = self.data_obj.get("facecolor", "none")
         if fc != "none":
             self.setBrush(QBrush(QColor(fc)))
         else:
             self.setBrush(QBrush(Qt.NoBrush))
-    
+
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
         self.sync_to_data()
@@ -573,8 +608,100 @@ class GArc(SketchItemMixin, QGraphicsPathItem):
         pen = QPen(QColor(self.data_obj.get("edgecolor", "black")))
         # Non-cosmetic pen: linewidth scales with zoom (matching matplotlib)
         pen.setWidthF(self.data_obj.get("lw", 1.0) * LINEWIDTH_SCALE)
+        apply_pen_linestyle(pen, self.data_obj.get("linestyle", "solid"))
         self.setPen(pen)
         self.setBrush(QBrush(Qt.NoBrush))
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        self.sync_to_data()
+
+    def sync_to_data(self):
+        p = self.pos()
+        self.data_obj["x"] += p.x()
+        self.data_obj["y"] += p.y()
+        self.setPos(0, 0)
+        self.update_path()
+
+    def paint(self, painter, option, widget=None):
+        option.state &= ~QStyle.State_Selected
+        super().paint(painter, option, widget)
+        self.draw_selection_highlight(painter)
+
+class GPolyline(SketchItemMixin, QGraphicsPathItem):
+    """Open polyline (connected segments, no fill). Dash patterns run
+    continuously across segment joints."""
+    def __init__(self, data_obj):
+        QGraphicsPathItem.__init__(self)
+        super().__init__(data_obj)
+        self.update_path()
+        self.update_style()
+
+    def update_path(self):
+        path = QPainterPath()
+        points = self.data_obj.get("points", [])
+        if points:
+            path.moveTo(points[0][0], points[0][1])
+            for x, y in points[1:]:
+                path.lineTo(x, y)
+        self.setPath(path)
+
+    def update_style(self):
+        pen = QPen(QColor(self.data_obj.get("edgecolor", "black")))
+        # Non-cosmetic pen: linewidth scales with zoom (matching matplotlib)
+        pen.setWidthF(self.data_obj.get("lw", 1.0) * LINEWIDTH_SCALE)
+        apply_pen_linestyle(pen, self.data_obj.get("linestyle", "solid"))
+        self.setPen(pen)
+        self.setBrush(QBrush(Qt.NoBrush))
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        self.sync_to_data()
+
+    def sync_to_data(self):
+        p = self.pos()
+        self.data_obj["points"] = [(x + p.x(), y + p.y())
+                                   for x, y in self.data_obj.get("points", [])]
+        self.setPos(0, 0)
+        self.update_path()
+
+    def paint(self, painter, option, widget=None):
+        option.state &= ~QStyle.State_Selected
+        super().paint(painter, option, widget)
+        self.draw_selection_highlight(painter)
+
+class GEllipse(SketchItemMixin, QGraphicsPathItem):
+    """Rotatable filled ellipse (semi-axes rx/ry, rotated by 'angle' degrees CCW)."""
+    def __init__(self, data_obj):
+        QGraphicsPathItem.__init__(self)
+        super().__init__(data_obj)
+        self.update_path()
+        self.update_style()
+
+    def update_path(self):
+        x, y = self.data_obj["x"], self.data_obj["y"]
+        rx, ry = self.data_obj["rx"], self.data_obj["ry"]
+        angle = self.data_obj.get("angle", 0.0)
+        path = QPainterPath()
+        path.addEllipse(QRectF(-rx, -ry, 2 * rx, 2 * ry))
+        # Standard mathematical CCW rotation matrix (matching base.rotate),
+        # then translation to the center. The scene Y-flip at render time
+        # preserves this convention (same as polygon points).
+        a = math.radians(angle)
+        t = QTransform(math.cos(a), math.sin(a), -math.sin(a), math.cos(a), x, y)
+        self.setPath(t.map(path))
+
+    def update_style(self):
+        pen = QPen(QColor(self.data_obj.get("edgecolor", "black")))
+        # Non-cosmetic pen: linewidth scales with zoom (matching matplotlib)
+        pen.setWidthF(self.data_obj.get("lw", 1.0) * LINEWIDTH_SCALE)
+        apply_pen_linestyle(pen, self.data_obj.get("linestyle", "solid"))
+        self.setPen(pen)
+        fc = self.data_obj.get("facecolor", "none")
+        if fc != "none":
+            self.setBrush(QBrush(QColor(fc)))
+        else:
+            self.setBrush(QBrush(Qt.NoBrush))
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
@@ -985,6 +1112,10 @@ class GGroup(QGraphicsItem):
             if "ay" in p: p["ay"] += dy
             if "bx" in p: p["bx"] += dx
             if "by" in p: p["by"] += dy
+            if "x0" in p: p["x0"] += dx
+            if "y0" in p: p["y0"] += dy
+            if "x1" in p: p["x1"] += dx
+            if "y1" in p: p["y1"] += dy
             
             # Regenerate geometry from new params
             if regenerate_component(self.data_obj):
@@ -1167,8 +1298,12 @@ class SketchScene(QGraphicsScene):
             item = GCircle(obj)
         elif obj["type"] == "polygon":
             item = GPolygon(obj)
+        elif obj["type"] == "polyline":
+            item = GPolyline(obj)
         elif obj["type"] == "arc":
             item = GArc(obj)
+        elif obj["type"] == "ellipse":
+            item = GEllipse(obj)
         elif obj["type"] == "text":
             item = GText(obj)
         elif obj["type"] == "group":

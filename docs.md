@@ -126,19 +126,24 @@ A sketch is a Python dictionary with the following structure:
 
 Primitives are the basic building blocks:
 
-| Type      | Description                          | Key Properties                              |
-|-----------|--------------------------------------|---------------------------------------------|
-| `line`    | A line segment                       | `x: [x0, x1]`, `y: [y0, y1]`                |
-| `circle`  | A circle                             | `x`, `y` (center), `r` (radius)             |
-| `polygon` | A closed polygon                     | `points: [(x0,y0), (x1,y1), ...]`           |
-| `arc`     | An arc segment                       | `x`, `y`, `width`, `height`, `theta1`, `theta2`, `angle` |
-| `text`    | Text annotation (supports LaTeX)     | `x`, `y`, `text`, `fontsize`, `rotation`    |
+| Type       | Description                          | Key Properties                              |
+|------------|--------------------------------------|---------------------------------------------|
+| `line`     | A line segment                       | `x: [x0, x1]`, `y: [y0, y1]`                |
+| `polyline` | An open polyline (no fill)           | `points: [(x0,y0), (x1,y1), ...]`           |
+| `circle`   | A circle                             | `x`, `y` (center), `r` (radius)             |
+| `ellipse`  | A rotatable, fillable ellipse        | `x`, `y` (center), `rx`, `ry`, `angle`      |
+| `polygon`  | A closed polygon                     | `points: [(x0,y0), (x1,y1), ...]`           |
+| `arc`      | An arc segment                       | `x`, `y`, `width`, `height`, `theta1`, `theta2`, `angle` |
+| `text`     | Text annotation (supports LaTeX)     | `x`, `y`, `text`, `fontsize`, `rotation`    |
 
 All primitives share common properties:
 - `lw` – Line width (default: 1.0)
 - `l` – Layer/z-order (higher = on top)
 - `edgecolor` – Edge color (default: "black")
 - `facecolor` – Fill color (default: "white" or "none")
+- `linestyle` – `"solid"` (default), `"dashed"`, `"dotted"`, `"dashdot"`, or a
+  custom dash tuple `(on, off, ...)` in units of linewidth (all line-based
+  primitives: line, polyline, circle, ellipse, polygon, arc)
 
 ### Transformations
 
@@ -184,12 +189,16 @@ Core functionality for sketch creation and manipulation.
 
 | Function | Description |
 |----------|-------------|
-| `make_line(x0, y0, x1, y1, linewidth, layer, edgecolor)` | Create a line |
-| `make_circle(x, y, r, linewidth, layer, facecolor, edgecolor)` | Create a circle |
-| `make_arc(x, y, width, height, theta1, theta2, angle, linewidth, layer, edgecolor)` | Create an arc |
-| `make_polygon(points, linewidth, layer, facecolor, edgecolor)` | Create a polygon |
-| `make_rectangle(x0, y0, x1, y1, linewidth, layer, facecolor, edgecolor)` | Create a rectangle (polygon) |
+| `make_line(x0, y0, x1, y1, linewidth, layer, edgecolor, linestyle)` | Create a line |
+| `make_polyline(points, linewidth, layer, edgecolor, linestyle)` | Create an open polyline (no fill, dash patterns run continuously across joints) |
+| `make_circle(x, y, r, linewidth, layer, facecolor, edgecolor, linestyle)` | Create a circle |
+| `make_ellipse(cx, cy, rx, ry, angle_deg, linewidth, layer, facecolor, edgecolor, linestyle)` | Create a rotatable, fillable ellipse |
+| `make_arc(x, y, width, height, theta1, theta2, angle, linewidth, layer, edgecolor, linestyle)` | Create an arc |
+| `make_polygon(points, linewidth, layer, facecolor, edgecolor, linestyle)` | Create a polygon |
+| `make_rectangle(x0, y0, x1, y1, linewidth, layer, facecolor, edgecolor, linestyle)` | Create a rectangle (polygon) |
 | `make_text(x, y, text, fontsize, layer, color, ha, va, rotation, render_mode)` | Create text |
+
+`linestyle` accepts `"solid"` (default), `"dashed"`, `"dotted"`, `"dashdot"`, or a custom dash tuple such as `(4, 2)` or `(4, 2, 1, 2)` (on/off lengths in units of linewidth).
 
 #### Transformation Functions
 
@@ -219,6 +228,17 @@ Pre-built mechanical components for engineering diagrams.
 | `add_sleeve_support(sketch, ..., name="")` | | Add to sketch with group wrapper | |
 | `make_hinge(cx, cy, scale_factor)` | Gelenk | Hinge joint (simple circle) | N/A (no angle param) |
 | `add_hinge(sketch, ..., name="")` | | Add to sketch with group wrapper | |
+
+#### Hatching (free-standing ground/wall)
+
+Same visual style as the hatching under the support symbols — for spring foundations, guides, and rigid environments not covered by a support component.
+
+| Function | German Name | Description | Orientation (angle_deg=0) |
+|----------|-------------|-------------|---------------------------|
+| `make_ground_hatching(cx, cy, length, angle_deg, scale_factor, up=False)` | Bodenschraffur | Horizontal baseline + 45° hatching strokes. `length` in coordinate units (divided by scale_factor). `up=True` mirrors the strokes above the line. | Horizontal line, strokes below |
+| `add_ground_hatching(sketch, ..., name="")` | | Add to sketch with group wrapper | |
+| `make_wall_hatching(cx, cy, length, angle_deg, scale_factor, side="left")` | Wandschraffur | Vertical baseline + 45° hatching strokes. `side="left"` (default, like `add_fixed_support`) or `"right"`. | Vertical line, strokes left |
+| `add_wall_hatching(sketch, ..., name="")` | | Add to sketch with group wrapper | |
 
 #### Structural Elements
 
@@ -268,7 +288,7 @@ Pre-built mechanical components for engineering diagrams.
 
 | Function | Description | Orientation (angle_deg=0) |
 |----------|-------------|---------------------------|
-| `make_coordinate_system(cx, cy, angle_deg, scale_factor, ax1, ax2, ax3, last_axis_out_of_image, fontsize_scale, fontsize, rotate_annotation)` | x-y-z coordinate system | ax1→right, ax2→up |
+| `make_coordinate_system(cx, cy, angle_deg, scale_factor, ax1, ax2, ax3, last_axis_out_of_image, fontsize_scale, fontsize, rotate_annotation, abs_length_ax1, abs_length_ax2)` | x-y-z coordinate system. `abs_length_ax1/2` set the absolute axis-arrow lengths in scene units (independent of `scale_factor`) | ax1→right, ax2→up |
 | `add_coordinate_system(sketch, ..., name="")` | Add coordinate system to sketch | |
 | `make_dimension_arrow(cx, cy, length, angle_deg, scale_factor, annotation, fontsize_scale, fontsize, offsetx, offsety, rotate_annotation)` | Double-headed dimension arrow | Horizontal |
 | `add_dimension_arrow(sketch, ..., name="")` | Add dimension to sketch | |
@@ -276,6 +296,19 @@ Pre-built mechanical components for engineering diagrams.
 | `add_dimension_thickness(sketch, ..., name="")` | Add thickness dimension to sketch | |
 | `add_dimension_arrow_pp(sketch, ax, ay, bx, by, scale_factor, annotation, fontsize_scale, fontsize, ...)` | Dimension arrow between two points (computes center, length, angle) | A→B direction |
 | `add_dimension_thickness_pp(sketch, ax, ay, bx, by, scale_factor, annotation, fontsize_scale, fontsize, ...)` | Thickness dimension between two points (computes center, distance, angle) | A→B direction |
+
+#### Angle & Pointer Annotations
+
+| Function | German Name | Description |
+|----------|-------------|-------------|
+| `make_angle_arc(cx, cy, radius, theta1, theta2, scale_factor, annotation, arrow="end", fontsize_scale, fontsize, offsetx, offsety)` | Winkelbogen | Angle arc between two directions (CCW from theta1 to theta2, in degrees). `radius` in coordinate units (divided by scale_factor). `arrow`: `"end"` (default), `"start"`, `"both"`, `"none"`. Label placed radially outside the arc at mid-angle. |
+| `add_angle_arc(sketch, ..., name="")` | | Add to sketch with group wrapper |
+| `make_right_angle_marker(cx, cy, angle_deg, scale_factor, style="arc_dot")` | Rechter Winkel | Right-angle marker at a corner point. `style="arc_dot"` (default): quarter arc + dot on the bisector; `style="square"`: small square corner. Marker spans from `angle_deg` to `angle_deg + 90`. |
+| `add_right_angle_marker(sketch, ..., name="")` | | Add to sketch with group wrapper |
+| `make_torsion_spring(cx, cy, turns=2.5, r0=0.18, dr=0.16, angle_deg=90, scale_factor, annotation, fontsize_scale, fontsize, offsetx, offsety)` | Drehfeder | Torsion spring (CCW spiral) around a point, e.g. a hinge. `r0` = start radius, `dr` = radius growth per turn (both in local units, multiplied by scale_factor). Label (e.g. `"$c$"`) placed to the lower right. |
+| `add_torsion_spring(sketch, ..., name="")` | | Add to sketch with group wrapper |
+| `make_leader_line(x0, y0, x1, y1, style="straight", scale_factor, amplitude=0.3, waves=1.5, curvature=0.35)` | Zeigelinie | Thin pointer line from a feature point (x0, y0) to a label position (x1, y1). `style`: `"straight"`, `"squiggle"` (sinusoidal), `"bezier"` (smooth curve). |
+| `add_leader_line(sketch, ..., name="")` | | Add to sketch with group wrapper |
 
 #### Text
 
@@ -351,8 +384,9 @@ def mpl_render(sketch, figsize=(5,5), filename=None, dpi=300):
 ```
 
 The renderer handles all primitive types:
-- **Lines** → `ax.plot()`
+- **Lines / Polylines** → `ax.plot()`
 - **Circles** → `plt.Circle` patch
+- **Ellipses** → `patches.Ellipse` patch
 - **Polygons** → `plt.Polygon` patch
 - **Arcs** → `patches.Arc` patch
 - **Text** → `ax.text()` with LaTeX support
@@ -432,8 +466,20 @@ sketch = load_sketch("sketch.json")
 # Line from (0,0) to (5,0)
 line = make_line(0, 0, 5, 0, linewidth=1.0, layer=5, edgecolor="black")
 
+# Dashed line (also: "dotted", "dashdot", or custom tuple like (4, 2))
+dashed = make_line(0, 0, 5, 0, linewidth=1.0, linestyle="dashed")
+
+# Open polyline (e.g. deflection curve); dashes run continuously across joints
+curve = make_polyline([(0,0), (1,0.5), (2,0.8), (3,0.9)], linewidth=1.0, linestyle="dashed")
+
 # Circle at (2,3) with radius 1
 circle = make_circle(2, 3, 1, linewidth=1.0, layer=5, facecolor="white", edgecolor="black")
+
+# Dashed circle outline (hidden contour)
+hidden = make_circle(2, 3, 1, facecolor="none", linestyle="dashed")
+
+# Rotated filled ellipse (e.g. axonometric disc), semi-axes rx=2, ry=0.8
+ell = make_ellipse(0, 0, 2, 0.8, angle_deg=30, facecolor="#e8e8e8")
 
 # Rectangle from (0,0) to (4,2)
 rect = make_rectangle(0, 0, 4, 2)
@@ -441,8 +487,14 @@ rect = make_rectangle(0, 0, 4, 2)
 # Polygon with custom points
 poly = make_polygon([(0,0), (1,2), (3,1)], facecolor="lightgray")
 
+# Dashed polygon outline (hidden edges)
+poly_h = make_polygon([(0,0), (1,2), (3,1)], facecolor="none", linestyle="dashed")
+
 # Arc centered at (0,0)
 arc = make_arc(0, 0, width=4, height=4, theta1=0, theta2=90)
+
+# Dashed arc
+arc_d = make_arc(0, 0, width=4, height=4, theta1=0, theta2=90, linestyle="dashed")
 
 # Text with LaTeX
 text = make_text(0, 0, r"$F = ma$", fontsize=20, ha="center", va="center")
@@ -610,6 +662,39 @@ add_coordinate_system(sketch, cx=-2*S, cy=-2*S, scale_factor=S,
                       last_axis_out_of_image=True)
 ```
 
+#### Hatching, Angles & Pointers
+
+```python
+# Free-standing ground hatching (e.g. under a spring), centered at (cx, cy)
+add_ground_hatching(sketch, cx=2*S, cy=-3*S, length=5*S, scale_factor=S)
+
+# Ground above the line (guide from above)
+add_ground_hatching(sketch, cx=2*S, cy=3*S, length=5*S, scale_factor=S, up=True)
+
+# Wall hatching (vertical line, material on the left — like add_fixed_support)
+add_wall_hatching(sketch, cx=0, cy=0, length=5*S, scale_factor=S)
+add_wall_hatching(sketch, cx=10*S, cy=0, length=5*S, scale_factor=S, side="right")
+
+# Angle arc phi from the +x axis (0°) to 50°, arrowhead at the end, label outside
+add_angle_arc(sketch, cx=0, cy=0, radius=3*S, theta1=0, theta2=50,
+              scale_factor=S, annotation=r"$\varphi$")
+
+# Angle arc with arrows at both ends / no arrow
+add_angle_arc(sketch, cx=0, cy=0, radius=3*S, theta1=0, theta2=90,
+              scale_factor=S, annotation=r"$\alpha$", arrow="both")
+
+# Right-angle marker between two perpendicular legs starting at angle_deg
+add_right_angle_marker(sketch, cx=0, cy=0, angle_deg=0, scale_factor=S)
+add_right_angle_marker(sketch, cx=5*S, cy=0, angle_deg=0, scale_factor=S, style="square")
+
+# Torsion spring around a hinge with spring-constant label
+add_torsion_spring(sketch, cx=0, cy=0, scale_factor=S, annotation=r"$c$")
+
+# Leader line from a feature point to a label
+add_leader_line(sketch, 0, 0, 3*S, 2.5*S, style="squiggle", scale_factor=S)
+add_to_sketch(sketch, make_text(3.4*S, 2.6*S, r"$P$", fontsize=30, ha="left"))
+```
+
 ---
 
 ## Examples
@@ -775,6 +860,12 @@ COMPONENT_FACTORIES = {
     "coordinate_system": make_coordinate_system,
     "dimension_arrow": make_dimension_arrow,
     "dimension_thickness": make_dimension_thickness,
+    "ground_hatching": make_ground_hatching,
+    "wall_hatching": make_wall_hatching,
+    "angle_arc": make_angle_arc,
+    "right_angle_marker": make_right_angle_marker,
+    "torsion_spring": make_torsion_spring,
+    "leader_line": make_leader_line,
 }
 ```
 

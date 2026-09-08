@@ -55,9 +55,9 @@ def test_sleeve_support():
                                     fontsize=14, ha="center", va="top"))
 
     # Row 4: vertical beam, sleeve at the BOTTOM (angle=270), fixed support on top.
-    cy = -780
-    beam_len_v = 280
-    add_sleeve_support(sketch, cx=0, cy=cy, angle_deg=270, scale_factor=S)
+    cy = -850
+    beam_len_v = 240
+    add_sleeve_support(sketch, cx=0, cy=cy, angle_deg=90, scale_factor=S)
     add_beam(sketch, ax=0, ay=cy, bx=0, by=cy + beam_len_v, scale_factor=S)
     add_fixed_support(sketch, cx=0, cy=cy + beam_len_v, angle_deg=-90, scale_factor=S)
     add_to_sketch(sketch, make_text(140, cy + beam_len_v / 2,

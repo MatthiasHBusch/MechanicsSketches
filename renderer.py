@@ -8,6 +8,26 @@ plt.rcParams.update({
     "font.serif": ["Computer Modern Roman"],
 })
 
+# Predefined string linestyles → matplotlib codes
+_LINESTYLE_MAP = {
+    "solid": "-",
+    "dashed": "--",
+    "dotted": ":",
+    "dashdot": "-."
+}
+
+def _mpl_linestyle(linestyle):
+    """Convert a sketch linestyle to a matplotlib linestyle value.
+
+    Accepts predefined strings ("solid", "dashed", "dotted", "dashdot")
+    or a custom dash pattern tuple/list (on, off, ...), which is converted
+    to matplotlib's (offset, (on, off, ...)) form. Works for both patches
+    and Line2D.
+    """
+    if isinstance(linestyle, (tuple, list)):
+        return (0, tuple(float(v) for v in linestyle))
+    return _LINESTYLE_MAP.get(linestyle, "-")
+
 def mpl_render(sketch, figsize=(5,5), filename=None, dpi=300):
     """
     Renders a hierarchical sketch (objects + groups).
@@ -16,6 +36,27 @@ def mpl_render(sketch, figsize=(5,5), filename=None, dpi=300):
 
     fig, ax = plt.subplots(figsize=figsize)
 
+    def _plot_lines(xs, ys, obj):
+        """Plot a line/polyline with linestyle support (string or custom dashes)."""
+        linestyle = obj.get("linestyle", "solid")
+        if isinstance(linestyle, (tuple, list)):
+            # Custom dash pattern: pass directly to dashes parameter
+            ax.plot(
+                xs, ys,
+                color=obj.get("edgecolor", "black"),
+                linewidth=obj.get("lw", 1.0),
+                dashes=[float(v) for v in linestyle],  # Custom pattern
+                zorder=obj.get("l", 1)
+            )
+        else:
+            ax.plot(
+                xs, ys,
+                color=obj.get("edgecolor", "black"),
+                linewidth=obj.get("lw", 1.0),
+                linestyle=_LINESTYLE_MAP.get(linestyle, "-"),
+                zorder=obj.get("l", 1)
+            )
+
     def _draw(obj_list):
         for obj in obj_list:
             # Group
@@ -23,36 +64,11 @@ def mpl_render(sketch, figsize=(5,5), filename=None, dpi=300):
                 _draw(obj["objects"])
             else:
                 if obj["type"] == "line":
-                    # Handle linestyle - can be string or tuple for custom patterns
-                    linestyle = obj.get("linestyle", "solid")
-                    
-                    # Check if it's a custom dash pattern (tuple/list)
-                    if isinstance(linestyle, (tuple, list)):
-                        # Custom dash pattern: pass directly to dashes parameter
-                        ax.plot(
-                            obj["x"], obj["y"],
-                            color=obj.get("edgecolor", "black"),
-                            linewidth=obj.get("lw", 1.0),
-                            dashes=linestyle,  # Custom pattern
-                            zorder=obj.get("l", 1)
-                        )
-                    else:
-                        # Predefined string style
-                        linestyle_map = {
-                            "solid": "-",
-                            "dashed": "--",
-                            "dotted": ":",
-                            "dashdot": "-."
-                        }
-                        mpl_linestyle = linestyle_map.get(linestyle, "-")
-                        
-                        ax.plot(
-                            obj["x"], obj["y"],
-                            color=obj.get("edgecolor", "black"),
-                            linewidth=obj.get("lw", 1.0),
-                            linestyle=mpl_linestyle,
-                            zorder=obj.get("l", 1)
-                        )
+                    _plot_lines(obj["x"], obj["y"], obj)
+                elif obj["type"] == "polyline":
+                    xs = [p[0] for p in obj["points"]]
+                    ys = [p[1] for p in obj["points"]]
+                    _plot_lines(xs, ys, obj)
                 elif obj["type"] == "circle":
                     facecolor = obj.get("facecolor", "white")
                     fill = True if facecolor != "none" else False
@@ -63,9 +79,26 @@ def mpl_render(sketch, figsize=(5,5), filename=None, dpi=300):
                         facecolor=facecolor,
                         edgecolor=obj.get("edgecolor", "black"),
                         linewidth=obj.get("lw", 1.0),
+                        linestyle=_mpl_linestyle(obj.get("linestyle", "solid")),
                         zorder=obj.get("l", 2)
                     )
                     ax.add_patch(c)
+                elif obj["type"] == "ellipse":
+                    facecolor = obj.get("facecolor", "white")
+                    fill = True if facecolor != "none" else False
+                    e = patches.Ellipse(
+                        (obj["x"], obj["y"]),
+                        2 * obj["rx"],
+                        2 * obj["ry"],
+                        angle=obj.get("angle", 0.0),
+                        fill=fill,
+                        facecolor=facecolor,
+                        edgecolor=obj.get("edgecolor", "black"),
+                        linewidth=obj.get("lw", 1.0),
+                        linestyle=_mpl_linestyle(obj.get("linestyle", "solid")),
+                        zorder=obj.get("l", 2)
+                    )
+                    ax.add_patch(e)
                 elif obj["type"] == "polygon":
                     facecolor = obj.get("facecolor", "white")
                     fill = True if facecolor != "none" else False
@@ -76,6 +109,7 @@ def mpl_render(sketch, figsize=(5,5), filename=None, dpi=300):
                         facecolor=facecolor,
                         edgecolor=obj.get("edgecolor", "black"),
                         linewidth=obj.get("lw", 1.0),
+                        linestyle=_mpl_linestyle(obj.get("linestyle", "solid")),
                         zorder=obj.get("l", 2)
                     )
                     ax.add_patch(poly)
@@ -89,6 +123,7 @@ def mpl_render(sketch, figsize=(5,5), filename=None, dpi=300):
                         theta2=obj["theta2"],
                         color=obj.get("edgecolor", "black"),
                         linewidth=obj.get("lw", 1.0),
+                        linestyle=_mpl_linestyle(obj.get("linestyle", "solid")),
                         zorder=obj.get("l", 2)
                     )
                     ax.add_patch(arc)

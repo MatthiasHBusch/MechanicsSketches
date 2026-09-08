@@ -41,10 +41,10 @@ def load_sketch(filename):
 def make_line(x0, y0, x1, y1, linewidth=1.0, layer=5, edgecolor="black", linestyle="solid"):
     return {"type": "line", "x": [float(x0), float(x1)], "y": [float(y0), float(y1)], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "linestyle": linestyle}
 
-def make_circle(x, y, r, linewidth=1.0, layer=5, facecolor="white", edgecolor="black"):
-    return {"type": "circle", "x": float(x), "y": float(y), "r": float(r), "lw": linewidth, "l": layer, "facecolor": facecolor, "edgecolor": edgecolor}
+def make_circle(x, y, r, linewidth=1.0, layer=5, facecolor="white", edgecolor="black", linestyle="solid"):
+    return {"type": "circle", "x": float(x), "y": float(y), "r": float(r), "lw": linewidth, "l": layer, "facecolor": facecolor, "edgecolor": edgecolor, "linestyle": linestyle}
 
-def make_arc(x, y, width, height, theta1, theta2, angle=0.0, linewidth=1.0, layer=5, edgecolor="black"):
+def make_arc(x, y, width, height, theta1, theta2, angle=0.0, linewidth=1.0, layer=5, edgecolor="black", linestyle="solid"):
     return {
         "type": "arc",
         "x": float(x),
@@ -56,14 +56,53 @@ def make_arc(x, y, width, height, theta1, theta2, angle=0.0, linewidth=1.0, laye
         "angle": float(angle),
         "lw": linewidth,
         "l": layer,
-        "edgecolor": edgecolor
+        "edgecolor": edgecolor,
+        "linestyle": linestyle
     }
 
-def make_polygon(points, linewidth=1.0, layer=5, facecolor="white", edgecolor="black"):
-    return {"type": "polygon", "points": [tuple(map(float, p)) for p in points], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "facecolor": facecolor}
+def make_polygon(points, linewidth=1.0, layer=5, facecolor="white", edgecolor="black", linestyle="solid"):
+    return {"type": "polygon", "points": [tuple(map(float, p)) for p in points], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "facecolor": facecolor, "linestyle": linestyle}
 
-def make_rectangle(x0, y0, x1, y1, linewidth=1.0, layer=5, facecolor="white", edgecolor="black"):
-    return {"type": "polygon", "points": [(float(x0), float(y0)), (float(x1), float(y0)), (float(x1), float(y1)), (float(x0), float(y1))], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "facecolor": facecolor}
+def make_rectangle(x0, y0, x1, y1, linewidth=1.0, layer=5, facecolor="white", edgecolor="black", linestyle="solid"):
+    return {"type": "polygon", "points": [(float(x0), float(y0)), (float(x1), float(y0)), (float(x1), float(y1)), (float(x0), float(y1))], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "facecolor": facecolor, "linestyle": linestyle}
+
+def make_polyline(points, linewidth=1.0, layer=5, edgecolor="black", linestyle="solid"):
+    """Create an open polyline (connected line segments, not closed, no fill).
+
+    Use this for open curves such as deflection lines, trajectories, buckling
+    eigenmodes or splines. Unlike make_polygon, the last point is NOT connected
+    back to the first one and there is no fill.
+
+    Args:
+        points: List of (x, y) tuples.
+        linewidth: Line width.
+        layer: Layer/z-order.
+        edgecolor: Line color.
+        linestyle: "solid" (default), "dashed", "dotted", "dashdot" or a
+                   custom dash tuple (on, off, ...) in units of linewidth.
+                   Dash patterns run continuously across the segment joints.
+    """
+    return {"type": "polyline", "points": [tuple(map(float, p)) for p in points], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "linestyle": linestyle}
+
+def make_ellipse(cx, cy, rx, ry, angle_deg=0.0, linewidth=1.0, layer=5, facecolor="white", edgecolor="black", linestyle="solid"):
+    """Create a (rotatable, fillable) ellipse primitive.
+
+    Unlike make_arc (which draws an unfilled elliptical arc outline), this is a
+    closed ellipse AREA primitive with fill — e.g. for axonometric circular
+    discs, spheres or shaft cross-sections.
+
+    Args:
+        cx, cy: Center of the ellipse.
+        rx, ry: Semi-axes along the (unrotated) x and y direction.
+        angle_deg: Rotation of the ellipse around its center in degrees (CCW).
+        linewidth: Outline width.
+        layer: Layer/z-order.
+        facecolor: Fill color ("none" for no fill).
+        edgecolor: Outline color.
+        linestyle: "solid" (default), "dashed", "dotted", "dashdot" or a
+                   custom dash tuple (on, off, ...) in units of linewidth.
+    """
+    return {"type": "ellipse", "x": float(cx), "y": float(cy), "rx": float(rx), "ry": float(ry), "angle": float(angle_deg), "lw": linewidth, "l": layer, "facecolor": facecolor, "edgecolor": edgecolor, "linestyle": linestyle}
 
 def make_text(x, y, text, fontsize=75, layer=10, color="black", ha="center", va="center", rotation=0.0, render_mode=None):
     """Create a text primitive.
@@ -95,9 +134,9 @@ def translate(obj_or_list, dx, dy):
         elif o["type"] == "circle":
             o["x"] += dx
             o["y"] += dy
-        elif o["type"] == "polygon":
+        elif o["type"] in ("polygon", "polyline"):
             o["points"] = [(x + dx, y + dy) for x, y in o["points"]]
-        elif o["type"] == "arc":
+        elif o["type"] in ("arc", "ellipse"):
             o["x"] += dx
             o["y"] += dy
         elif o["type"] == "text":
@@ -129,12 +168,15 @@ def rotate(obj_or_list, cx, cy, angle_deg, ignore_text=False):
         elif o["type"] == "circle":
             x, y = _rot(o["x"], o["y"])
             o["x"], o["y"] = x, y
-        elif o["type"] == "polygon":
+        elif o["type"] in ("polygon", "polyline"):
             o["points"] = [_rot(x, y) for x, y in o["points"]]
         elif o["type"] == "arc":
             o["x"], o["y"] = _rot(o["x"], o["y"])
             o["theta1"] += angle_deg
             o["theta2"] += angle_deg
+        elif o["type"] == "ellipse":
+            o["x"], o["y"] = _rot(o["x"], o["y"])
+            o["angle"] = o.get("angle", 0.0) + angle_deg
         elif o["type"] == "text":
             o["x"], o["y"] = _rot(o["x"], o["y"])
             if not ignore_text:
@@ -162,13 +204,18 @@ def scale(obj_or_list, cx, cy, factor, scale_linewidth=False):
             o["r"] *= factor
             if scale_linewidth:
                 o["lw"] *= factor
-        elif o["type"] == "polygon":
+        elif o["type"] in ("polygon", "polyline"):
             o["points"] = [(cx + (x - cx)*factor, cy + (y - cy)*factor) for x, y in o["points"]]
             if scale_linewidth:
                 o["lw"] *= factor
         elif o["type"] == "arc":
             o["x"], o["y"] = (cx + (o["x"] - cx)*factor, cy + (o["y"] - cy)*factor)
             o["width"], o["height"] = (o["width"] * factor, o["height"] * factor)
+            if scale_linewidth:
+                o["lw"] *= factor
+        elif o["type"] == "ellipse":
+            o["x"], o["y"] = (cx + (o["x"] - cx)*factor, cy + (o["y"] - cy)*factor)
+            o["rx"], o["ry"] = (o["rx"] * factor, o["ry"] * factor)
             if scale_linewidth:
                 o["lw"] *= factor
         elif o["type"] == "text":
