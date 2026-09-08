@@ -18,3 +18,4 @@ build/
 examples/*.png
 examples/*.svg
 !examples/best_*.png
+tests/*.png
