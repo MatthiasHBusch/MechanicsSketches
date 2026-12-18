@@ -178,6 +178,20 @@ def test_place_from_library_double_click_and_drop(win):
 # property forms
 # =============================================================================
 
+def test_number_fields_parse_hostile_input_quickly():
+    """'9**9**9' in a number field computed a 370-million-digit integer: the editor froze for minutes."""
+    import time
+    from MechanicsSketches.gui.widgets import parse_number
+    assert parse_number("1,5") == 1.5 and parse_number("2*13,5") == 27.0
+    assert parse_number("2**10") == 1024 and parse_number("pi/4") == pytest.approx(0.7853981634)
+    for bad in ("9**9**9", "10**400", "9" * 400, "1.000,5", "abc", "", "(-8)**(1/3)",
+                "-" * 150 + "1" + "**2" * 20):
+        t0 = time.monotonic()
+        with pytest.raises(ValueError):
+            parse_number(bad)
+        assert time.monotonic() - t0 < 1.0, bad
+
+
 def _new_value(p, current, varied):
     if p.required and p.kind == "float":
         return (current or 0) + 10
