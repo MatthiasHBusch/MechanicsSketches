@@ -1571,7 +1571,7 @@ def add_force_normal(sketch, cx=0.0, cy=0.0, scale_factor=1.0, inward=False, nam
                           f"Normalkraft {'in' if inward else 'out'} ({cx}, {cy}, {scale_factor})")
 
 def make_moment(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
-                sense="cw", color="black", linewidth_scale=1.0):
+                sense="cw", radius=2.0, color="black", linewidth_scale=1.0):
     """Creates a moment (curved arrow around its centre).
 
     At angle_deg=0 the arc lies to the right of (cx, cy) with the arrow head
@@ -1585,6 +1585,9 @@ def make_moment(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", 
         scale_factor: Uniform scale.
         annotation: Label text (LaTeX supported).
         sense: Turning sense: "cw" (default, as in 1.1) or "ccw".
+        radius: Arc radius in units of scale_factor (default 2.0); the arrow
+            head keeps its size, e.g. 1.2 for a moment at a hinge, 3 around a
+            beam end.
         fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
         fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
         offsetx: Shift of the label in x (sketch units). Default 0.0.
@@ -1603,7 +1606,6 @@ def make_moment(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", 
         raise ValueError(f"make_moment: sense must be 'cw' or 'ccw', got {sense!r}")
     arrow_head_length = 0.7
     arrow_head_width = 0.5
-    radius = 2.0
     base_lw = 0.05
     primitives = []
 
@@ -1631,8 +1633,8 @@ def make_moment(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", 
     return _style(primitives, color, linewidth_scale)
 
 def add_moment(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
-               sense="cw", color="black", linewidth_scale=1.0):
-    """Add a moment (Moment) to ``sketch`` as an editable component.
+               sense="cw", radius=2.0, color="black", linewidth_scale=1.0):
+    """Add moment (Moment) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_moment and stores every argument in ``c_params`` (``c_type="moment"``), so the component can be regenerated and edited later. Curved moment arrow around (cx, cy), radius 2*scale_factor; angle 0 = arc on the right, clockwise.
 
@@ -1650,6 +1652,7 @@ def add_moment(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="",
         offsety: Shift of the label in y (sketch units). Default 0.0.
         rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
         sense: Turning sense: 'cw' (clockwise) or 'ccw'. Default "cw".
+        radius: Arc radius in units of scale_factor (the head keeps its size). Default 2.0.
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
 
@@ -1664,7 +1667,7 @@ def add_moment(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="",
                           f"Moment ({cx}, {cy}, {angle_deg}°, {scale_factor})")
 
 def make_moment_arrow(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, tip_at_surface=False,
-                      color="black", linewidth_scale=1.0):
+                      arrow_length=3.0, color="black", linewidth_scale=1.0):
     """Creates a moment arrow (straight arrow with double arrowhead).
 
     A straight arrow with two arrowheads stacked at the tip (>>),
@@ -1692,6 +1695,8 @@ def make_moment_arrow(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotatio
                     If False (default), there is a small gap between the
                     tip and the application point (suitable for beams).
         fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        arrow_length: Total arrow length (heads and shaft) in units of
+            scale_factor, as for make_force (default 3.0; at least 1.6).
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
 
@@ -1701,7 +1706,7 @@ def make_moment_arrow(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotatio
     Example:
         >>> prims = make_moment_arrow(cx=0.0, cy=0.0, scale_factor=13.5)
     """
-    arrow_length = 3.0
+    arrow_length = max(float(arrow_length), 1.6)
     arrow_head_length = 0.7
     arrow_head_width = 0.5
     dy_c = 0.1 if tip_at_surface else 0.5
@@ -1737,8 +1742,8 @@ def make_moment_arrow(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotatio
     return _style(primitives, color, linewidth_scale)
 
 def add_moment_arrow(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, tip_at_surface=False,
-                     color="black", linewidth_scale=1.0):
-    """Add a moment vector (Momentenpfeil) to ``sketch`` as an editable component.
+                     arrow_length=3.0, color="black", linewidth_scale=1.0):
+    """Add moment vector (Momentenpfeil) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_moment_arrow and stores every argument in ``c_params`` (``c_type="moment_arrow"``), so the component can be regenerated and edited later. Straight arrow with double head pointing at (cx, cy); angle 0 = pointing down.
 
@@ -1756,6 +1761,7 @@ def add_moment_arrow(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, na
         offsety: Shift of the label in y (sketch units). Default 0.0.
         rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
         tip_at_surface: True: arrow tip(s) touch the application point/line; False: small gap of 0.5*scale_factor (for beams). Default False.
+        arrow_length: Total arrow length (heads and shaft) in units of scale_factor. Default 3.0.
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
 
@@ -1771,7 +1777,8 @@ def add_moment_arrow(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, na
 
 def make_moment_arrow_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="",
                            fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
-                           rotate_annotation=0, color="black", linewidth_scale=1.0):
+                           rotate_annotation=0, arrow_length=3.0, color="black",
+                           linewidth_scale=1.0):
     """Creates a pulling moment arrow (double arrowhead) anchored at the structural contact point.
 
     Unlike make_moment_arrow (where cx/cy is near the arrowheads), here cx/cy
@@ -1796,6 +1803,8 @@ def make_moment_arrow_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, anno
         fontsize: Absolute font size override (overrides fontsize_scale).
         offsetx, offsety: Extra offset for the annotation position.
         rotate_annotation: Rotation for the annotation text in degrees.
+        arrow_length: Total arrow length in units of scale_factor, as for
+            make_force_pull (default 3.0; at least 1.6).
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
 
@@ -1807,8 +1816,8 @@ def make_moment_arrow_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, anno
     """
     # Geometry constants (must match make_moment_arrow with tip_at_surface=False)
     dy_c = 0.5
-    arrow_length = 3.0
-    total_h = dy_c + arrow_length  # 3.5
+    arrow_length = max(float(arrow_length), 1.6)
+    total_h = dy_c + arrow_length  # 3.5 by default
 
     theta = math.radians(angle_deg)
     sin_t = math.sin(theta)
@@ -1825,7 +1834,8 @@ def make_moment_arrow_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, anno
     cy_int = cy + shift_y
 
     # Generate the moment_arrow without annotation (we reposition it ourselves)
-    primitives = make_moment_arrow(cx_int, cy_int, angle_deg, scale_factor)
+    primitives = make_moment_arrow(cx_int, cy_int, angle_deg, scale_factor,
+                                   arrow_length=arrow_length)
 
     if annotation != "":
         # Place annotation past the front arrowhead tip (away from structure).
@@ -1843,9 +1853,9 @@ def make_moment_arrow_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, anno
 
 def add_moment_arrow_pull(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="",
                           annotation="", fontsize_scale=1, fontsize=None,
-                          offsetx=0.0, offsety=0.0, rotate_annotation=0, color="black",
-                          linewidth_scale=1.0):
-    """Add a moment vector (pulling) (Momentenpfeil (Zug)) to ``sketch`` as an editable component.
+                          offsetx=0.0, offsety=0.0, rotate_annotation=0, arrow_length=3.0,
+                          color="black", linewidth_scale=1.0):
+    """Add moment vector (pulling) (Momentenpfeil (Zug)) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_moment_arrow_pull and stores every argument in ``c_params`` (``c_type="moment_arrow_pull"``), so the component can be regenerated and edited later. Double-headed moment arrow starting at (cx, cy), pointing away; angle 0 = down.
 
@@ -1862,6 +1872,7 @@ def add_moment_arrow_pull(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.
         offsetx: Shift of the label in x (sketch units). Default 0.0.
         offsety: Shift of the label in y (sketch units). Default 0.0.
         rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        arrow_length: Total arrow length (heads and shaft) in units of scale_factor. Default 3.0.
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
 
@@ -1882,7 +1893,7 @@ def make_distributed_load(cx=0.0, cy=0.0, length=5.0, angle_deg=0.0, scale_facto
                            distribution=None, annotation="", fontsize_scale=1, fontsize=None,
                            offsetx=0.0, offsety=0.0, rotate_annotation=0,
                            show_distribution_line=True, tip_at_surface=False, n_arrows=None,
-                           color="black", linewidth_scale=1.0):
+                           label_start="", label_end="", color="black", linewidth_scale=1.0):
     """Creates a distributed load (multiple arrows with connecting line).
 
     A set of evenly spaced force arrows along a span, connected by a line
@@ -1921,6 +1932,11 @@ def make_distributed_load(cx=0.0, cy=0.0, length=5.0, angle_deg=0.0, scale_facto
                     line. If False (default), there is a small gap.
         n_arrows: Number of arrows (>= 2); None (default) = about one per
                   scale_factor of span.
+        label_start: Value label at the start of the span (t = 0), e.g.
+            "$q_0$" of a trapezoidal load, beyond the end of the load line;
+            "" (default) = none.
+        label_end: Value label at the end of the span (t = 1), e.g. "$q_1$";
+            "" (default) = none.
         fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
@@ -2018,14 +2034,22 @@ def make_distributed_load(cx=0.0, cy=0.0, length=5.0, angle_deg=0.0, scale_facto
         text = rotate(text, text["x"], text["y"], rotate_annotation - angle_deg)
         primitives.append(text)
 
+    # --- Value labels at the ends (beside the ends of the load line) ----------
+    for text, i, ux in ((label_start, 0, -0.5), (label_end, -1, 0.5)):
+        if text:
+            primitives.append(_label_out(text, line_points_x[i], line_points_y[i], ux, 1.0, cx, cy,
+                                         angle_deg, scale_factor, fontsize_scale, fontsize,
+                                         gap=0.25))
+
     return _style(primitives, color, linewidth_scale)
 
 def add_distributed_load(sketch, cx=0.0, cy=0.0, length=5.0, angle_deg=0.0, scale_factor=1.0,
                           distribution=None, annotation="", fontsize_scale=1, fontsize=None,
                           offsetx=0.0, offsety=0.0, rotate_annotation=0,
                           show_distribution_line=True, tip_at_surface=False, name="",
-                          n_arrows=None, color="black", linewidth_scale=1.0):
-    """Add a distributed load (Streckenlast) to ``sketch`` as an editable component.
+                          n_arrows=None, label_start="", label_end="", color="black",
+                          linewidth_scale=1.0):
+    """Add distributed load (Streckenlast) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_distributed_load and stores every argument in ``c_params`` (``c_type="distributed_load"``), so the component can be regenerated and edited later. Row of arrows with connecting line; (cx, cy) = centre of the loaded span; angle 0 = load above a horizontal beam. f > 0: arrows point away from the beam, f < 0: towards it (use -0.5 for a downward load).
 
@@ -2047,6 +2071,8 @@ def add_distributed_load(sketch, cx=0.0, cy=0.0, length=5.0, angle_deg=0.0, scal
         tip_at_surface: True: arrow tip(s) touch the application point/line; False: small gap of 0.5*scale_factor (for beams). Default False.
         name: Display name; "" (default) = automatic, e.g. 'Streckenlast (0.0, 0.0, 5.0, 0.0°)'.
         n_arrows: Number of arrows; None = about one per scale_factor of span. Default None.
+        label_start: Value label at the start of the span (t = 0), e.g. '$q_0$' of a trapezoidal load; '' = none. Default "".
+        label_end: Value label at the end of the span (t = 1), e.g. '$q_1$'; '' = none. Default "".
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
 
@@ -3563,6 +3589,8 @@ def add_text(sketch, x, y, text, fontsize=10, name="", rotation=0, scale_factor=
 # rotated and moved with _place().
 
 _BASE_LW = 0.05
+#: Dash pattern of centre lines and centroid axes (long dash, dot), in line widths.
+_CENTER_LS = (20, 4, 2.5, 4)
 
 
 def _arrow_local(x0, y0, x1, y1, head_length=0.7, head_width=0.5, filled=False, lw=_BASE_LW,
@@ -3645,6 +3673,36 @@ def _hatch_polygons(polygons, spacing, lw, layer, angle_deg=45.0):
     return lines
 
 
+def _align_for(dx, dy):
+    """(ha, va) so that a text anchored at a point extends in direction (dx, dy)."""
+    d = math.hypot(dx, dy) or 1.0
+    dx, dy = dx / d, dy / d
+    ha = "left" if dx > 0.35 else ("right" if dx < -0.35 else "center")
+    va = "bottom" if dy > 0.35 else ("top" if dy < -0.35 else "center")
+    return ha, va
+
+
+def _label_out(annotation, lx, ly, ux, uy, cx, cy, angle_deg, scale_factor, fontsize_scale,
+               fontsize, offsetx=0.0, offsety=0.0, rotate_annotation=0, gap=0.3):
+    """Label that starts at a local point and extends away from the symbol.
+
+    (lx, ly) is a point on the outline of the element (local units, scaled by
+    ``scale_factor``, rotated by ``angle_deg``, moved to (cx, cy)); (ux, uy)
+    the local direction in which the label should lie. The text is anchored
+    ``gap`` local units beyond the point and aligned (ha/va) by the direction
+    in the sketch, so it neither touches the symbol nor jumps when the
+    element is rotated, whatever the font size.
+    """
+    d = math.hypot(ux, uy) or 1.0
+    ux, uy = ux / d, uy / d
+    a = math.radians(angle_deg)
+    wx = ux * math.cos(a) - uy * math.sin(a)
+    wy = ux * math.sin(a) + uy * math.cos(a)
+    ha, va = _align_for(wx, wy)
+    return _label(annotation, lx + gap * ux, ly + gap * uy, cx, cy, angle_deg, scale_factor,
+                  fontsize_scale, fontsize, offsetx, offsety, rotate_annotation, ha=ha, va=va)
+
+
 def _circle_points(cx, cy, r, n=96):
     return [(cx + r * math.cos(2 * math.pi * k / n), cy + r * math.sin(2 * math.pi * k / n))
             for k in range(n)]
@@ -3664,14 +3722,17 @@ def _two_point_frame(ax, ay, bx, by, scale_factor):
 # --- Dämpfer ------------------------------------------------------------------------
 
 
-def make_damper(ax, ay, bx, by, scale_factor=1.0, width=1.2, annotation="", fontsize_scale=1,
-                fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, color="black",
-                linewidth_scale=1.0):
+def make_damper(ax, ay, bx, by, scale_factor=1.0, width=1.2, cylinder=0.4, annotation="",
+                fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
+                color="black", linewidth_scale=1.0):
     """Creates a viscous damper (Dämpfer) from A to B: piston in an open cylinder.
 
     A rod runs from A to the piston plate inside a cylinder that is open
     towards A; the cylinder bottom is connected to B by a straight lead.
-    Both ends lie exactly on A and B (like make_spring).
+    Both ends lie exactly on A and B (like make_spring). The cylinder takes
+    the fraction ``cylinder`` of the distance A-B (at least 1.2 x its width,
+    at most 70 % of the distance), so a damper drawn parallel to a spring of
+    the same length looks equally long.
 
     Args:
         ax, ay: Point A (rod side) in sketch units.
@@ -3680,7 +3741,10 @@ def make_damper(ax, ay, bx, by, scale_factor=1.0, width=1.2, annotation="", font
             length follows A and B. Typical 0.3*S..0.6*S.
         width: Cylinder width in units of scale_factor (default 1.2, like a
             spring).
-        annotation: Label (e.g. "$d$" or "$k$"), beside the cylinder; "" = none.
+        cylinder: Cylinder length as a fraction of the distance A-B
+            (default 0.4).
+        annotation: Label (e.g. "$d$" or "$k$"), beside the cylinder on the
+            left of A->B; "" = none.
         fontsize_scale: Label height relative to scale_factor (default 1).
         fontsize: Absolute label height in sketch units (overrides fontsize_scale).
         offsetx, offsety: Label shift in sketch units.
@@ -3698,7 +3762,7 @@ def make_damper(ax, ay, bx, by, scale_factor=1.0, width=1.2, annotation="", font
     if length < 1e-12:
         return []
     w = width
-    cyl = min(2.2, 0.6 * length)                 # cylinder length
+    cyl = min(max(cylinder * length, 1.2 * w), 0.7 * length)     # cylinder length
     x_open = 0.5 * length - 0.5 * cyl
     x_bottom = 0.5 * length + 0.5 * cyl
     x_piston = x_open + 0.45 * cyl
@@ -3706,23 +3770,22 @@ def make_damper(ax, ay, bx, by, scale_factor=1.0, width=1.2, annotation="", font
     prims = [
         make_line(0, 0, x_piston, 0, lw, 5),                                   # rod
         make_line(x_piston, -0.5 * w + 0.15, x_piston, 0.5 * w - 0.15, lw, 5),  # piston plate
-        make_line(x_open, 0.5 * w, x_bottom, 0.5 * w, lw, 5),                  # cylinder wall
-        make_line(x_open, -0.5 * w, x_bottom, -0.5 * w, lw, 5),
-        make_line(x_bottom, -0.5 * w, x_bottom, 0.5 * w, lw, 5),               # bottom
+        make_polyline([(x_open, 0.5 * w), (x_bottom, 0.5 * w), (x_bottom, -0.5 * w),
+                       (x_open, -0.5 * w)], lw, 5),                            # cylinder
         make_line(x_bottom, 0, length, 0, lw, 5),                              # lead to B
     ]
     prims = _place(prims, ax, ay, angle_deg, scale_factor)
     if annotation != "":
-        prims.append(_label(annotation, 0.5 * length, 0.5 * w + 0.9, ax, ay, angle_deg,
-                            scale_factor, fontsize_scale, fontsize, offsetx, offsety,
-                            rotate_annotation))
+        prims.append(_label_out(annotation, 0.5 * length, 0.5 * w, 0.0, 1.0, ax, ay, angle_deg,
+                                scale_factor, fontsize_scale, fontsize, offsetx, offsety,
+                                rotate_annotation))
     return _style(prims, color, linewidth_scale)
 
 
-def add_damper(sketch, ax, ay, bx, by, scale_factor=1.0, width=1.2, annotation="",
+def add_damper(sketch, ax, ay, bx, by, scale_factor=1.0, width=1.2, cylinder=0.4, annotation="",
                fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
                color="black", linewidth_scale=1.0, name=""):
-    """Add a damper (Dämpfer) to ``sketch`` as an editable component.
+    """Add damper (Dämpfer) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_damper and stores every argument in ``c_params`` (``c_type="damper"``), so the component can be regenerated and edited later. Viscous damper from A to B: rod with piston in a cylinder open towards A.
 
@@ -3734,7 +3797,8 @@ def add_damper(sketch, ax, ay, bx, by, scale_factor=1.0, width=1.2, annotation="
         by: y of end point B (sketch units). Required.
         scale_factor: Size of the symbol (width, line width, label); the length follows A and B. Default 1.0.
         width: Cylinder width in units of scale_factor. Default 1.2.
-        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beside the cylinder. Default "".
+        cylinder: Cylinder length as a fraction of the distance A-B (at least 1.2 x width, at most 0.7). Default 0.4.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beside the cylinder, left of A->B. Default "".
         fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
         fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
         offsetx: Shift of the label in x (sketch units). Default 0.0.
@@ -3872,8 +3936,8 @@ def make_center_of_mass(cx=0.0, cy=0.0, scale_factor=1.0, annotation="", fontsiz
     prims.append(make_circle(0, 0, r, lw, 9, facecolor="none"))
     prims = _place(prims, cx, cy, 0.0, scale_factor)
     if annotation != "":
-        prims.append(_label(annotation, 0.85, 0.75, cx, cy, 0.0, scale_factor, fontsize_scale,
-                            fontsize, offsetx, offsety, rotate_annotation))
+        prims.append(_label_out(annotation, 0.25, 0.25, 1.0, 1.0, cx, cy, 0.0, scale_factor,
+                                fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
     return _style(prims, color, linewidth_scale)
 
 
@@ -3940,8 +4004,9 @@ def make_point(cx=0.0, cy=0.0, scale_factor=1.0, filled=True, annotation="", fon
                          facecolor="black" if filled else "white")]
     prims = _place(prims, cx, cy, 0.0, scale_factor)
     if annotation != "":
-        prims.append(_label(annotation, 0.6, 0.6, cx, cy, 0.0, scale_factor, fontsize_scale,
-                            fontsize, offsetx, offsety, rotate_annotation))
+        prims.append(_label_out(annotation, 0.1, 0.1, 1.0, 1.0, cx, cy, 0.0, scale_factor,
+                                fontsize_scale, fontsize, offsetx, offsety, rotate_annotation,
+                                gap=0.2))
     return _style(prims, color, linewidth_scale)
 
 
@@ -4011,8 +4076,9 @@ def make_rope(ax, ay, bx, by, scale_factor=1.0, linestyle="solid", annotation=""
     prims = [make_line(ax, ay, bx, by, _BASE_LW * scale_factor, 5, linestyle=linestyle)]
     if annotation != "":
         length, angle_deg = _two_point_frame(ax, ay, bx, by, scale_factor)
-        prims.append(_label(annotation, 0.5 * length, 0.8, ax, ay, angle_deg, scale_factor,
-                            fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
+        prims.append(_label_out(annotation, 0.5 * length, 0.0, 0.0, 1.0, ax, ay, angle_deg,
+                                scale_factor, fontsize_scale, fontsize, offsetx, offsety,
+                                rotate_annotation))
     return _style(prims, color, linewidth_scale)
 
 
@@ -4100,9 +4166,9 @@ def make_pulley(cx=0.0, cy=0.0, radius=None, angle_deg=90.0, scale_factor=1.0, a
     prims = _place(prims, cx, cy, 0.0, scale_factor)
     if annotation != "":
         # upper right: ropes usually leave the disc tangentially at the sides
-        d = (r + 0.6) / math.sqrt(2)
-        prims.append(_label(annotation, d, d, cx, cy, 0.0, scale_factor, fontsize_scale,
-                            fontsize, offsetx, offsety, rotate_annotation))
+        d = r / math.sqrt(2)
+        prims.append(_label_out(annotation, d, d, 1.0, 1.0, cx, cy, 0.0, scale_factor,
+                                fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
     return _style(prims, color, linewidth_scale)
 
 
@@ -4193,8 +4259,9 @@ def make_pendulum_support(ax, ay, bx, by, scale_factor=1.0, ground="none", facec
         prims.extend(translate(hatch, x, 0))
     prims = _place(prims, ax, ay, angle_deg, scale_factor)
     if annotation != "":
-        prims.append(_label(annotation, 0.5 * length, 0.9, ax, ay, angle_deg, scale_factor,
-                            fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
+        prims.append(_label_out(annotation, 0.5 * length, 0.2, 0.0, 1.0, ax, ay, angle_deg,
+                                scale_factor, fontsize_scale, fontsize, offsetx, offsety,
+                                rotate_annotation))
     return _style(prims, color, linewidth_scale)
 
 
@@ -4278,8 +4345,9 @@ def make_shear_hinge(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, beam_heigh
              make_line(-gap, -ext, -gap, ext, lw, 7), make_line(gap, -ext, gap, ext, lw, 7)]
     prims = _place(prims, cx, cy, angle_deg, scale_factor)
     if annotation != "":
-        prims.append(_label(annotation, 0.0, ext + 0.7, cx, cy, angle_deg, scale_factor,
-                            fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
+        prims.append(_label_out(annotation, 0.0, ext, 0.0, 1.0, cx, cy, angle_deg, scale_factor,
+                                fontsize_scale, fontsize, offsetx, offsety, rotate_annotation,
+                                gap=0.2))
     return _style(prims, color, linewidth_scale)
 
 
@@ -4350,18 +4418,18 @@ def make_normal_force_hinge(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, bea
         >>> prims = make_normal_force_hinge(90, 0, scale_factor=13.5)
     """
     h = 0.4 if beam_height is None else 0.5 * beam_height / scale_factor
-    gap = 0.2
-    x_end, x_bar, x_open = 0.0, 0.4, -1.4
+    gap = 0.22                                    # sleeve wall to beam edge
+    x_end, x_bar, x_open = 0.0, 0.5, -1.8          # inner end, crossbar, open end
     lw = _BASE_LW
     prims = [_mask_rectangle(x_end + 0.02, -h - 0.06, x_bar, h + 0.06),
              make_line(x_end, -h, x_end, h, lw, 7),                          # end of inner part
-             make_line(x_open, h + gap, x_bar, h + gap, lw, 7),                # sleeve
-             make_line(x_open, -h - gap, x_bar, -h - gap, lw, 7),
-             make_line(x_bar, -h - gap, x_bar, h + gap, lw, 7)]                # crossbar
+             make_polyline([(x_open, h + gap), (x_bar, h + gap), (x_bar, -h - gap),
+                            (x_open, -h - gap)], lw, 7)]                     # sleeve + crossbar
     prims = _place(prims, cx, cy, angle_deg, scale_factor)
     if annotation != "":
-        prims.append(_label(annotation, -0.3, h + gap + 0.75, cx, cy, angle_deg, scale_factor,
-                            fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
+        prims.append(_label_out(annotation, 0.5 * (x_open + x_bar), h + gap, 0.0, 1.0, cx, cy,
+                                angle_deg, scale_factor, fontsize_scale, fontsize, offsetx,
+                                offsety, rotate_annotation, gap=0.2))
     return _style(prims, color, linewidth_scale)
 
 
@@ -4444,8 +4512,9 @@ def make_parallel_guide(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotat
     prims.extend(translate(rotate(_make_hatching(2.5), 0, 0, -90.0), x_wall, 0))
     prims = _place(prims, cx, cy, angle_deg, scale_factor)
     if annotation != "":
-        prims.append(_label(annotation, x_wall - 0.4, 2.0, cx, cy, angle_deg, scale_factor,
-                            fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
+        prims.append(_label_out(annotation, x_wall - 0.3, 1.25, 0.0, 1.0, cx, cy, angle_deg,
+                                scale_factor, fontsize_scale, fontsize, offsetx, offsety,
+                                rotate_annotation))
     return _style(prims, color, linewidth_scale)
 
 
@@ -4517,8 +4586,9 @@ def make_spring_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, spring_
     prims.extend(translate(_make_hatching(2.5), 0, -L))
     prims = _place(prims, cx, cy, angle_deg, scale_factor)
     if annotation != "":
-        prims.append(_label(annotation, 1.3, -0.5 * L, cx, cy, angle_deg, scale_factor,
-                            fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
+        prims.append(_label_out(annotation, 0.6, -0.5 * L, 1.0, 0.0, cx, cy, angle_deg,
+                                scale_factor, fontsize_scale, fontsize, offsetx, offsety,
+                                rotate_annotation))
     return _style(prims, color, linewidth_scale)
 
 
@@ -4607,8 +4677,8 @@ def make_torsion_spring_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0,
     prims.extend(translate(rotate(_make_hatching(2.5), 0, 0, -90.0), x_wall, ey))
     prims = _place(prims, cx, cy, angle_deg, scale_factor)
     if annotation != "":
-        prims.append(_label(annotation, -0.2, r1 + 0.8, cx, cy, angle_deg, scale_factor,
-                            fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
+        prims.append(_label_out(annotation, 0.0, r1, 0.0, 1.0, cx, cy, angle_deg, scale_factor,
+                                fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
     return _style(prims, color, linewidth_scale)
 
 
@@ -4736,8 +4806,9 @@ def make_cut_forces(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, face="posit
     German sign convention: at the positive cut face (outward normal along
     the beam axis, +x) N points outward (tension), Q points in +z and M turns
     from z to x. With z downward (default) Q points down and M is drawn
-    counterclockwise; at the negative face everything is reversed (N inward
-    to the left, Q up, M clockwise).
+    counterclockwise; at the negative face everything is reversed (N points
+    to the left, away from the face, Q up, M clockwise). (Before the second
+    1.5 pass the negative face showed M counterclockwise, which was wrong.)
 
     Args:
         cx, cy: Centre of the cut face (on the beam axis), sketch units.
@@ -4769,33 +4840,35 @@ def make_cut_forces(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, face="posit
         raise ValueError(f"make_cut_forces: face must be 'positive' or 'negative', got {face!r}")
     s = 1.0 if face == "positive" else -1.0
     qs = -s if z_down else s                        # direction of Q along local y
-    ccw = (s > 0) == z_down
+    ccw_pos = z_down            # sense of a positive M at the positive face (z down: CCW)
     prims, labels = [], []
     if cut_line:
         prims.append(make_line(0, -1.0, 0, 1.0, 0.6 * _BASE_LW, 7, linestyle=[5, 3]))
     # Layout (positive face, local units): Q along the face at x = 0.25, the M
-    # arc (radius 1.15, +-50 degrees) right of it, N starting outside the arc,
+    # arc (radius 1.3, +-50 degrees) right of it, N starting outside the arc,
     # so no two arrows cross. The Q head and the M head always end up at
-    # opposite ends (top/bottom), so their labels never collide.
+    # opposite ends (top/bottom), so their labels never collide. The negative
+    # face is the mirror image, which also reverses the turning sense of M.
     if n_label:
         prims.extend(_arrow_local(s * 1.55, 0, s * 4.3, 0))
-        labels.append((n_label, s * 3.8, 0.65, "center"))
+        labels.append((n_label, s * 4.3, 0.0, s, 0.0))
     if q_label:
         xq = s * 0.25
         prims.extend(_arrow_local(xq, -qs * 1.6, xq, qs * 1.6))
-        labels.append((q_label, s * 0.95, qs * 1.8, "center"))
+        labels.append((q_label, xq, qs * 1.6, 0.5 * s, qs))
     if m_label:
-        r = 1.15
-        a0, a1 = (-50.0, 50.0) if ccw else (50.0, -50.0)
-        arc = _curved_arrow_local(r, a0, a1, head_length=0.55, head_width=0.42)
+        r = 1.3
+        a0, a1 = (-50.0, 50.0) if ccw_pos else (50.0, -50.0)
+        arc = _curved_arrow_local(r, a0, a1)              # head 0.7 x 0.5 as make_moment
         if s < 0:
             arc = _mirror_x(arc)
         prims.extend(arc)
-        labels.append((m_label, s * 1.45, 1.45 if ccw else -1.45, "center"))
+        hx, hy = s * r * math.cos(math.radians(a1)), r * math.sin(math.radians(a1))
+        labels.append((m_label, hx, hy, hx, hy))
     prims = _place(prims, cx, cy, angle_deg, scale_factor)
-    for text, lx, ly, ha in labels:
-        prims.append(_label(text, lx, ly, cx, cy, angle_deg, scale_factor, fontsize_scale,
-                            fontsize, 0.0, 0.0, 0, ha=ha))
+    for text, lx, ly, ux, uy in labels:
+        prims.append(_label_out(text, lx, ly, ux, uy, cx, cy, angle_deg, scale_factor,
+                                fontsize_scale, fontsize, gap=0.25))
     return _style(prims, color, linewidth_scale)
 
 
@@ -4841,14 +4914,20 @@ def add_cut_forces(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, face
 def make_stress_element(cx=0.0, cy=0.0, size=None, angle_deg=0.0, scale_factor=1.0,
                         sigma_x="tension", sigma_y="tension", tau="positive",
                         label_sigma_x=r"$\sigma_x$", label_sigma_y=r"$\sigma_y$",
-                        label_tau=r"$\tau_{xy}$", facecolor="white", fontsize_scale=1,
+                        label_tau=r"$\tau_{xy}$", label_sigma_x_neg="", label_sigma_y_neg="",
+                        label_tau_neg="", facecolor="white", fontsize_scale=1,
                         fontsize=None, color="black", linewidth_scale=1.0):
-    """Creates a plane stress element (Spannungselement): square with sigma and tau arrows.
+    r"""Creates a plane stress element (Spannungselement): square with sigma and tau arrows.
 
     Normal stress arrows sit at the face centres (pointing outward for
     tension, inward for compression), shear arrows run along all four faces
-    (positive tau_xy: up on the right face, right on the top face). Labels
-    are written at the right and top faces only.
+    (positive tau_xy: up on the right face, right on the top face). By
+    default labels are written at the positive faces (right, top) only; the
+    ``*_neg`` labels add labels at the left and bottom faces, e.g. for an
+    infinitesimal element with increments (``label_sigma_x`` =
+    r"$\sigma_x + rac{\partial\sigma_x}{\partial x}dx$",
+    ``label_sigma_x_neg`` = r"$\sigma_x$"). Labels keep clear of the arrows
+    at any rotation and font size.
 
     Args:
         cx, cy: Centre of the element in sketch units.
@@ -4858,9 +4937,12 @@ def make_stress_element(cx=0.0, cy=0.0, size=None, angle_deg=0.0, scale_factor=1
         sigma_x: "tension" (default), "compression" or "none".
         sigma_y: "tension" (default), "compression" or "none".
         tau: "positive" (default), "negative" or "none".
-        label_sigma_x: Label of sigma_x (LaTeX); "" = no label.
-        label_sigma_y: Label of sigma_y (LaTeX); "" = no label.
-        label_tau: Label of tau_xy (LaTeX); "" = no label.
+        label_sigma_x: Label of sigma_x at the right face (LaTeX); "" = none.
+        label_sigma_y: Label of sigma_y at the top face (LaTeX); "" = none.
+        label_tau: Label of tau_xy near the head of the top shear arrow; "" = none.
+        label_sigma_x_neg: Label at the left face (default "" = none).
+        label_sigma_y_neg: Label at the bottom face (default "" = none).
+        label_tau_neg: Label near the head of the bottom shear arrow (default "" = none).
         facecolor: Fill of the square (default "white"; e.g. "lightblue").
         fontsize_scale: Label height relative to scale_factor (default 1).
         fontsize: Absolute label height in sketch units (overrides fontsize_scale).
@@ -4882,15 +4964,16 @@ def make_stress_element(cx=0.0, cy=0.0, size=None, angle_deg=0.0, scale_factor=1
         if v not in ok:
             raise ValueError(f"make_stress_element: {nm} must be one of {ok}, got {v!r}")
     a = 0.5 * (2.5 if size is None else size / scale_factor)
-    hl, hw = 0.45, 0.32                      # filled heads (like make_arrow, slightly smaller)
+    hl, hw = 0.5, 0.35                       # filled heads as make_arrow
     gap_n, len_n = 0.65, 1.4                 # normal arrows start beyond the shear arrows
     gap_t, len_t = 0.22, 0.75 * 2 * a        # shear arrows along the faces
     prims = [make_rectangle(-a, -a, a, a, _BASE_LW, 5, facecolor=facecolor)]
     labels = []
+    tip = a + gap_n + len_n
 
     def normal(ux, uy, mode):
         x0, y0 = ux * (a + gap_n), uy * (a + gap_n)
-        x1, y1 = ux * (a + gap_n + len_n), uy * (a + gap_n + len_n)
+        x1, y1 = ux * tip, uy * tip
         if mode == "compression":
             x0, y0, x1, y1 = x1, y1, x0, y0
         prims.extend(_arrow_local(x0, y0, x1, y1, hl, hw, filled=True, layer=8))
@@ -4898,13 +4981,11 @@ def make_stress_element(cx=0.0, cy=0.0, size=None, angle_deg=0.0, scale_factor=1
     if sigma_x != "none":
         normal(1, 0, sigma_x)
         normal(-1, 0, sigma_x)
-        if label_sigma_x:
-            labels.append((label_sigma_x, a + gap_n + len_n + 0.25, 0.0, "left"))
+        labels += [(label_sigma_x, tip, 0.0, 1.0, 0.0), (label_sigma_x_neg, -tip, 0.0, -1.0, 0.0)]
     if sigma_y != "none":
         normal(0, 1, sigma_y)
         normal(0, -1, sigma_y)
-        if label_sigma_y:
-            labels.append((label_sigma_y, 0.0, a + gap_n + len_n + 0.55, "center"))
+        labels += [(label_sigma_y, 0.0, tip, 0.0, 1.0), (label_sigma_y_neg, 0.0, -tip, 0.0, -1.0)]
     if tau != "none":
         sg = 1.0 if tau == "positive" else -1.0
         d = a + gap_t
@@ -4912,21 +4993,23 @@ def make_stress_element(cx=0.0, cy=0.0, size=None, angle_deg=0.0, scale_factor=1
         for (x0, y0, x1, y1) in ((d, -sg * h, d, sg * h), (-d, sg * h, -d, -sg * h),
                                  (-sg * h, d, sg * h, d), (sg * h, -d, -sg * h, -d)):
             prims.extend(_arrow_local(x0, y0, x1, y1, hl, hw, filled=True, layer=8))
-        if label_tau:
-            labels.append((label_tau, d + 0.25, sg * (h - 0.1) if sg > 0 else -(h - 0.1), "left"))
+        labels += [(label_tau, sg * h, d, 0.7 * sg, 1.0),            # head of the top arrow
+                   (label_tau_neg, -sg * h, -d, -0.7 * sg, -1.0)]    # head of the bottom arrow
     prims = _place(prims, cx, cy, angle_deg, scale_factor)
-    for text, lx, ly, ha in labels:
-        prims.append(_label(text, lx, ly, cx, cy, angle_deg, scale_factor, fontsize_scale,
-                            fontsize, 0.0, 0.0, 0, ha=ha))
+    for text, lx, ly, ux, uy in labels:
+        if text:
+            prims.append(_label_out(text, lx, ly, ux, uy, cx, cy, angle_deg, scale_factor,
+                                    fontsize_scale, fontsize, gap=0.2))
     return _style(prims, color, linewidth_scale)
 
 
 def add_stress_element(sketch, cx=0.0, cy=0.0, size=None, angle_deg=0.0, scale_factor=1.0,
                        sigma_x="tension", sigma_y="tension", tau="positive",
                        label_sigma_x=r"$\sigma_x$", label_sigma_y=r"$\sigma_y$",
-                       label_tau=r"$\tau_{xy}$", facecolor="white", fontsize_scale=1,
+                       label_tau=r"$\tau_{xy}$", label_sigma_x_neg="", label_sigma_y_neg="",
+                       label_tau_neg="", facecolor="white", fontsize_scale=1,
                        fontsize=None, color="black", linewidth_scale=1.0, name=""):
-    r"""Add a plane stress element (Spannungselement) to ``sketch`` as an editable component.
+    r"""Add plane stress element (Spannungselement) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_stress_element and stores every argument in ``c_params`` (``c_type="stress_element"``), so the component can be regenerated and edited later. Square element with sigma_x, sigma_y (normal) and tau_xy (shear) arrows, rotatable.
 
@@ -4940,9 +5023,12 @@ def add_stress_element(sketch, cx=0.0, cy=0.0, size=None, angle_deg=0.0, scale_f
         sigma_x: Normal stress in x: 'tension', 'compression' or 'none'. Default "tension".
         sigma_y: Normal stress in y: 'tension', 'compression' or 'none'. Default "tension".
         tau: Shear stress: 'positive', 'negative' or 'none'. Default "positive".
-        label_sigma_x: Label of sigma_x; '' = none. Default r"$\sigma_x$".
-        label_sigma_y: Label of sigma_y; '' = none. Default r"$\sigma_y$".
-        label_tau: Label of tau_xy; '' = none. Default r"$\tau_{xy}$".
+        label_sigma_x: Label of sigma_x at the right face; '' = none. Default r"$\sigma_x$".
+        label_sigma_y: Label of sigma_y at the top face; '' = none. Default r"$\sigma_y$".
+        label_tau: Label of tau_xy at the head of the top shear arrow; '' = none. Default r"$\tau_{xy}$".
+        label_sigma_x_neg: Label at the left face (e.g. sigma_x when the right face shows the increment); '' = none. Default "".
+        label_sigma_y_neg: Label at the bottom face; '' = none. Default "".
+        label_tau_neg: Label at the head of the bottom shear arrow; '' = none. Default "".
         facecolor: Fill colour (CSS name or '#rrggbb'; 'none' = no fill). Default "white".
         fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
         fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
@@ -5088,19 +5174,19 @@ def make_cross_section(cx=0.0, cy=0.0, shape="rectangle", b=None, h=None, t=None
         a, gx, gy = a - ah, (a * gx - ah * hx) / (a - ah), (a * gy - ah * hy) / (a - ah)
     if centroid_axes:
         ext = 0.7
-        ls = [12, 3, 2, 3]
-        prims.append(make_line(-0.5 * bl - ext, gy, 0.5 * bl + ext, gy, 0.4 * lw, 8, linestyle=ls))
+        ls = list(_CENTER_LS)
+        prims.append(make_line(-0.5 * bl - ext, gy, 0.5 * bl + ext, gy, 0.5 * lw, 8, linestyle=ls))
         prims.append(make_line(gx, -0.5 * hl - ext if shape not in ("circle", "tube") else -0.5 * bl - ext,
                                gx, 0.5 * hl + ext if shape not in ("circle", "tube") else 0.5 * bl + ext,
-                               0.4 * lw, 8, linestyle=ls))
+                               0.5 * lw, 8, linestyle=ls))
     if centroid:
         prims.append(make_circle(gx, gy, 0.12, 0.5 * lw, 9, facecolor="black"))
     prims = _place(prims, cx, cy, angle_deg, sf)
     if centroid and centroid_label:
         ca, sa = math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg))
-        px, py = (gx + 0.4) * ca - (gy + 0.4) * sa, (gx + 0.4) * sa + (gy + 0.4) * ca
-        prims.append(_label(centroid_label, px, py, cx, cy, 0.0, sf, fontsize_scale, fontsize,
-                            0.0, 0.0, 0, ha="left"))
+        px, py = gx * ca - gy * sa, gx * sa + gy * ca
+        prims.append(_label_out(centroid_label, px, py, 1.0, 1.0, cx, cy, 0.0, sf, fontsize_scale,
+                                fontsize, gap=0.2))
     return _style(prims, color, linewidth_scale)
 
 
@@ -5108,7 +5194,7 @@ def add_cross_section(sketch, cx=0.0, cy=0.0, shape="rectangle", b=None, h=None,
                       angle_deg=0.0, scale_factor=1.0, facecolor="lightgray", hatching=False,
                       centroid=False, centroid_label="$S$", centroid_axes=False, fontsize_scale=1,
                       fontsize=None, color="black", linewidth_scale=1.0, name=""):
-    """Add a cross-section (Querschnitt) to ``sketch`` as an editable component.
+    """Add cross-section (Querschnitt) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_cross_section and stores every argument in ``c_params`` (``c_type="cross_section"``), so the component can be regenerated and edited later. Rectangle, circle, tube, box, I, T, U or L section centred on its bounding box, optional hatching, centroid and centroid axes.
 
@@ -5148,18 +5234,19 @@ def add_cross_section(sketch, cx=0.0, cy=0.0, shape="rectangle", b=None, h=None,
 # --- Mittellinie / Bruchlinie ---------------------------------------------------------------------
 
 
-def make_center_line(ax, ay, bx, by, scale_factor=1.0, overhang=0.0, linestyle=(12, 3, 2, 3),
+def make_center_line(ax, ay, bx, by, scale_factor=1.0, overhang=0.0, linestyle=(20, 4, 2.5, 4),
                      color="black", linewidth_scale=1.0):
     """Creates a centre line (Mittellinie / Symmetrieachse): thin dash-dot line from A to B.
 
     Args:
         ax, ay: Start point A in sketch units.
         bx, by: End point B in sketch units.
-        scale_factor: Line width 0.02*scale_factor (the dash lengths follow
-            the line width).
+        scale_factor: Line width 0.025*scale_factor, half the outline width
+            (the dash lengths follow the line width).
         overhang: Extension beyond A and B in units of scale_factor (default 0).
         linestyle: Dash pattern in units of the line width (default long
-            dash-dot [12, 3, 2, 3]); any linestyle is accepted.
+            dash-dot [20, 4, 2.5, 4], dashes about 3 mm in print at
+            scale_factor 13.5); any linestyle is accepted.
         color: Line colour.
         linewidth_scale: Factor on the line width.
 
@@ -5174,12 +5261,12 @@ def make_center_line(ax, ay, bx, by, scale_factor=1.0, overhang=0.0, linestyle=(
     e = overhang * scale_factor
     ls = list(linestyle) if isinstance(linestyle, tuple) else linestyle
     prims = [make_line(ax - e * ux, ay - e * uy, bx + e * ux, by + e * uy,
-                       0.4 * _BASE_LW * scale_factor, 4, linestyle=ls)]
+                       0.5 * _BASE_LW * scale_factor, 4, linestyle=ls)]
     return _style(prims, color, linewidth_scale)
 
 
 def add_center_line(sketch, ax, ay, bx, by, scale_factor=1.0, overhang=0.0,
-                    linestyle=(12, 3, 2, 3), color="black", linewidth_scale=1.0, name=""):
+                    linestyle=(20, 4, 2.5, 4), color="black", linewidth_scale=1.0, name=""):
     """Add a centre line (Mittellinie) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_center_line and stores every argument in ``c_params`` (``c_type="center_line"``), so the component can be regenerated and edited later. Thin long-dash-dot line from A to B (symmetry axis, beam axis).
@@ -5210,40 +5297,57 @@ def add_center_line(sketch, ax, ay, bx, by, scale_factor=1.0, overhang=0.0,
                           f"Mittellinie ({ax}, {ay}) -> ({bx}, {by})")
 
 
-def make_break_line(ax, ay, bx, by, scale_factor=1.0, color="black", linewidth_scale=1.0):
-    """Creates a break line (Bruchlinie): straight line from A to B with a Z-kink in the middle.
+def make_break_line(ax, ay, bx, by, scale_factor=1.0, size=0.12, double=False, gap=0.6,
+                    color="black", linewidth_scale=1.0):
+    """Creates a break line (Bruchlinie): line from A to B with a Z-kink in the middle.
 
     Draw it across a member to show that the member continues (the member
-    itself is drawn up to the break line).
+    itself is drawn up to the break line). The kink grows with the length
+    A-B, so it stays visible at any scale_factor. With ``double=True`` two
+    parallel break lines are drawn and the member between them is masked
+    white: the usual symbol for a long member drawn shortened.
 
     Args:
-        ax, ay: Start point A in sketch units.
-        bx, by: End point B in sketch units.
-        scale_factor: Size of the kink (about 1.2 x 1.1 scale_factor) and line width.
+        ax, ay: Start point A in sketch units (one side of the member).
+        bx, by: End point B in sketch units (other side of the member).
+        scale_factor: Line width (0.035*scale_factor) and the gap of a double line.
+        size: Half-width of the kink along A-B as a fraction of the length
+            A-B (default 0.12); the kink height is 0.9 times that.
+        double: Two parallel break lines with the member masked between
+            them (default False).
+        gap: Distance of the two lines of a double break line in units of
+            scale_factor (default 0.6).
         color: Line colour.
         linewidth_scale: Factor on the line width.
 
     Returns:
-        List with one polyline primitive.
+        List of primitives (one polyline, or two polylines and a white mask).
 
     Example:
-        >>> prims = make_break_line(300, -20, 300, 20, scale_factor=13.5)
+        >>> prims = make_break_line(300, -20, 300, 20, scale_factor=13.5, double=True)
     """
     length, angle_deg = _two_point_frame(ax, ay, bx, by, scale_factor)
     m = 0.5 * length
-    k = min(0.6, 0.3 * length)
+    k = max(0.0, min(size, 0.45)) * length
     a = 0.9 * k
     pts = [(0, 0), (m - k, 0), (m - 0.25 * k, a), (m + 0.25 * k, -a), (m + k, 0), (length, 0)]
-    prims = [make_polyline(pts, 0.7 * _BASE_LW, 7)]
+    if not double:
+        prims = [make_polyline(pts, 0.7 * _BASE_LW, 7)]
+    else:
+        g = 0.5 * gap
+        lower = [(x, y - g) for x, y in pts]
+        upper = [(x, y + g) for x, y in pts]
+        prims = [make_polygon(lower + upper[::-1], 0.001, 6, facecolor="white", edgecolor="white"),
+                 make_polyline(lower, 0.7 * _BASE_LW, 7), make_polyline(upper, 0.7 * _BASE_LW, 7)]
     prims = _place(prims, ax, ay, angle_deg, scale_factor)
     return _style(prims, color, linewidth_scale)
 
 
-def add_break_line(sketch, ax, ay, bx, by, scale_factor=1.0, color="black", linewidth_scale=1.0,
-                   name=""):
-    """Add a break line (Bruchlinie) to ``sketch`` as an editable component.
+def add_break_line(sketch, ax, ay, bx, by, scale_factor=1.0, size=0.12, double=False, gap=0.6,
+                   color="black", linewidth_scale=1.0, name=""):
+    """Add break line (Bruchlinie) to ``sketch`` as an editable component.
 
-    Draws the same primitives as make_break_line and stores every argument in ``c_params`` (``c_type="break_line"``), so the component can be regenerated and edited later. Straight line from A to B with a Z-kink in the middle (member continues).
+    Draws the same primitives as make_break_line and stores every argument in ``c_params`` (``c_type="break_line"``), so the component can be regenerated and edited later. Line from A to B across a member with a Z-kink in the middle (member continues); double=True: two lines with the member masked between them.
 
     Args:
         sketch: Target sketch dict (or a group dict) to append to.
@@ -5251,7 +5355,10 @@ def add_break_line(sketch, ax, ay, bx, by, scale_factor=1.0, color="black", line
         ay: y of start point A (sketch units). Required.
         bx: x of end point B (sketch units). Required.
         by: y of end point B (sketch units). Required.
-        scale_factor: Size of the kink and line width. Default 1.0.
+        scale_factor: Line width (0.035*scale_factor) and gap of a double line; the kink follows the length A-B. Default 1.0.
+        size: Half-width of the kink as a fraction of the length A-B (dimensionless). Default 0.12.
+        double: Two parallel break lines with the member masked between them (shortened member). Default False.
+        gap: Distance of the two lines of a double break line in units of scale_factor. Default 0.6.
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
         name: Display name; "" (default) = automatic, e.g. 'Bruchlinie (0.0, 0.0) -> (120.0, 30.0)'.
@@ -5328,10 +5435,10 @@ def make_curved_beam(cx=0.0, cy=0.0, radius=None, theta1=0.0, theta2=90.0, scale
     prims = _place(prims, cx, cy, 0.0, scale_factor)
     if annotation != "":
         am = math.radians(0.5 * (theta1 + theta2))
-        rl = r + half + 0.9
-        prims.append(_label(annotation, rl * math.cos(am), rl * math.sin(am), cx, cy, 0.0,
-                            scale_factor, fontsize_scale, fontsize, offsetx, offsety,
-                            rotate_annotation))
+        rl = r + half
+        prims.append(_label_out(annotation, rl * math.cos(am), rl * math.sin(am), math.cos(am),
+                                math.sin(am), cx, cy, 0.0, scale_factor, fontsize_scale, fontsize,
+                                offsetx, offsety, rotate_annotation))
     return _style(prims, color, linewidth_scale)
 
 
@@ -5470,3 +5577,246 @@ def add_deflected_beam(sketch, ax, ay, bx, by, deflection="sin(pi*t)", amplitude
     return _add_component(sketch, "deflected_beam", make_deflected_beam, params, name,
                           f"Verformter Balken ({ax}, {ay}) -> ({bx}, {by})",
                           expr_params=("deflection",))
+
+
+# --- Schnittgrößenverlauf (Zustandslinie) -----------------------------------------------------
+
+_DIAGRAM_FILLS = ("hatch", "solid", "arrows", "none")
+
+
+def _sign_symbol(x, y, positive, scale_factor, r=0.4, lw=0.6 * _BASE_LW, layer=8):
+    """Upright circled plus or minus sign at the sketch point (x, y).
+
+    The white disc masks hatching below it; size in units of scale_factor.
+    """
+    prims = [make_circle(0, 0, r, lw, layer), make_line(-0.55 * r, 0, 0.55 * r, 0, lw, layer)]
+    if positive:
+        prims.append(make_line(0, -0.55 * r, 0, 0.55 * r, lw, layer))
+    return _place(prims, x, y, 0.0, scale_factor)
+
+
+def _diagram_samples(values, n=160):
+    """Sample t values: uniform plus the break points of a list (piecewise linear) profile."""
+    ts = {k / n for k in range(n + 1)}
+    if isinstance(values, (list, tuple)) and len(values) > 1:
+        m = len(values) - 1
+        ts |= {k / m for k in range(m + 1)}
+    return sorted(ts)
+
+
+def make_internal_force_diagram(ax, ay, bx, by, values="4*t*(1-t)", scale=None, scale_factor=1.0,
+                                side="right", fill="hatch", spacing=0.5, facecolor="lightgray",
+                                signs=True, baseline="line", label_start="", label_end="",
+                                label_extremum="", annotation="", fontsize_scale=1, fontsize=None,
+                                offsetx=0.0, offsety=0.0, rotate_annotation=0, color="black",
+                                linewidth_scale=1.0):
+    r"""Creates an internal-force diagram (Schnittgrößenverlauf, Zustandslinie) over one field A->B.
+
+    The axis of the diagram runs from A to B (one field of the member, e.g.
+    between a support and a load); the curve is drawn at the ordinate
+    ``scale * f(t)`` perpendicular to it, t = 0 at A and 1 at B. A diagram of
+    a whole member with jumps is a row of such fields that share ``scale``:
+    each field is closed by its end ordinates, so a jump appears as a
+    vertical step. The same element draws stress distributions over a
+    cross-section height (``fill="arrows"``) and shear flow along a profile
+    wall.
+
+    Sign convention: positive values are drawn on ``side`` of A->B; the
+    default "right" puts them below a member drawn from left to right, i.e.
+    on the side of the positive z axis (z downward), as N, Q, M and w are
+    usually plotted in German textbooks. Circled signs mark positive and
+    negative areas.
+
+    Args:
+        ax, ay: Start A of the axis (sketch units).
+        bx, by: End B of the axis (sketch units).
+        values: Profile f(t): expression in t (e.g. "1 - 2*t" for a linear
+            shear force, "4*t*(1-t)" for a parabolic moment), a number
+            (constant), a list of values (piecewise linear through equally
+            spaced points, e.g. [1, 1, -0.5]) or a callable.
+        scale: Drawn ordinate of f = 1 in sketch units; None (default) =
+            2*scale_factor. Use one scale for all fields of a diagram.
+        scale_factor: Size of the symbols (line width 0.05*scale_factor,
+            hatch spacing, signs, labels); the length follows A and B.
+        side: "right" (default): positive values on the right of A->B
+            (below a member drawn left to right); "left": the other side.
+        fill: "hatch" (default): thin ordinate lines perpendicular to the
+            axis, the textbook look; "solid": area filled with facecolor;
+            "arrows": ordinate arrows from the axis to the curve (stress
+            distributions); "none": curve only.
+        spacing: Distance of hatch lines or arrows in units of scale_factor
+            (default 0.5).
+        facecolor: Fill colour for fill="solid" (default "lightgray").
+        signs: Draw circled + / - signs in the positive and negative areas
+            (each area that is large enough). Default True.
+        baseline: "line" (default): the axis from A to B; "arrow": the axis
+            extended beyond B with an arrow head (an x axis, for the last
+            field); "none": no axis line.
+        label_start: Value label at the ordinate at A (e.g.
+            r"$\frac{q_0 l}{2}$"); "" = none. Placed outside the area.
+        label_end: Value label at the ordinate at B; "" = none.
+        label_extremum: Label at the largest |f| (e.g. r"$\frac{q_0 l^2}{8}$");
+            "" = none.
+        annotation: Name of the diagram (e.g. "$M$" or "$Q(x)$"), written
+            before A on the axis; "" = none (set it on the first field only).
+        fontsize_scale: Label height relative to scale_factor (default 1).
+        fontsize: Absolute label height in sketch units (overrides fontsize_scale).
+        offsetx, offsety: Shift of the diagram name (annotation) in sketch units.
+        rotate_annotation: Absolute rotation of the name in degrees.
+        color: Colour of lines, signs and labels (default "black").
+        linewidth_scale: Factor on all line widths.
+
+    Returns:
+        List of primitives (empty if A == B).
+
+    Raises:
+        ValueError: For an unknown side, fill or baseline.
+
+    Example:
+        >>> prims = make_internal_force_diagram(0, -100, 300, -100, values="4*t*(1-t)",
+        ...                                     scale=40, scale_factor=12,
+        ...                                     label_extremum=r"$\frac{q_0 l^2}{8}$")
+    """
+    if side not in ("right", "left"):
+        raise ValueError(f"make_internal_force_diagram: side must be 'right' or 'left', got {side!r}")
+    if fill not in _DIAGRAM_FILLS:
+        raise ValueError(f"make_internal_force_diagram: fill must be one of {_DIAGRAM_FILLS}, "
+                         f"got {fill!r}")
+    if baseline not in ("line", "arrow", "none"):
+        raise ValueError(f"make_internal_force_diagram: baseline must be 'line', 'arrow' or "
+                         f"'none', got {baseline!r}")
+    length, angle_deg = _two_point_frame(ax, ay, bx, by, scale_factor)
+    if length < 1e-12:
+        return []
+    f = as_function(values, lambda t: 0.0)
+    k = (2.0 if scale is None else scale / scale_factor) * (-1.0 if side == "right" else 1.0)
+    ts = _diagram_samples(values)
+    curve = [(t * length, k * f(t)) for t in ts]
+    lw = _BASE_LW
+    tiny = 1e-9 * max(1.0, max(abs(y) for _, y in curve))
+    prims = []
+    if baseline != "none":
+        x_end = length + (1.4 if baseline == "arrow" else 0.0)
+        prims.append(make_line(0, 0, x_end, 0, lw, 6))
+        if baseline == "arrow":
+            prims.append(make_polygon([(x_end, -0.175), (x_end + 0.5, 0), (x_end, 0.175)], lw, 6,
+                                      facecolor="black"))
+    if fill == "solid":
+        prims.append(make_polygon([(0.0, 0.0)] + curve + [(length, 0.0)], 0.001, 4,
+                                  facecolor=facecolor, edgecolor=facecolor))
+    elif fill in ("hatch", "arrows"):
+        step = max(spacing, 0.05)
+        n = max(1, int(round(length / step)))
+        xs = [length * (i + 0.5) / n for i in range(n)] if fill == "arrows" else \
+             [length * i / n for i in range(1, n)]
+        for x in xs:
+            y = k * f(x / length)
+            if abs(y) <= tiny:
+                continue
+            if fill == "hatch":
+                prims.append(make_line(x, 0, x, y, 0.5 * lw, 5))
+            else:
+                hl = min(0.4, 0.6 * abs(y))
+                prims.extend(_arrow_local(x, 0, x, y, hl, 0.7 * hl, filled=True, lw=0.6 * lw,
+                                          layer=6))
+    prims.append(make_polyline(curve, lw, 7))
+    for x, y in (curve[0], curve[-1]):
+        if abs(y) > tiny:
+            prims.append(make_line(x, 0, x, y, lw, 7))
+    sign_at = []
+    if signs:
+        runs, run = [], []
+        for t, (x, y) in zip(ts, curve):
+            s = 0 if abs(y) <= tiny else (1 if y * k > 0 else -1)   # sign of f
+            if run and (s != run[0][0]):
+                runs.append(run)
+                run = []
+            if s != 0:
+                run.append((s, t, x, y))
+        if run:
+            runs.append(run)
+        r = 0.4
+        for run in runs:
+            if len(run) < 2:
+                continue
+            w = sum(abs(y) for _, _, _, y in run)
+            tc = sum(t * abs(y) for _, t, _, y in run) / w
+            yc = k * f(tc)
+            width = run[-1][2] - run[0][2]
+            if abs(yc) >= 2 * r + 0.3 and width >= 2 * r + 0.3:
+                sign_at.append((tc * length, 0.5 * yc, run[0][0] > 0))
+    prims = _place(prims, ax, ay, angle_deg, scale_factor)
+    ca, sa = math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg))
+    for x, y, positive in sign_at:          # upright, whatever the direction of A->B
+        prims.extend(_sign_symbol(ax + scale_factor * (x * ca - y * sa),
+                                  ay + scale_factor * (x * sa + y * ca), positive, scale_factor))
+    labels = []
+    if label_start:
+        y0 = curve[0][1]
+        labels.append((label_start, 0.0, y0, -0.6, (1 if y0 >= 0 else -1) if abs(y0) > tiny else
+                       (1 if k > 0 else -1)))
+    if label_end:
+        y1 = curve[-1][1]
+        labels.append((label_end, length, y1, 0.6, (1 if y1 >= 0 else -1) if abs(y1) > tiny else
+                       (1 if k > 0 else -1)))
+    if label_extremum:
+        xe, ye = max(curve, key=lambda p: abs(p[1]))
+        labels.append((label_extremum, xe, ye, 0.0, 1 if ye >= 0 else -1))
+    for text, lx, ly, ux, uy in labels:
+        prims.append(_label_out(text, lx, ly, ux, uy, ax, ay, angle_deg, scale_factor,
+                                fontsize_scale, fontsize, gap=0.25))
+    if annotation != "":
+        prims.append(_label_out(annotation, 0.0, 0.0, -1.0, 0.0, ax, ay, angle_deg, scale_factor,
+                                fontsize_scale, fontsize, offsetx, offsety, rotate_annotation,
+                                gap=0.5))
+    return _style(prims, color, linewidth_scale)
+
+
+def add_internal_force_diagram(sketch, ax, ay, bx, by, values="4*t*(1-t)", scale=None,
+                               scale_factor=1.0, side="right", fill="hatch", spacing=0.5,
+                               facecolor="lightgray", signs=True, baseline="line", label_start="",
+                               label_end="", label_extremum="", annotation="", fontsize_scale=1,
+                               fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
+                               color="black", linewidth_scale=1.0, name=""):
+    """Add internal-force diagram (Schnittgrößenverlauf) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_internal_force_diagram and stores every argument in ``c_params`` (``c_type="internal_force_diagram"``), so the component can be regenerated and edited later. One field of an N, Q, M (or w, sigma, tau) diagram over the axis A->B: ordinate scale*f(t), hatched, with circled signs and value labels; positive values on the right of A->B (below a member drawn left to right). Fields side by side give jumps.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        values: Profile f(t), t = 0 at A .. 1 at B: expression in t (e.g. '1 - 2*t', '4*t*(1-t)'), number or list of values (piecewise linear); the drawn ordinate is scale*f. Default "4*t*(1-t)".
+        scale: Drawn ordinate of f = 1 in sketch units; None = 2*scale_factor (use one scale for all fields of a diagram). Default None.
+        scale_factor: Size of hatching, signs, line width and labels (0.05*scale_factor line width); the length follows A and B. Default 1.0.
+        side: Side of A->B for positive values: 'right' (below a member drawn left to right, German convention z down) or 'left'. Default "right".
+        fill: 'hatch' (ordinate lines, textbook), 'solid' (facecolor), 'arrows' (ordinate arrows, for stress distributions) or 'none'. Default "hatch".
+        spacing: Distance of hatch lines or arrows in units of scale_factor. Default 0.5.
+        facecolor: Fill colour for fill='solid' (CSS name or '#rrggbb'). Default "lightgray".
+        signs: Draw circled + and - signs in the positive and negative areas. Default True.
+        baseline: Axis A->B as 'line', as 'arrow' (x axis extended beyond B, for the last field) or 'none'. Default "line".
+        label_start: Value label at the ordinate at A (LaTeX); '' = none. Default "".
+        label_end: Value label at the ordinate at B (LaTeX); '' = none. Default "".
+        label_extremum: Label at the largest |f| (LaTeX); '' = none. Default "".
+        annotation: Name of the diagram, e.g. '$M$' or '$Q(x)$', written before A on the axis; '' = none. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the diagram name in x (sketch units). Default 0.0.
+        offsety: Shift of the diagram name in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the diagram name in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Schnittgrößenverlauf (0.0, 0.0) -> (120.0, 30.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_internal_force_diagram(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
+    """
+    params = _params(locals())
+    return _add_component(sketch, "internal_force_diagram", make_internal_force_diagram, params,
+                          name, f"Schnittgrößenverlauf ({ax}, {ay}) -> ({bx}, {by})",
+                          expr_params=("values",))

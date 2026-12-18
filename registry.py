@@ -624,14 +624,20 @@ _component("moment", "Moment", "Moment", "Loads",
                                           "right of the centre."),
                        sense=dict(kind="choice", choices=("cw", "ccw"),
                                   doc="Turning sense: 'cw' (clockwise) or 'ccw'."),
+                       radius=dict(kind="float", min=0.5, step=0.25,
+                                   doc="Arc radius in units of scale_factor (the head keeps its "
+                                       "size)."),
                        **_annot("Placed above the arc.")))
+_ARROW_LEN = dict(kind="float", min=1.6, step=0.5,
+                  doc="Total arrow length (heads and shaft) in units of scale_factor.")
 _component("moment_arrow", "Moment vector", "Momentenpfeil", "Loads",
            "Straight arrow with double head pointing at (cx, cy); angle 0 = pointing down.",
-           params=dict(angle_deg=_FORCE_ANGLE, **_annot("Placed beyond the tail end.")))
+           params=dict(angle_deg=_FORCE_ANGLE, arrow_length=_ARROW_LEN,
+                       **_annot("Placed beyond the tail end.")))
 _component("moment_arrow_pull", "Moment vector (pulling)", "Momentenpfeil (Zug)", "Loads",
            "Double-headed moment arrow starting at (cx, cy), pointing away; angle 0 = down.",
            params=dict(angle_deg=dict(doc="Direction in degrees, CCW; 0 = down, 90 = right."),
-                       **_annot("Placed beyond the heads.")))
+                       arrow_length=_ARROW_LEN, **_annot("Placed beyond the heads.")))
 _DIST = dict(kind="expr", none_means="0.5 (uniform)",
              doc="Load profile f(t), t = 0..1 along the span: number, list of values (piecewise "
                  "linear) or expression in t like '1 - t'; arrow length = 2*|f|*2.1*scale_factor. "
@@ -649,6 +655,12 @@ _component("distributed_load", "Distributed load", "Streckenlast", "Loads",
                        n_arrows=dict(kind="int", role="count", min=2, none_means="automatic",
                                      doc="Number of arrows; None = about one per scale_factor "
                                          "of span."),
+                       label_start=dict(kind="text", role="annotation", group="Annotation",
+                                        doc="Value label at the start of the span (t = 0), e.g. "
+                                            "'$q_0$' of a trapezoidal load; '' = none."),
+                       label_end=dict(kind="text", role="annotation", group="Annotation",
+                                      doc="Value label at the end of the span (t = 1), e.g. "
+                                          "'$q_1$'; '' = none."),
                        **_annot("Placed above the highest point.")))
 _component("shear_distributed_load", "Shear load", "Schubstreckenlast", "Loads",
            "Row of arrows parallel to the surface (tangential load); (cx, cy) = centre of the "
@@ -837,7 +849,10 @@ _component("damper", "Damper", "Dämpfer", "Springs & dampers",
                                              "the length follows A and B."),
                        width=dict(kind="float", min=0, min_exclusive=True, step=0.1,
                                   doc="Cylinder width in units of scale_factor."),
-                       **_annot("Placed beside the cylinder.")))
+                       cylinder=dict(kind="float", min=0.1, max=0.7, step=0.05,
+                                     doc="Cylinder length as a fraction of the distance A-B "
+                                         "(at least 1.2 x width, at most 0.7)."),
+                       **_annot("Placed beside the cylinder, left of A->B.")))
 _component("mass", "Mass (block)", "Masse", "Members",
            "Rigid block centred at (cx, cy), optionally with centre-of-mass marker and label.",
            params=dict(width=dict(kind="float", role="length", min=0, min_exclusive=True,
@@ -959,9 +974,17 @@ _component("stress_element", "Plane stress element", "Spannungselement",
                                     doc="Normal stress in y: 'tension', 'compression' or 'none'."),
                        tau=dict(kind="choice", choices=("positive", "negative", "none"),
                                 doc="Shear stress: 'positive', 'negative' or 'none'."),
-                       label_sigma_x=dict(_LBL, doc="Label of sigma_x; '' = none."),
-                       label_sigma_y=dict(_LBL, doc="Label of sigma_y; '' = none."),
-                       label_tau=dict(_LBL, doc="Label of tau_xy; '' = none.")))
+                       label_sigma_x=dict(_LBL, doc="Label of sigma_x at the right face; '' = "
+                                                    "none."),
+                       label_sigma_y=dict(_LBL, doc="Label of sigma_y at the top face; '' = none."),
+                       label_tau=dict(_LBL, doc="Label of tau_xy at the head of the top shear "
+                                                "arrow; '' = none."),
+                       label_sigma_x_neg=dict(_LBL, doc="Label at the left face (e.g. sigma_x when "
+                                                        "the right face shows the increment); '' "
+                                                        "= none."),
+                       label_sigma_y_neg=dict(_LBL, doc="Label at the bottom face; '' = none."),
+                       label_tau_neg=dict(_LBL, doc="Label at the head of the bottom shear arrow; "
+                                                    "'' = none.")))
 _DIM = dict(kind="float", role="length", min=0, min_exclusive=True)
 _component("cross_section", "Cross-section", "Querschnitt", "Cross-sections",
            "Rectangle, circle, tube, box, I, T, U or L section centred on its bounding box, "
@@ -990,14 +1013,24 @@ _component("cross_section", "Cross-section", "Querschnitt", "Cross-sections",
 _component("center_line", "Centre line", "Mittellinie", "Dimensions & annotation",
            "Thin long-dash-dot line from A to B (symmetry axis, beam axis).",
            anchors=_TWO, rotation=(),
-           params=dict(scale_factor=dict(doc="Line width 0.02*scale_factor (dash lengths follow "
-                                             "the line width)."),
+           params=dict(scale_factor=dict(doc="Line width 0.025*scale_factor, half the outline "
+                                             "width (dash lengths follow the line width)."),
                        overhang=dict(kind="float", step=0.5,
                                      doc="Extension beyond A and B in units of scale_factor.")))
 _component("break_line", "Break line", "Bruchlinie", "Dimensions & annotation",
-           "Straight line from A to B with a Z-kink in the middle (member continues).",
+           "Line from A to B across a member with a Z-kink in the middle (member continues); "
+           "double=True: two lines with the member masked between them.",
            anchors=_TWO, rotation=(),
-           params=dict(scale_factor=dict(doc="Size of the kink and line width.")))
+           params=dict(scale_factor=dict(doc="Line width (0.035*scale_factor) and gap of a double "
+                                             "line; the kink follows the length A-B."),
+                       size=dict(kind="float", min=0, max=0.45, step=0.02,
+                                 doc="Half-width of the kink as a fraction of the length A-B "
+                                     "(dimensionless)."),
+                       double=dict(kind="bool", doc="Two parallel break lines with the member "
+                                                    "masked between them (shortened member)."),
+                       gap=dict(kind="float", min=0, step=0.1,
+                                doc="Distance of the two lines of a double break line in units of "
+                                    "scale_factor.")))
 _component("curved_beam", "Curved beam (arch)", "Bogenträger", "Members",
            "Beam along a circular arc around (cx, cy) from theta1 to theta2.",
            rotation=("theta1", "theta2"),
@@ -1034,6 +1067,56 @@ _component("deflected_beam", "Deflected beam", "Verformter Balken", "Members",
                                        doc="Draw the deflected axis dashed (bending line)."),
                        undeformed=dict(kind="bool", group="Style",
                                        doc="Draw the undeformed beam dashed behind it.")))
+
+# --- Elements added in 1.5 (second pass) ----------------------------------------------------
+_VALUE_LABEL = dict(kind="text", role="annotation", group="Annotation")
+_component("internal_force_diagram", "Internal-force diagram", "Schnittgrößenverlauf",
+           "Internal forces & stresses",
+           "One field of an N, Q, M (or w, sigma, tau) diagram over the axis A->B: ordinate "
+           "scale*f(t), hatched, with circled signs and value labels; positive values on the right "
+           "of A->B (below a member drawn left to right). Fields side by side give jumps.",
+           anchors=_TWO, rotation=(),
+           params=dict(values=dict(kind="expr", role="shape",
+                                   doc="Profile f(t), t = 0 at A .. 1 at B: expression in t (e.g. "
+                                       "'1 - 2*t', '4*t*(1-t)'), number or list of values "
+                                       "(piecewise linear); the drawn ordinate is scale*f."),
+                       scale=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                  none_means="2 * scale_factor",
+                                  doc="Drawn ordinate of f = 1 in sketch units; None = "
+                                      "2*scale_factor (use one scale for all fields of a diagram)."),
+                       scale_factor=dict(doc="Size of hatching, signs, line width and labels "
+                                             "(0.05*scale_factor line width); the length follows A "
+                                             "and B."),
+                       side=dict(kind="choice", choices=("right", "left"),
+                                 doc="Side of A->B for positive values: 'right' (below a member "
+                                     "drawn left to right, German convention z down) or 'left'."),
+                       fill=dict(kind="choice", choices=_el._DIAGRAM_FILLS, group="Style",
+                                 doc="'hatch' (ordinate lines, textbook), 'solid' (facecolor), "
+                                     "'arrows' (ordinate arrows, for stress distributions) or "
+                                     "'none'."),
+                       spacing=dict(kind="float", min=0.05, step=0.1, group="Style",
+                                    doc="Distance of hatch lines or arrows in units of "
+                                        "scale_factor."),
+                       facecolor=dict(doc="Fill colour for fill='solid' (CSS name or '#rrggbb')."),
+                       signs=dict(kind="bool", group="Style",
+                                  doc="Draw circled + and - signs in the positive and negative "
+                                      "areas."),
+                       baseline=dict(kind="choice", choices=("line", "arrow", "none"),
+                                     group="Style",
+                                     doc="Axis A->B as 'line', as 'arrow' (x axis extended beyond "
+                                         "B, for the last field) or 'none'."),
+                       label_start=dict(_VALUE_LABEL, doc="Value label at the ordinate at A "
+                                                          "(LaTeX); '' = none."),
+                       label_end=dict(_VALUE_LABEL, doc="Value label at the ordinate at B "
+                                                        "(LaTeX); '' = none."),
+                       label_extremum=dict(_VALUE_LABEL, doc="Label at the largest |f| (LaTeX); "
+                                                             "'' = none."),
+                       annotation=dict(doc="Name of the diagram, e.g. '$M$' or '$Q(x)$', written "
+                                           "before A on the axis; '' = none."),
+                       offsetx=dict(doc="Shift of the diagram name in x (sketch units)."),
+                       offsety=dict(doc="Shift of the diagram name in y (sketch units)."),
+                       rotate_annotation=dict(doc="Absolute rotation of the diagram name in "
+                                                  "degrees (0 = upright).")))
 
 
 # =============================================================================
