@@ -233,6 +233,7 @@ class ParamSpec:
                            f"'#rrggbb' or 'none'")
         if k == "linestyle":
             if isinstance(value, str):
+                value = _base.LINESTYLE_ALIASES.get(value, value)     # "--" -> "dashed" ...
                 if value in _LINESTYLES:
                     return value, None
                 close = difflib.get_close_matches(value, _LINESTYLES, 1)

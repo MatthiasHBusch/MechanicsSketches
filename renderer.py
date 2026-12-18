@@ -8,12 +8,14 @@ plt.rcParams.update({
     "font.serif": ["Computer Modern Roman"],
 })
 
-# Predefined string linestyles → matplotlib codes
+# Predefined string linestyles → matplotlib codes (the matplotlib shorthands
+# themselves are accepted too, e.g. from files written before 1.2)
 _LINESTYLE_MAP = {
     "solid": "-",
     "dashed": "--",
     "dotted": ":",
-    "dashdot": "-."
+    "dashdot": "-.",
+    "-": "-", "--": "--", ":": ":", "-.": "-.",
 }
 
 def _mpl_linestyle(linestyle):
@@ -118,7 +120,7 @@ def mpl_render(sketch, figsize=(5,5), filename=None, dpi=300):
                         (obj["x"], obj["y"]),
                         obj["width"],
                         obj["height"],
-                        angle=obj["angle"],
+                        angle=obj.get("angle", 0.0),
                         theta1=obj["theta1"],
                         theta2=obj["theta2"],
                         color=obj.get("edgecolor", "black"),

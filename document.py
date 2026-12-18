@@ -564,6 +564,11 @@ class SketchDocument:
                 else:
                     self.load_report.append(f"{where}[{i}]: dropped an object without type")
                     continue
+            ls = obj.get("linestyle")
+            if isinstance(ls, str) and ls in _base.LINESTYLE_ALIASES:
+                obj["linestyle"] = _base.LINESTYLE_ALIASES[ls]
+                self.load_report.append(f"{where}[{i}]: linestyle {ls!r} written as "
+                                        f"{obj['linestyle']!r} (the renderers draw it now)")
             if obj["type"] == "group":
                 obj.setdefault("name", "Group")
                 if not isinstance(obj.get("objects"), list):

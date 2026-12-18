@@ -178,6 +178,20 @@ def test_add_to_sketch_checks_input():
         base.add_to_sketch(sketch, None)
 
 
+def test_matplotlib_linestyle_shorthands_are_normalised():
+    assert base.make_line(0, 0, 1, 1, linestyle="--")["linestyle"] == "dashed"
+    assert base.make_circle(0, 0, 1, linestyle=":")["linestyle"] == "dotted"
+    assert base.make_polyline([(0, 0), (1, 1)], linestyle="-.")["linestyle"] == "dashdot"
+    assert base.make_rectangle(0, 0, 1, 1, linestyle=(4, 2))["linestyle"] == (4, 2)
+    assert registry.validate_params("line", {"linestyle": "--"}, partial=True) == \
+        {"linestyle": "dashed"}
+    from MechanicsSketches.document import SketchDocument
+    sk = base.create_sketch()
+    sk["objects"].append({"type": "line", "x": [0, 1], "y": [0, 0], "linestyle": "--"})
+    doc = SketchDocument(sk)
+    assert doc.objects()[0]["linestyle"] == "dashed" and "linestyle" in doc.load_report[0]
+
+
 def test_save_load_utf8(tmp_path):
     sketch = base.create_sketch("Träger")
     elements.add_pinned_support(sketch, 0, 0)

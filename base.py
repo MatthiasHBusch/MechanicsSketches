@@ -137,6 +137,14 @@ def load_sketch(filename):
 
 # --- Primitives -------------------------------------------------------
 
+#: matplotlib shorthands accepted for ``linestyle`` (stored under their names;
+#: the renderers only know the names - before 1.2 "--" was drawn solid).
+LINESTYLE_ALIASES = {"-": "solid", "--": "dashed", ":": "dotted", "-.": "dashdot"}
+
+
+def _ls(linestyle):
+    return LINESTYLE_ALIASES.get(linestyle, linestyle) if isinstance(linestyle, str) else linestyle
+
 
 def make_line(x0, y0, x1, y1, linewidth=1.0, layer=5, edgecolor="black", linestyle="solid"):
     """Create a straight line from (x0, y0) to (x1, y1).
@@ -156,7 +164,7 @@ def make_line(x0, y0, x1, y1, linewidth=1.0, layer=5, edgecolor="black", linesty
         >>> make_line(0, 0, 10, 0, linewidth=1.5)["x"]
         [0.0, 10.0]
     """
-    return {"type": "line", "x": [float(x0), float(x1)], "y": [float(y0), float(y1)], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "linestyle": linestyle}
+    return {"type": "line", "x": [float(x0), float(x1)], "y": [float(y0), float(y1)], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "linestyle": _ls(linestyle)}
 
 
 def make_circle(x, y, r, linewidth=1.0, layer=5, facecolor="white", edgecolor="black", linestyle="solid"):
@@ -178,7 +186,7 @@ def make_circle(x, y, r, linewidth=1.0, layer=5, facecolor="white", edgecolor="b
         >>> make_circle(0, 0, 0.4)["r"]
         0.4
     """
-    return {"type": "circle", "x": float(x), "y": float(y), "r": float(r), "lw": linewidth, "l": layer, "facecolor": facecolor, "edgecolor": edgecolor, "linestyle": linestyle}
+    return {"type": "circle", "x": float(x), "y": float(y), "r": float(r), "lw": linewidth, "l": layer, "facecolor": facecolor, "edgecolor": edgecolor, "linestyle": _ls(linestyle)}
 
 
 def make_arc(x, y, width, height, theta1, theta2, angle=0.0, linewidth=1.0, layer=5, edgecolor="black", linestyle="solid"):
@@ -214,7 +222,7 @@ def make_arc(x, y, width, height, theta1, theta2, angle=0.0, linewidth=1.0, laye
         "lw": linewidth,
         "l": layer,
         "edgecolor": edgecolor,
-        "linestyle": linestyle
+        "linestyle": _ls(linestyle)
     }
 
 
@@ -237,7 +245,7 @@ def make_polygon(points, linewidth=1.0, layer=5, facecolor="white", edgecolor="b
         >>> len(make_polygon([(0, 0), (1, 0), (0, 1)])["points"])
         3
     """
-    return {"type": "polygon", "points": [tuple(map(float, p)) for p in points], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "facecolor": facecolor, "linestyle": linestyle}
+    return {"type": "polygon", "points": [tuple(map(float, p)) for p in points], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "facecolor": facecolor, "linestyle": _ls(linestyle)}
 
 
 def make_rectangle(x0, y0, x1, y1, linewidth=1.0, layer=5, facecolor="white", edgecolor="black", linestyle="solid"):
@@ -258,7 +266,7 @@ def make_rectangle(x0, y0, x1, y1, linewidth=1.0, layer=5, facecolor="white", ed
         >>> make_rectangle(0, 0, 4, 2)["type"]
         'polygon'
     """
-    return {"type": "polygon", "points": [(float(x0), float(y0)), (float(x1), float(y0)), (float(x1), float(y1)), (float(x0), float(y1))], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "facecolor": facecolor, "linestyle": linestyle}
+    return {"type": "polygon", "points": [(float(x0), float(y0)), (float(x1), float(y0)), (float(x1), float(y1)), (float(x0), float(y1))], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "facecolor": facecolor, "linestyle": _ls(linestyle)}
 
 
 def make_polyline(points, linewidth=1.0, layer=5, edgecolor="black", linestyle="solid"):
@@ -284,7 +292,7 @@ def make_polyline(points, linewidth=1.0, layer=5, edgecolor="black", linestyle="
         >>> make_polyline([(0, 0), (1, 1), (2, 0)])["type"]
         'polyline'
     """
-    return {"type": "polyline", "points": [tuple(map(float, p)) for p in points], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "linestyle": linestyle}
+    return {"type": "polyline", "points": [tuple(map(float, p)) for p in points], "lw": linewidth, "l": layer, "edgecolor": edgecolor, "linestyle": _ls(linestyle)}
 
 
 def make_ellipse(cx, cy, rx, ry, angle_deg=0.0, linewidth=1.0, layer=5, facecolor="white", edgecolor="black", linestyle="solid"):
@@ -313,7 +321,7 @@ def make_ellipse(cx, cy, rx, ry, angle_deg=0.0, linewidth=1.0, layer=5, facecolo
         >>> make_ellipse(0, 0, 2, 1, angle_deg=30)["angle"]
         30.0
     """
-    return {"type": "ellipse", "x": float(cx), "y": float(cy), "rx": float(rx), "ry": float(ry), "angle": float(angle_deg), "lw": linewidth, "l": layer, "facecolor": facecolor, "edgecolor": edgecolor, "linestyle": linestyle}
+    return {"type": "ellipse", "x": float(cx), "y": float(cy), "rx": float(rx), "ry": float(ry), "angle": float(angle_deg), "lw": linewidth, "l": layer, "facecolor": facecolor, "edgecolor": edgecolor, "linestyle": _ls(linestyle)}
 
 
 def make_text(x, y, text, fontsize=75, layer=10, color="black", ha="center", va="center", rotation=0.0, render_mode=None):
