@@ -1,8 +1,19 @@
 # Changelog
 
-## [1.5.0] - unreleased
+## [1.5.0] - 2026-12-18
 
 ### Added
+- Editor rebuilt (`python -m MechanicsSketches.app`, package `gui/`): every change
+  goes through `SketchDocument`, so it is an undo step; element library and property
+  forms generated from the registry (all elements, English/German); Save/Save As,
+  recent files, autosave; snapping, handles, group, align; Code panel (the sketch as
+  an editable Python script); History and Agent panels. Manual: `docs_editor.md`
+- MCP server (`python -m MechanicsSketches.mcp_server`, 14 tools `ms_*`): an agent
+  sees the sketch open in the editor (pictures included), selects, zooms and marks
+  for the user, and edits as labelled undo steps, within the level the user sets
+  (off/look/steer/edit); renders without a window. Manual: `docs_mcp.md`
+- Windows Setup with its own Python (`installer/`), `.msketch` file type
+- Labels `$...$` are typeset with matplotlib's math text when no LaTeX is installed
 - 20 elements: `damper`, `mass`, `center_of_mass`, `point`, `rope`, `pulley`,
   `pendulum_support`, `shear_hinge` (Querkraftgelenk), `normal_force_hinge`
   (Normalkraftgelenk), `parallel_guide`, `spring_support`, `torsion_spring_support`,
@@ -40,8 +51,10 @@
   the package no longer switches LaTeX on for the user's own matplotlib figures.
   Without a `latex` executable (or if LaTeX fails) it falls back to mathtext
   (`usetex=None`, default); `usetex=True/False` forces one. Output with LaTeX is
-  unchanged. The serif font default stays global (the editor's label typesetting
-  relies on it).
+  unchanged.
+- Importing the package no longer imports Qt or matplotlib; the renderers load on
+  first use
+- Python 3.10 or newer; packaging with `pyproject.toml` extras `editor`, `mcp`, `all`
 - Elements new in 1.5 reworked after review: labels beside the symbol, aligned away
   from it (no overlap at large absolute `fontsize`, no jump on rotation), also for
   the label parameters new in 1.5 of supports, hinge, beam and truss; `damper`

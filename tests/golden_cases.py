@@ -3,7 +3,7 @@
 
 Every case calls one public ``make_*`` (or a special ``add_*``) function with a
 fixed set of arguments. ``tests/golden/<function>.json`` stores the primitive
-lists that version 1.1.0 of the library produced for these calls (written by
+lists that version 1.4.0 of the library produced for these calls (written by
 ``python tests/make_golden.py`` BEFORE the 1.2 parametrisation audit), and
 ``tests/test_golden.py`` checks that the current code still produces exactly
 the same drawing.

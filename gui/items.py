@@ -2,7 +2,7 @@
 
 ``qt_renderer.render`` (used by hundreds of exercise scripts), the editor
 canvas, the agent pictures and every export draw sketches with these classes.
-They were moved here unchanged from ``editor.py`` (library 1.1) with these
+They were moved here unchanged from ``editor.py`` (library 1.4) with these
 differences, all checked against reference renderings:
 
 * Items are pure views of their dict: no mouse handling, no Qt selection
@@ -158,7 +158,7 @@ class GArc(SketchItemMixin, QGraphicsPathItem):
         angle = d.get("angle", 0.0) or 0.0
         path = QPainterPath()
         if w == h or not angle:
-            # Unchanged since 1.1: the angles are negated to compensate the
+            # Unchanged since 1.4: the angles are negated to compensate the
             # view's y flip (Qt's arc angles are clockwise in y-up scene units).
             rect = QRectF(x - w / 2, y - h / 2, w, h)
             scene_theta1 = -(theta1 + angle)

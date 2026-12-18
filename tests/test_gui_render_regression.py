@@ -5,7 +5,7 @@
 varied parameters, primitives in several variants, nested groups);
 ``golden_gui/fingerprints.json`` the geometry fingerprints of their Qt items
 (see render_fingerprints.py). The stored fingerprints were made with this
-renderer and checked against the original editor of release 1.1: all cases
+renderer and checked against the original editor of release 1.4: all cases
 are equal except "primitives", whose rotated elliptical arcs the original
 drew unrotated (it ignored ``angle``; an intentional fix).
 

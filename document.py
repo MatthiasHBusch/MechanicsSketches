@@ -76,7 +76,7 @@ __all__ = ["SketchDocument", "ChangeEvent", "ApplyResult", "DocumentError", "Ope
            "ConflictError", "UnknownIdError", "object_bounds", "FORMAT_VERSION", "AUTHORS"]
 
 #: Version of the file format written by :meth:`SketchDocument.save`
-#: (1 = files without ids, written by library versions <= 1.1).
+#: (1 = files without ids, written by library versions <= 1.4).
 FORMAT_VERSION = 2
 #: Allowed authors of an operation.
 AUTHORS = ("user", "agent", "script")
@@ -591,7 +591,7 @@ class SketchDocument:
     # ------------------------------------------------------------------ loading
     @classmethod
     def load(cls, path):
-        """Open a sketch file (``.msketch`` or ``.json``, also files of version <= 1.1).
+        """Open a sketch file (``.msketch`` or ``.json``, also files of version <= 1.4).
 
         Old files are repaired: ids are added, components with incomplete
         ``c_params`` are completed from the registry defaults, components
@@ -676,7 +676,7 @@ class SketchDocument:
                 missing += 1
             used.add(obj["id"])
         if missing and fmt == 1:
-            rep.append(f"added ids to {missing} objects (file of version <= 1.1)")
+            rep.append(f"added ids to {missing} objects (file of version <= 1.4)")
         sketch.pop("format", None)
         sketch.pop("next_id", None)
 

@@ -3,7 +3,7 @@
 Two ways to fill it:
 
 * ``load_sketch(sketch)`` - draw a sketch dict once (``qt_renderer.render``,
-  library 1.1 behaviour);
+  library 1.4 behaviour);
 * ``set_document(doc)`` - follow a :class:`~MechanicsSketches.SketchDocument`:
   :meth:`sync` rebuilds exactly the top-level objects whose dict changed
   (the document replaces the dicts of changed objects, so identity tells
@@ -42,7 +42,7 @@ class SketchScene(QGraphicsScene):
         # NoIndex: correct z-ordering (the BSP index interferes) and cheap rebuilds
         self.setItemIndexMethod(QGraphicsScene.NoIndex)
         self.sketch_data = None
-        self.item_map = {}           # id(item) -> object dict (library 1.1 compatibility)
+        self.item_map = {}           # id(item) -> object dict (library 1.4 compatibility)
         self.defaults = {"linewidth": 1.0, "color": "black", "fontsize": 10, "scale": 10,
                          "text_render_mode": "auto"}
         self.document = None

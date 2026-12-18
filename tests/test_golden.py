@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Backward compatibility: every existing make_* call draws exactly as in 1.1.0.
+"""Backward compatibility: every existing make_* call draws exactly as in 1.4.0.
 
 The reference primitive lists live in tests/golden/*.json (see make_golden.py);
 the calls are defined in golden_cases.py. Floats are compared with a small

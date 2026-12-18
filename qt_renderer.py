@@ -375,7 +375,7 @@ def render(sketch, filename=None, dpi=300, margin=0.05, figsize=None):
         margin: Border margin as a fraction of the content size (default 0.05)
         figsize: Ignored. Accepted only so that scripts written for the
                  matplotlib renderer (and scripts exported by editor
-                 versions <= 1.1, which wrote ``render(sketch, figsize=...)``)
+                 versions <= 1.4, which wrote ``render(sketch, figsize=...)``)
                  keep working; the page size follows the content.
 
     Returns:

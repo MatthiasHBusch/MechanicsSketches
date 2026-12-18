@@ -1,6 +1,6 @@
 """Compatibility module: the editor now lives in the subpackage ``gui``.
 
-Library 1.1 had the whole editor in this file. Scripts and tests keep
+Library 1.4 had the whole editor in this file. Scripts and tests keep
 working with the old imports::
 
     from MechanicsSketches.editor import SketchScene, MainWindow
@@ -31,7 +31,7 @@ __all__ = ["SketchScene", "MainWindow", "GLine", "GCircle", "GPolygon", "GArc", 
 
 
 class EditorMode(Enum):
-    """Tools of the 1.1 editor (kept for old imports; the editor uses gui.tools)."""
+    """Tools of the 1.4 editor (kept for old imports; the editor uses gui.tools)."""
     SELECT = auto()
     DRAW_LINE = auto()
     DRAW_CIRCLE = auto()

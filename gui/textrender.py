@@ -2,7 +2,7 @@
 
 Used by :class:`~MechanicsSketches.gui.items.GText`. The output of these
 functions IS the look of every label in every exported sketch, so their
-behaviour is kept exactly as in library version 1.1 except for the fallbacks:
+behaviour is kept exactly as in library version 1.4 except for the fallbacks:
 
 * ``mpl_latex`` needs a LaTeX installation. If LaTeX fails (not installed, or
   the label is not valid LaTeX) the label is typeset with matplotlib's own
@@ -61,12 +61,12 @@ def render_mpl_svg(text, fontsize, color="black", use_latex=True, fontset=None):
     if matplotlib is None:
         return None
     try:
-        # The fonts are set here, not left to the global matplotlib state: release 1.1 imported
+        # The fonts are set here, not left to the global matplotlib state: release 1.4 imported
         # renderer.py with the package, which set serif Computer Modern for good; since the
         # import is lazy, "Lager $A$" came out in a sans-serif font unless something had
         # imported renderer.py first. LaTeX: exactly what renderer.py sets. The Computer Modern
         # fallback without LaTeX (fontset "cm"): serif text, DejaVu Serif (ships with
-        # matplotlib, has the umlauts). render_mode "mpl_mathtext": DejaVu Sans, what 1.1 drew
+        # matplotlib, has the umlauts). render_mode "mpl_mathtext": DejaVu Sans, what 1.4 drew
         # (its global "Computer Modern Roman" is no TrueType font and fell back to it).
         if use_latex:
             rc = {"text.usetex": True, "font.family": "serif", "font.serif": ["Computer Modern Roman"]}

@@ -5,7 +5,7 @@ Run ONLY to record the reference output of a known-good library version:
 
     python tests/make_golden.py
 
-It (over)writes tests/golden/<function>.json. The files of version 1.1.0 were
+It (over)writes tests/golden/<function>.json. The files of version 1.4.0 were
 written before the 1.2 parametrisation audit; regenerating them would hide
 regressions, so add new cases instead (the script then only writes the files of
 functions whose golden file does not exist yet, unless --force is given).

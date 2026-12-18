@@ -221,7 +221,7 @@ def test_save_load_roundtrip_and_old_files(tmp_path):
     assert doc2.ids() == [b, a, f] and not doc2.dirty and doc2.add("hinge") == "e4"
     assert not [n for n in os.listdir(tmp_path) if n.endswith(".tmp")]
 
-    # a 1.1 file: no ids, incomplete c_params, unknown c_type, typeless group, garbage
+    # a 1.4 file: no ids, incomplete c_params, unknown c_type, typeless group, garbage
     old = base.create_sketch("alt")
     g = elements.add_force(old, 10, 0, scale_factor=30)
     del g["c_params"]["arrow_length"]

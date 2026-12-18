@@ -131,7 +131,7 @@ def test_exception_in_a_slot_does_not_end_the_editor(tmp_path):
 _FONT_PROBE = """
     import json, re, shutil, sys
     if sys.argv[-1] == "with-renderer":
-        import MechanicsSketches.renderer      # sets serif Computer Modern globally (as 1.1 did at import)
+        import MechanicsSketches.renderer      # sets serif Computer Modern globally (as 1.4 did at import)
     from MechanicsSketches.gui.qtutil import ensure_qapp
     ensure_qapp()
     from MechanicsSketches.gui import textrender as t
@@ -148,7 +148,7 @@ _FONT_PROBE = """
 
 @pytest.mark.parametrize("path", ["full", "system32"])
 def test_label_fonts_do_not_depend_on_import_order(tmp_path, path):
-    """Release 1.1 imported renderer.py with the package (serif Computer Modern for good). With the lazy
+    """Release 1.4 imported renderer.py with the package (serif Computer Modern for good). With the lazy
     import, "Lager $A$" came out sans-serif (CMSS) unless something had imported renderer.py first."""
     env = {"MPLCONFIGDIR": str(tmp_path / "mpl")}
     if path == "system32":
@@ -161,7 +161,7 @@ def test_label_fonts_do_not_depend_on_import_order(tmp_path, path):
         results.append(json.loads(p.stdout.strip().splitlines()[-1]))
     assert results[0] == results[1], results
     res = results[0]
-    if res["has_latex"]:                    # with LaTeX: serif Computer Modern, as release 1.1 drew it
+    if res["has_latex"]:                    # with LaTeX: serif Computer Modern, as release 1.4 drew it
         assert "CMR17" in res["latex"][2] and not any(f.startswith("CMSS") for f in res["latex"][2]), res
     assert "DejaVuSerif" in res["fallback"][2], res
     assert "DejaVuSans" in res["mathtext"][2], res

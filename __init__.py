@@ -2,7 +2,7 @@
 # Provides tools for creating engineering mechanics sketches
 
 # Single source of the version: pyproject.toml, the installer and the MCP server read it from here.
-__version__ = "1.1.0"
+__version__ = "1.5.0"
 
 import os
 import sys

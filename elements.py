@@ -1581,7 +1581,7 @@ def make_moment(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", 
     """Creates a moment (curved arrow around its centre).
 
     At angle_deg=0 the arc lies to the right of (cx, cy) with the arrow head
-    at its lower end, i.e. the drawn turning sense is clockwise (the 1.1
+    at its lower end, i.e. the drawn turning sense is clockwise (the 1.4
     docstring called this counterclockwise, which was wrong). ``sense="ccw"``
     draws the mirror image (arc on the left, turning counterclockwise).
 
@@ -1590,7 +1590,7 @@ def make_moment(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", 
         angle_deg: Rotation in degrees.
         scale_factor: Uniform scale.
         annotation: Label text (LaTeX supported).
-        sense: Turning sense: "cw" (default, as in 1.1) or "ccw".
+        sense: Turning sense: "cw" (default, as in 1.4) or "ccw".
         radius: Arc radius in units of scale_factor (default 2.0); the arrow
             head keeps its size, e.g. 1.2 for a moment at a hinge, 3 around a
             beam end.
@@ -2115,7 +2115,7 @@ def _solve_shear_arrow_positions(span, n_arrows, distribution, gap):
 
     # Initial guess: uniform t positions
     t_values = [(i + 0.5) / n_arrows for i in range(n_arrows)]
-    # (1.1 bug: this was assigned only after its first use, so an all-zero
+    # (1.4 bug: this was assigned only after its first use, so an all-zero
     # distribution raised UnboundLocalError.)
     arrow_head_length = 0.7 * 0.7
 
@@ -3568,7 +3568,7 @@ def add_text(sketch, x, y, text, fontsize=10, name="", rotation=0, scale_factor=
             (fontsize is multiplied by scale_factor). Recommended for consistent sizing.
 
     Returns:
-        The text primitive that was appended (1.1 returned None).
+        The text primitive that was appended (1.4 returned None).
 
     Example:
         >>> label = add_text(sketch, 0, 90, r"$A$", fontsize=20)  # doctest: +SKIP
@@ -3579,7 +3579,7 @@ def add_text(sketch, x, y, text, fontsize=10, name="", rotation=0, scale_factor=
         obj = translate(obj, x, y)
     else:
         obj = make_text(x, y, text, fontsize, rotation=rotation)
-    # Text stays a plain primitive (the editor treats it as one). 1.1 computed a
+    # Text stays a plain primitive (the editor treats it as one). 1.4 computed a
     # default name and dropped it; now an explicitly given name is stored.
     if name != "":
         obj["name"] = name
