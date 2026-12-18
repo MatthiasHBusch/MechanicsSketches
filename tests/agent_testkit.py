@@ -373,6 +373,65 @@ def images(result):
     return [base64.b64decode(c["data"]) for c in result["content"] if c.get("type") == "image"]
 
 
+# ----------------------------------------------------------------------------------------- MCP in memory
+def _wire(model):
+    return model.model_dump(by_alias=True, exclude_none=True, mode="json")
+
+
+class _Session:
+    """The same few calls on a 1.x ClientSession and a 2.x Client, answering wire-shaped dicts."""
+
+    def __init__(self, s, instructions, server_info):
+        self.s = s
+        self.instructions = instructions
+        self.server_info = _wire(server_info) if server_info is not None else {}
+
+    async def tools(self):
+        return [_wire(t) for t in (await self.s.list_tools()).tools]
+
+    async def call(self, name, arguments=None):
+        return _wire(await self.s.call_tool(name, arguments or {}))
+
+    async def resources(self):
+        return [_wire(r) for r in (await self.s.list_resources()).resources]
+
+    async def read(self, uri):
+        return _wire(await self.s.read_resource(uri))
+
+
+@contextlib.asynccontextmanager
+async def mcp_memory_session(server):
+    """An initialized in-memory MCP client session on ``server`` (SDK 1.x or 2.x)."""
+    try:
+        from mcp import Client                       # SDK 2.x
+    except ImportError:
+        Client = None
+    if Client is not None:
+        async with Client(server, mode="legacy") as c:
+            yield _Session(c, c.instructions, c.server_info)
+        return
+    import anyio
+    import mcp.types as types
+    from mcp.client.session import ClientSession
+    from mcp.shared.memory import create_client_server_memory_streams
+    async with create_client_server_memory_streams() as (client_streams, server_streams):
+        async with anyio.create_task_group() as tg:
+            async def run_server():
+                await server.run(server_streams[0], server_streams[1], server.create_initialization_options(),
+                                 raise_exceptions=True)
+            tg.start_soon(run_server)
+            async with ClientSession(client_streams[0], client_streams[1],
+                                     client_info=types.Implementation(name="pytest-memory", version="1.0")) as s:
+                init = await s.initialize()
+                yield _Session(s, init.instructions, init.serverInfo)
+            tg.cancel_scope.cancel()
+
+
+def run_async(fn, *args):
+    import anyio
+    return anyio.run(fn, *args)
+
+
 # ----------------------------------------------------------------------------------------- without pytest
 class _MonkeyPatch:
     def __init__(self):

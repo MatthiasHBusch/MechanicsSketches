@@ -32,7 +32,9 @@ PROBE = ("import sys, json\n"
 
 
 @pytest.mark.parametrize("module", ["MechanicsSketches", "MechanicsSketches.platform_util",
-                                    "MechanicsSketches.document", "MechanicsSketches.codegen"])
+                                    "MechanicsSketches.document", "MechanicsSketches.codegen",
+                                    "MechanicsSketches.agent_common", "MechanicsSketches.agent_bridge",
+                                    "MechanicsSketches.mcp_server"])
 def test_package_import_loads_no_gui_stack(module, tmp_path):
     r = run_python(f"import {module}\n" + PROBE, tmp_path)
     assert r.returncode == 0, r.stderr
