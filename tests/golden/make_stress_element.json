@@ -1,0 +1,767 @@
+{
+"default": [
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+-16.875,
+-16.875
+],
+[
+16.875,
+-16.875
+],
+[
+16.875,
+16.875
+],
+[
+-16.875,
+16.875
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+25.65,
+37.8
+],
+"y": [
+0.0,
+0.0
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+44.55,
+0.0
+],
+[
+37.8,
+2.3625
+],
+[
+37.8,
+-2.3625
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-25.65,
+-37.8
+],
+"y": [
+0.0,
+0.0
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+-44.55,
+0.0
+],
+[
+-37.8,
+-2.3625
+],
+[
+-37.8,
+2.3625
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+0.0,
+0.0
+],
+"y": [
+25.65,
+37.8
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+0.0,
+44.55
+],
+[
+-2.3625,
+37.8
+],
+[
+2.3625,
+37.8
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+0.0,
+0.0
+],
+"y": [
+-25.65,
+-37.8
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+0.0,
+-44.55
+],
+[
+2.3625,
+-37.8
+],
+[
+-2.3625,
+-37.8
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+19.845,
+19.845
+],
+"y": [
+-12.65625,
+5.90625
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+19.845,
+12.65625
+],
+[
+17.4825,
+5.90625
+],
+[
+22.2075,
+5.90625
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-19.845,
+-19.845
+],
+"y": [
+12.65625,
+-5.90625
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+-19.845,
+-12.65625
+],
+[
+-17.4825,
+-5.90625
+],
+[
+-22.2075,
+-5.90625
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-12.65625,
+5.90625
+],
+"y": [
+19.845,
+19.845
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+12.65625,
+19.845
+],
+[
+5.90625,
+22.2075
+],
+[
+5.90625,
+17.4825
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+12.65625,
+-5.90625
+],
+"y": [
+-19.845,
+-19.845
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+-12.65625,
+-19.845
+],
+[
+-5.90625,
+-22.2075
+],
+[
+-5.90625,
+-17.4825
+]
+],
+"type": "polygon"
+},
+{
+"color": "black",
+"fontsize": 13.5,
+"ha": "left",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\sigma_x$",
+"type": "text",
+"va": "center",
+"x": 47.25,
+"y": 0.0
+},
+{
+"color": "black",
+"fontsize": 13.5,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\sigma_y$",
+"type": "text",
+"va": "bottom",
+"x": 0.0,
+"y": 47.25
+},
+{
+"color": "black",
+"fontsize": 13.5,
+"ha": "left",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\tau_{xy}$",
+"type": "text",
+"va": "bottom",
+"x": 14.2045983298,
+"y": 22.0569261854
+}
+],
+"increments": [
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+-14.6410161514,
+-54.6410161514
+],
+[
+54.6410161514,
+-14.6410161514
+],
+[
+14.6410161514,
+54.6410161514
+],
+[
+-54.6410161514,
+14.6410161514
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+42.2403890696,
+52.7625977256
+],
+"y": [
+24.3875,
+30.4625
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+58.6082692011,
+33.8375
+],
+[
+51.5813477256,
+32.5084850164
+],
+[
+53.9438477256,
+28.4165149836
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-42.2403890696,
+-52.7625977256
+],
+"y": [
+-24.3875,
+-30.4625
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+-58.6082692011,
+-33.8375
+],
+[
+-51.5813477256,
+-32.5084850164
+],
+[
+-53.9438477256,
+-28.4165149836
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-33.8375,
+-27.7625
+],
+"y": [
+58.6082692011,
+48.0860605451
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+-24.3875,
+42.2403890696
+],
+[
+-25.7165149836,
+49.2673105451
+],
+[
+-29.8084850164,
+46.9048105451
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+33.8375,
+27.7625
+],
+"y": [
+-58.6082692011,
+-48.0860605451
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+24.3875,
+-42.2403890696
+],
+[
+25.7165149836,
+-49.2673105451
+],
+[
+29.8084850164,
+-46.9048105451
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+22.2131116006,
+48.8381116006
+],
+"y": [
+47.4657621135,
+1.34990936201
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+52.2131116006,
+-4.49576211353
+],
+[
+50.8840966171,
+2.53115936201
+],
+[
+46.7921265842,
+0.168659362012
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-22.2131116006,
+-48.8381116006
+],
+"y": [
+-47.4657621135,
+-1.34990936201
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+-52.2131116006,
+4.49576211353
+],
+[
+-50.8840966171,
+-2.53115936201
+],
+[
+-46.7921265842,
+-0.168659362012
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+4.49576211353,
+-41.620090638
+],
+"y": [
+52.2131116006,
+25.5881116006
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+-47.4657621135,
+22.2131116006
+],
+[
+-40.438840638,
+23.5421265842
+],
+[
+-42.801340638,
+27.6340966171
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-4.49576211353,
+41.620090638
+],
+"y": [
+-52.2131116006,
+-25.5881116006
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+47.4657621135,
+-22.2131116006
+],
+[
+40.438840638,
+-23.5421265842
+],
+[
+42.801340638,
+-27.6340966171
+]
+],
+"type": "polygon"
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "left",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\sigma_x$",
+"type": "text",
+"va": "bottom",
+"x": 60.9465377913,
+"y": 35.1875
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "right",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\sigma_x$",
+"type": "text",
+"va": "top",
+"x": -60.9465377913,
+"y": -35.1875
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "right",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\sigma_y$",
+"type": "text",
+"va": "bottom",
+"x": -35.1875,
+"y": 60.9465377913
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "left",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\sigma_y$",
+"type": "text",
+"va": "top",
+"x": 35.1875,
+"y": -60.9465377913
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "right",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\tau_{xy}$",
+"type": "text",
+"va": "bottom",
+"x": -49.9126341937,
+"y": 23.3545217036
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "left",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\tau$",
+"type": "text",
+"va": "top",
+"x": 49.9126341937,
+"y": -23.3545217036
+}
+]
+}

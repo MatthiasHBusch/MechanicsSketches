@@ -1,0 +1,41 @@
+{
+"default": [
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 9,
+"linestyle": "solid",
+"lw": 0.405,
+"r": 2.025,
+"type": "circle",
+"x": 0.0,
+"y": 0.0
+},
+{
+"color": "black",
+"fontsize": 13.5,
+"ha": "left",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$P$",
+"type": "text",
+"va": "bottom",
+"x": 3.2591883092,
+"y": 3.2591883092
+}
+],
+"open": [
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 9,
+"linestyle": "solid",
+"lw": 0.405,
+"r": 2.025,
+"type": "circle",
+"x": 5.0,
+"y": 5.0
+}
+]
+}

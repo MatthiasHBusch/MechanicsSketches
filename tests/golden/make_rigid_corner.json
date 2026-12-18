@@ -1,0 +1,50 @@
+{
+"acute": [
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.3375,
+"points": [
+[
+5.4,
+-9.35307436087
+],
+[
+5.4,
+-25.5530743609
+],
+[
+19.4296115413,
+-17.4530743609
+]
+],
+"type": "polygon"
+}
+],
+"default": [
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.3375,
+"points": [
+[
+5.4,
+5.4
+],
+[
+17.55,
+5.4
+],
+[
+5.4,
+17.55
+]
+],
+"type": "polygon"
+}
+]
+}

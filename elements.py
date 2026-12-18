@@ -208,8 +208,10 @@ def make_pinned_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, hatchin
     primitives = translate(primitives, cx, cy)
 
     if annotation != "":
-        primitives.append(_label(annotation, -1.75, -0.7, cx, cy, angle_deg, scale_factor,
-                                 fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
+        # beside the left side of the triangle (new in 1.5, so free of old layouts)
+        primitives.append(_label_out(annotation, -0.75, -0.9, -1.0, 0.0, cx, cy, angle_deg,
+                                     scale_factor, fontsize_scale, fontsize, offsetx, offsety,
+                                     rotate_annotation))
     return _style(primitives, color, linewidth_scale)
 
 def add_pinned_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", hatching=True,
@@ -315,8 +317,10 @@ def make_roller_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, hatchin
     primitives = translate(primitives, cx, cy)
 
     if annotation != "":
-        primitives.append(_label(annotation, -1.75, -0.7, cx, cy, angle_deg, scale_factor,
-                                 fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
+        # beside the left side of the triangle (new in 1.5, so free of old layouts)
+        primitives.append(_label_out(annotation, -0.75, -0.9, -1.0, 0.0, cx, cy, angle_deg,
+                                     scale_factor, fontsize_scale, fontsize, offsetx, offsety,
+                                     rotate_annotation))
     return _style(primitives, color, linewidth_scale)
 
 def add_roller_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", hatching=True,
@@ -411,9 +415,9 @@ def make_fixed_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, length=1
     primitives = translate(primitives, cx, cy)
 
     if annotation != "":
-        primitives.append(_label(annotation, -0.9, baseline_width / 2 + 0.75, cx, cy, angle_deg,
-                                 scale_factor, fontsize_scale, fontsize, offsetx, offsety,
-                                 rotate_annotation))
+        primitives.append(_label_out(annotation, -0.3, baseline_width / 2, 0.0, 1.0, cx, cy,
+                                     angle_deg, scale_factor, fontsize_scale, fontsize, offsetx,
+                                     offsety, rotate_annotation))
     return _style(primitives, color, linewidth_scale)
 
 def add_fixed_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, length=1.0, abs_length=None, name="",
@@ -530,9 +534,9 @@ def make_sleeve_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0,
     primitives = translate(primitives, cx, cy)
 
     if annotation != "":
-        primitives.append(_label(annotation, x_wall - 0.4, y_vertical_end + 0.75, cx, cy, angle_deg,
-                                 scale_factor, fontsize_scale, fontsize, offsetx, offsety,
-                                 rotate_annotation))
+        primitives.append(_label_out(annotation, x_wall - 0.3, y_vertical_end, 0.0, 1.0, cx, cy,
+                                     angle_deg, scale_factor, fontsize_scale, fontsize, offsetx,
+                                     offsety, rotate_annotation))
     return _style(primitives, color, linewidth_scale)
 
 def add_sleeve_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="",
@@ -605,8 +609,9 @@ def make_hinge(cx=0.0, cy=0.0, scale_factor=1.0, annotation="", fontsize_scale=1
     primitives = translate(primitives, cx, cy)
 
     if annotation != "":
-        primitives.append(_label(annotation, 0.95, 0.95, cx, cy, 0.0, scale_factor, fontsize_scale,
-                                 fontsize, offsetx, offsety, rotate_annotation))
+        primitives.append(_label_out(annotation, 0.28, 0.28, 1.0, 1.0, cx, cy, 0.0, scale_factor,
+                                     fontsize_scale, fontsize, offsetx, offsety, rotate_annotation,
+                                     gap=0.2))
     return _style(primitives, color, linewidth_scale)
 
 def add_hinge(sketch, cx=0.0, cy=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1,
@@ -848,9 +853,9 @@ def make_beam(ax, ay, bx, by, scale_factor=1.0, height=None, facecolor="white", 
     primitives = translate(primitives, start_x, start_y)
 
     if annotation != "":
-        primitives.append(_label(annotation, 0.5 * length / scale_factor, half / scale_factor + 0.9,
-                                 ax, ay, angle_deg, scale_factor, fontsize_scale, fontsize,
-                                 offsetx, offsety, rotate_annotation))
+        primitives.append(_label_out(annotation, 0.5 * length / scale_factor, half / scale_factor,
+                                     0.0, 1.0, ax, ay, angle_deg, scale_factor, fontsize_scale,
+                                     fontsize, offsetx, offsety, rotate_annotation))
     return _style(primitives, color, linewidth_scale)
 
 def add_beam(sketch, ax, ay, bx, by, scale_factor=1.0, name="", height=None, facecolor="white",
@@ -923,8 +928,9 @@ def make_truss(ax, ay, bx, by, scale_factor=1.0, linestyle="solid", annotation="
         # scale_factor is the line width here; size the label like a force label
         # of a symbol 10x as large (truss members are typically 0.06*S..0.1*S).
         sf = 10.0 * scale_factor
-        primitives.append(_label(annotation, 0.5 * length / sf, 1.0, ax, ay, angle_deg, sf,
-                                 fontsize_scale, fontsize, offsetx, offsety, rotate_annotation))
+        primitives.append(_label_out(annotation, 0.5 * length / sf, 0.05, 0.0, 1.0, ax, ay,
+                                     angle_deg, sf, fontsize_scale, fontsize, offsetx, offsety,
+                                     rotate_annotation))
     return _style(primitives, color, linewidth_scale)
 
 def add_truss(sketch, ax, ay, bx, by, scale_factor=1.0, name="", linestyle="solid", annotation="",
