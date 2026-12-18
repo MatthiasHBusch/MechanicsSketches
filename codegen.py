@@ -433,6 +433,44 @@ def from_python(code, filename="<sketch script>"):
     return _json_ready(candidates[0], filename)
 
 
+def _signature(obj):
+    """What must agree for an id to be carried over: component type, group, primitive type."""
+    if not isinstance(obj, dict):
+        return None
+    kind = _registry.object_kind(obj)
+    if kind in ("component", "unknown_component"):
+        return ("component", obj.get("c_type"))
+    if obj.get("type") == "group":
+        return ("group",)
+    return ("primitive", obj.get("type"))
+
+
+def _carry_ids(new_objects, old_objects):
+    """Give id-less new objects the ids of the old objects they line up with.
+
+    The type sequences of both lists are aligned (difflib); objects in equal
+    runs inherit the old id, plain groups recursively. Objects that already
+    have an id are left alone. Works in place.
+    """
+    import difflib
+    a = [_signature(o) for o in old_objects]
+    b = [_signature(o) for o in new_objects]
+    used = {o.get("id") for o in new_objects if isinstance(o, dict) and "id" in o}
+    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag != "equal":
+            continue
+        for k in range(i2 - i1):
+            old, new = old_objects[i1 + k], new_objects[j1 + k]
+            oid = old.get("id")
+            if "id" in new or not oid or oid in used:
+                continue
+            new["id"] = oid
+            used.add(oid)
+            if new.get("type") == "group" and _registry.object_kind(new) != "component":
+                _carry_ids(new.get("objects", []), old.get("objects", []))
+
+
 def run_script(document, code, author="script", label="Run script", filename="<script>",
                expect_revision=None):
     """Run code against a document; on success its result replaces the content (one undo step).
@@ -444,7 +482,10 @@ def run_script(document, code, author="script", label="Run script", filename="<s
     and ``add_force(sketch, ...)`` can be mixed; after a ``doc`` operation
     re-read ``sketch["objects"]`` instead of keeping an old list reference).
     ``render``/``save_sketch`` calls are neutralised. If the script rebinds
-    ``sketch`` to another sketch dict, that one is used.
+    ``sketch`` to another sketch dict, that one is used; its objects without
+    ids take over the ids of the current objects they line up with (same
+    sequence of types), so running an edited :func:`to_python` script keeps
+    the ids of the objects it did not change.
 
     Ids of objects that survive (the dict carrying the id is still in the
     result) are preserved, unchanged objects keep their identity, components
@@ -494,5 +535,11 @@ def run_script(document, code, author="script", label="Run script", filename="<s
         raise ScriptError(f"{filename}: after the script 'sketch' is not a sketch dict any more "
                           f"(got {type(result).__name__})")
     result = _json_ready(result, filename)
+    if ns.get("sketch") is not temp.sketch:
+        # The script built a new sketch (e.g. an edited to_python() script, which
+        # starts with create_sketch): its objects carry no ids. Objects that
+        # line up with the current ones (same order of types) take over their
+        # ids, so unchanged objects stay unchanged and selections survive.
+        _carry_ids(result["objects"], document.objects())
     return document.apply([{"op": "replace", "sketch": result}], label=label, author=author,
                           expect_revision=expect_revision)
