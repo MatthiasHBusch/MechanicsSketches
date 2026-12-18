@@ -25,7 +25,7 @@ from PyQt5.QtWidgets import (QFormLayout, QFrame, QLabel, QPushButton, QScrollAr
 from .. import registry
 from ..document import DocumentError
 from . import widgets
-from .i18n import label_of, tr
+from .i18n import label_of, language, tr
 
 GROUP_ORDER = ("Geometry", "Annotation", "Style", "Advanced")
 
@@ -37,6 +37,20 @@ def _clean_error(exc):
     lines = [ln.split(": ", 1)[1] if ln.startswith("operation ") and ": " in ln else ln
              for ln in lines]
     return "\n".join(lines) or text
+
+
+def param_label(p):
+    """The row label of a parameter: its readable label in the interface language
+    (``ParamSpec.label_for(lang)`` where the registry offers it), else the raw name."""
+    label_for = getattr(p, "label_for", None)
+    if callable(label_for):
+        try:
+            text = label_for(language())
+        except Exception:  # noqa: BLE001 - a label must never break the panel
+            text = None
+        if isinstance(text, str) and text.strip():
+            return text
+    return p.name
 
 
 class _Section(QWidget):
@@ -88,6 +102,7 @@ class PropertyPanel(QScrollArea):
         self._key = None
         self._editors = {}          # param name -> editor
         self._errors = {}           # param name -> QLabel
+        self._labels = {}           # param name -> row label
         self._ids = []
         self._collapsed = {"Advanced": True}
         self._build_empty()
@@ -109,6 +124,7 @@ class PropertyPanel(QScrollArea):
             old.deleteLater()
         self._editors = {}
         self._errors = {}
+        self._labels = {}
         return root, lay
 
     def _finish_root(self, root, lay):
@@ -127,6 +143,7 @@ class PropertyPanel(QScrollArea):
     def _add_row(self, form, name, editor, label=None, doc=""):
         lbl = QLabel(label or name)
         lbl.setToolTip(doc)
+        self._labels[name] = lbl
         editor.setToolTip(doc)
         editor.setProperty("doc", doc)
         err = QLabel()
@@ -262,7 +279,10 @@ class PropertyPanel(QScrollArea):
                 doc = p.doc
                 if p.optional and p.none_means:
                     doc += f" (auto: {p.none_means})"
-                self._add_row(sec.form, p.name, ed, p.name, doc)
+                label = param_label(p)
+                if label != p.name:     # the code panel and agents use the raw name: keep it in sight
+                    doc = f"{p.name}: {doc}"
+                self._add_row(sec.form, p.name, ed, label, doc)
             lay.addWidget(sec)
 
     @staticmethod

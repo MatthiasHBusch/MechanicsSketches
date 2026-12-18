@@ -738,3 +738,30 @@ def test_large_sketch_select_all_and_delete_stay_fast(win):
     t_delete = time.monotonic() - t0
     assert doc.ids() == []
     assert t_select < 5 and t_delete < 5, (t_select, t_delete)
+
+
+def test_property_rows_use_readable_labels_and_keep_the_raw_name(win, monkeypatch):
+    """Rows were labelled with the raw names (cx, angle_deg). Where the registry offers
+    ParamSpec.label_for(lang), the row shows that label; the raw name - which the code panel and
+    agents use - stays in the tooltip. Without label_for the raw name stays the label."""
+    from MechanicsSketches.registry import ParamSpec
+    from MechanicsSketches.gui import i18n
+    win.place_at("force", 0, 0)
+    process()
+    panel = win.properties
+    assert panel._labels["angle_deg"].text() == "angle_deg"
+    labels = {"angle_deg": ("Angle", "Winkel")}
+    monkeypatch.setattr(ParamSpec, "label_for",
+                        lambda self, lang: labels.get(self.name, (None, None))[lang == "de"],
+                        raising=False)
+    win.core.set_selection([])
+    win.core.set_selection(win.document.ids())
+    process()
+    assert panel._labels["angle_deg"].text() == "Angle"
+    assert panel._labels["angle_deg"].toolTip().startswith("angle_deg: ")
+    assert panel._labels["cx"].text() == "cx"                  # no label: the raw name
+    monkeypatch.setattr(i18n, "_language", "de")
+    win.core.set_selection([])
+    win.core.set_selection(win.document.ids())
+    process()
+    assert panel._labels["angle_deg"].text() == "Winkel"
