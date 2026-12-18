@@ -72,7 +72,8 @@ def test_imports_create_no_qapplication():
         from PyQt5.QtWidgets import QApplication
         assert QApplication.instance() is None
         from MechanicsSketches.editor import SketchScene, MainWindow, COMPONENT_FACTORIES
-        assert len(COMPONENT_FACTORIES) == 51
+        from MechanicsSketches import registry
+        assert len(COMPONENT_FACTORIES) == len(registry.element_names("component")) >= 51
         from MechanicsSketches import create_sketch, add_beam, render
         s = create_sketch("x")
         add_beam(s, 0, 0, 100, 0, scale_factor=13.5)
