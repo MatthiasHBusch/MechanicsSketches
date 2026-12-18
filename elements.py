@@ -3737,7 +3737,7 @@ def make_damper(ax, ay, bx, by, scale_factor=1.0, width=1.2, cylinder=0.4, annot
     towards A; the cylinder bottom is connected to B by a straight lead.
     Both ends lie exactly on A and B (like make_spring). The cylinder takes
     the fraction ``cylinder`` of the distance A-B (at least 1.2 x its width,
-    at most 70 % of the distance), so a damper drawn parallel to a spring of
+    at most 80 % of the distance), so a damper drawn parallel to a spring of
     the same length looks equally long.
 
     Args:
@@ -3768,7 +3768,7 @@ def make_damper(ax, ay, bx, by, scale_factor=1.0, width=1.2, cylinder=0.4, annot
     if length < 1e-12:
         return []
     w = width
-    cyl = min(max(cylinder * length, 1.2 * w), 0.7 * length)     # cylinder length
+    cyl = min(max(cylinder * length, 1.2 * w), 0.8 * length)     # cylinder length
     x_open = 0.5 * length - 0.5 * cyl
     x_bottom = 0.5 * length + 0.5 * cyl
     x_piston = x_open + 0.45 * cyl
@@ -3803,7 +3803,7 @@ def add_damper(sketch, ax, ay, bx, by, scale_factor=1.0, width=1.2, cylinder=0.4
         by: y of end point B (sketch units). Required.
         scale_factor: Size of the symbol (width, line width, label); the length follows A and B. Default 1.0.
         width: Cylinder width in units of scale_factor. Default 1.2.
-        cylinder: Cylinder length as a fraction of the distance A-B (at least 1.2 x width, at most 0.7). Default 0.4.
+        cylinder: Cylinder length as a fraction of the distance A-B (at least 1.2 x width, at most 0.8). Default 0.4.
         annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beside the cylinder, left of A->B. Default "".
         fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
         fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
@@ -4728,13 +4728,18 @@ def add_torsion_spring_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_fact
 
 
 def make_rigid_corner(cx=0.0, cy=0.0, angle_deg=0.0, corner_angle=90.0, scale_factor=1.0,
-                      beam_height=None, size=0.9, color="black", linewidth_scale=1.0):
+                      beam_height=None, size=0.9, joint=True, color="black", linewidth_scale=1.0):
     """Creates a rigid-corner marker (biegesteife Ecke): filled triangle in the inner corner.
 
     Two members meet at (cx, cy) (intersection of their axes): the first
     leaves in direction ``angle_deg``, the second in ``angle_deg +
     corner_angle``. The black triangle sits in the inner corner between
-    their inner edges.
+    their inner edges. With ``joint=True`` (default) the joint of the two
+    members is closed: two beams drawn from (cx, cy) outwards leave a notch
+    at the outer corner and their end lines inside the joint; a white patch
+    covers the joint and its two outer edges are drawn, so the frame corner
+    looks like one piece. (For members that run on through the corner use
+    joint=False.)
 
     Args:
         cx, cy: Intersection of the member axes (sketch units).
@@ -4744,6 +4749,8 @@ def make_rigid_corner(cx=0.0, cy=0.0, angle_deg=0.0, corner_angle=90.0, scale_fa
         scale_factor: Use the members' scale_factor (half height 0.4*scale_factor).
         beam_height: Member height in sketch units if custom; None = 0.8*scale_factor.
         size: Leg length of the triangle in units of scale_factor (default 0.9).
+        joint: Close the joint of the two members (white patch with the outer
+            edges, layer 6); default True.
         color: Fill colour (default "black").
         linewidth_scale: Factor on the outline width.
 
@@ -4766,16 +4773,26 @@ def make_rigid_corner(cx=0.0, cy=0.0, angle_deg=0.0, corner_angle=90.0, scale_fa
     k = h / math.sin(th)
     p = (k * (u1[0] + u2[0]), k * (u1[1] + u2[1]))           # inner corner point
     pts = [p, (p[0] + size * u1[0], p[1] + size * u1[1]), (p[0] + size * u2[0], p[1] + size * u2[1])]
-    prims = [make_polygon(pts, 0.5 * _BASE_LW, 8, facecolor="black")]
+    prims = []
+    if joint:
+        # the joint is the parallelogram where both member strips overlap; its
+        # corners are +-k*u1 +-k*u2 (inner corner p, outer corner -p)
+        v1 = (k * (u1[0] - u2[0]), k * (u1[1] - u2[1]))           # outer edge of member 1
+        v2 = (k * (u2[0] - u1[0]), k * (u2[1] - u1[1]))           # outer edge of member 2
+        q = (-p[0], -p[1])
+        prims += [make_polygon([p, v1, q, v2], 0.001, 6, facecolor="white", edgecolor="white"),
+                  make_polyline([v1, q, v2], _BASE_LW, 6)]
+    prims.append(make_polygon(pts, 0.5 * _BASE_LW, 8, facecolor="black"))
     prims = _place(prims, cx, cy, angle_deg, scale_factor)
     return _style(prims, color, linewidth_scale)
 
 
 def add_rigid_corner(sketch, cx=0.0, cy=0.0, angle_deg=0.0, corner_angle=90.0, scale_factor=1.0,
-                     beam_height=None, size=0.9, color="black", linewidth_scale=1.0, name=""):
-    """Add a rigid corner (Biegesteife Ecke) to ``sketch`` as an editable component.
+                     beam_height=None, size=0.9, joint=True, color="black", linewidth_scale=1.0,
+                     name=""):
+    """Add rigid corner (Biegesteife Ecke) to ``sketch`` as an editable component.
 
-    Draws the same primitives as make_rigid_corner and stores every argument in ``c_params`` (``c_type="rigid_corner"``), so the component can be regenerated and edited later. Black triangle in the inner corner where two members meet rigidly at (cx, cy).
+    Draws the same primitives as make_rigid_corner and stores every argument in ``c_params`` (``c_type="rigid_corner"``), so the component can be regenerated and edited later. Black triangle in the inner corner where two members meet rigidly at (cx, cy); closes the joint of two beams drawn from (cx, cy) outwards.
 
     Args:
         sketch: Target sketch dict (or a group dict) to append to.
@@ -4786,6 +4803,7 @@ def add_rigid_corner(sketch, cx=0.0, cy=0.0, angle_deg=0.0, corner_angle=90.0, s
         scale_factor: Use the scale_factor of the beam (beam half height 0.4*scale_factor). Default 1.0.
         beam_height: Height of the beam it sits on, in sketch units; None = 0.8*scale_factor. Default None.
         size: Leg length of the triangle in units of scale_factor. Default 0.9.
+        joint: Close the joint of two members drawn from (cx, cy) outwards (white patch with the outer edges, no notch). Default True.
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
         name: Display name; "" (default) = automatic, e.g. 'Biegesteife Ecke (0.0, 0.0, 0.0°)'.
@@ -4852,16 +4870,17 @@ def make_cut_forces(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, face="posit
         prims.append(make_line(0, -1.0, 0, 1.0, 0.6 * _BASE_LW, 7, linestyle=[5, 3]))
     # Layout (positive face, local units): Q along the face at x = 0.25, the M
     # arc (radius 1.3, +-50 degrees) right of it, N starting outside the arc,
-    # so no two arrows cross. The Q head and the M head always end up at
-    # opposite ends (top/bottom), so their labels never collide. The negative
-    # face is the mirror image, which also reverses the turning sense of M.
+    # so no two arrows cross. The negative face is the mirror image, which also
+    # reverses the turning sense of M; its Q and M heads then lie at the same
+    # end, so the Q label always goes to the right of the Q tip (the M label
+    # sits radially outside the M head).
     if n_label:
         prims.extend(_arrow_local(s * 1.55, 0, s * 4.3, 0))
         labels.append((n_label, s * 4.3, 0.0, s, 0.0))
     if q_label:
         xq = s * 0.25
         prims.extend(_arrow_local(xq, -qs * 1.6, xq, qs * 1.6))
-        labels.append((q_label, xq, qs * 1.6, 0.5 * s, qs))
+        labels.append((q_label, xq, qs * 1.6, 0.5, qs))
     if m_label:
         r = 1.3
         a0, a1 = (-50.0, 50.0) if ccw_pos else (50.0, -50.0)

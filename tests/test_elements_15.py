@@ -159,7 +159,7 @@ def test_damper_cylinder_follows_length():
     assert math.isclose(cylinder_length(-300), 120)
     assert math.isclose(cylinder_length(-300, 0.6), 180)
     assert math.isclose(cylinder_length(-30), 1.2 * 1.2 * 10)    # at least 1.2 x width
-    assert math.isclose(cylinder_length(-15), 0.7 * 15)          # never longer than 70 %
+    assert math.isclose(cylinder_length(-12), 0.8 * 12)          # never longer than 80 %
 
 
 def test_break_line_kink_scales_and_double_masks():

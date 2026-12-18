@@ -126,14 +126,14 @@
 {
 "color": "black",
 "fontsize": 13.5,
-"ha": "right",
+"ha": "left",
 "l": 10,
 "render_mode": null,
 "rotation": 0.0,
 "text": "$Q$",
 "type": "text",
 "va": "bottom",
-"x": -4.88434588481,
+"x": -1.86565411519,
 "y": 24.6186917696
 },
 {

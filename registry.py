@@ -864,9 +864,9 @@ _component("damper", "Damper", "Dämpfer", "Springs & dampers",
                                              "the length follows A and B."),
                        width=dict(kind="float", min=0, min_exclusive=True, step=0.1,
                                   doc="Cylinder width in units of scale_factor."),
-                       cylinder=dict(kind="float", min=0.1, max=0.7, step=0.05,
+                       cylinder=dict(kind="float", min=0.1, max=0.8, step=0.05,
                                      doc="Cylinder length as a fraction of the distance A-B "
-                                         "(at least 1.2 x width, at most 0.7)."),
+                                         "(at least 1.2 x width, at most 0.8)."),
                        **_annot("Placed beside the cylinder, left of A->B.")))
 _component("mass", "Mass (block)", "Masse", "Members",
            "Rigid block centred at (cx, cy), optionally with centre-of-mass marker and label.",
@@ -949,13 +949,17 @@ _component("torsion_spring_support", "Torsion-spring support", "Drehfederlager",
                                   doc="Number of turns of the spiral."),
                        scale_factor=_JOINT_SF, **_annot("Placed above the spiral.")))
 _component("rigid_corner", "Rigid corner", "Biegesteife Ecke", "Joints",
-           "Black triangle in the inner corner where two members meet rigidly at (cx, cy).",
+           "Black triangle in the inner corner where two members meet rigidly at (cx, cy); "
+           "closes the joint of two beams drawn from (cx, cy) outwards.",
            params=dict(angle_deg=dict(doc="Direction of the first member in degrees."),
                        corner_angle=dict(kind="float", role="angle", min=1, max=179, step=15,
                                          doc="Angle to the second member in degrees (CCW)."),
                        scale_factor=_JOINT_SF, beam_height=_BEAM_H,
                        size=dict(kind="float", min=0, min_exclusive=True, step=0.1,
-                                 doc="Leg length of the triangle in units of scale_factor.")))
+                                 doc="Leg length of the triangle in units of scale_factor."),
+                       joint=dict(kind="bool", group="Style",
+                                  doc="Close the joint of two members drawn from (cx, cy) "
+                                      "outwards (white patch with the outer edges, no notch).")))
 _LBL = dict(kind="text", role="annotation", group="Annotation")
 _component("cut_forces", "Internal forces at a cut", "Schnittgrößen",
            "Internal forces & stresses",
@@ -1379,6 +1383,7 @@ PARAM_LABELS = {
     "cylinder": ("Cylinder length (fraction)", "Zylinderlänge (Anteil)"),
     "double": ("Double line", "Doppellinie"),
     "gap": ("Gap", "Abstand"),
+    "joint": ("Close the joint", "Stoß schließen"),
 }
 PARAM_LABELS.update({f"offset_ax{i}_{c}": (f"Axis {i} label offset {c}",
                                            f"Achse {i} Beschriftung verschieben {c}")
