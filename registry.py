@@ -823,7 +823,216 @@ _component("torsion_spring", "Torsion spring", "Drehfeder", "Springs & dampers",
                                           "degrees (90 = up)."),
                        **_annot("Placed to the lower right.")))
 
-# @@NEW_ELEMENTS@@ (elements added in 1.2 are registered below this line)
+# --- Elements added in 1.2 ------------------------------------------------------------------
+_BEAM_H = dict(kind="float", role="length", min=0, min_exclusive=True,
+               none_means="0.8 * scale_factor",
+               doc="Height of the beam it sits on, in sketch units; None = 0.8*scale_factor.")
+_JOINT_SF = dict(doc="Use the scale_factor of the beam (beam half height 0.4*scale_factor).")
+
+_component("damper", "Damper", "Dämpfer", "Springs & dampers",
+           "Viscous damper from A to B: rod with piston in a cylinder open towards A.",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Size of the symbol (width, line width, label); "
+                                             "the length follows A and B."),
+                       width=dict(kind="float", min=0, min_exclusive=True, step=0.1,
+                                  doc="Cylinder width in units of scale_factor."),
+                       **_annot("Placed beside the cylinder.")))
+_component("mass", "Mass (block)", "Masse", "Members",
+           "Rigid block centred at (cx, cy), optionally with centre-of-mass marker and label.",
+           params=dict(width=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                  none_means="3 * scale_factor",
+                                  doc="Block width in sketch units; None = 3*scale_factor."),
+                       height=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="2 * scale_factor",
+                                   doc="Block height in sketch units; None = 2*scale_factor."),
+                       angle_deg=dict(doc="Rotation in degrees, CCW (e.g. on an incline)."),
+                       com_marker=dict(kind="bool", doc="Draw a centre-of-mass marker at the "
+                                                        "centre."),
+                       **_annot("Placed at the centre (right of the marker).")))
+_component("center_of_mass", "Centre of mass", "Schwerpunkt", "Dimensions & annotation",
+           "Quartered circle (two black quarters) marking a centre of mass at (cx, cy).",
+           rotation=(), params=_annot("Placed to the upper right."))
+_component("point", "Point", "Punkt", "Dimensions & annotation",
+           "Small dot (radius 0.15*scale_factor) marking a point, with optional label.",
+           rotation=(),
+           params=dict(filled=dict(kind="bool", group="Style",
+                                   doc="True: black dot; False: open circle."),
+                       **_annot("Placed to the upper right.")))
+_component("rope", "Rope", "Seil", "Members",
+           "Thin straight rope/cable from A to B (line width 0.05*scale_factor).",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Line width 0.05*scale_factor and label size."),
+                       **_annot("Placed at mid-length, left of A->B.")))
+_component("pulley", "Pulley", "Rolle", "Machine elements",
+           "Disc with axle hinge at (cx, cy), optionally mounted to a hatched ceiling/wall.",
+           params=dict(radius=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="1.5 * scale_factor",
+                                   doc="Disc radius in sketch units; None = 1.5*scale_factor."),
+                       angle_deg=dict(doc="Direction of the mount from the axle in degrees "
+                                          "(90 = ceiling above)."),
+                       axle=dict(kind="bool", doc="Draw the axle as a small hinge circle."),
+                       mount=dict(kind="bool", doc="Draw a bar from the axle to a hatched "
+                                                   "ceiling/wall in direction angle_deg."),
+                       **_annot("Placed to the upper right of the disc.")))
+_component("pendulum_support", "Pendulum support", "Pendelstütze", "Supports",
+           "Two-force member: slim bar from A to B with hinges at both ends, optionally "
+           "grounded at A or B.",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Use the beam's scale_factor (bar thickness "
+                                             "0.4*scale_factor, hinge radius 0.4*scale_factor)."),
+                       ground=dict(kind="choice", choices=("none", "a", "b"),
+                                   doc="Hatched ground behind the hinge at 'a', 'b' or 'none'."),
+                       **_annot("Placed at mid-length, left of A->B.")))
+_component("shear_hinge", "Shear-force hinge", "Querkraftgelenk", "Joints",
+           "Q = 0 joint: two strokes across the beam axis at (cx, cy); masks the beam between "
+           "them.",
+           params=dict(angle_deg=dict(doc="Direction of the beam axis in degrees."),
+                       scale_factor=_JOINT_SF, beam_height=_BEAM_H,
+                       **_annot("Placed above the joint.")))
+_component("normal_force_hinge", "Normal-force hinge", "Normalkraftgelenk", "Joints",
+           "N = 0 joint: the left beam part ends at (cx, cy) inside a sleeve of the right part.",
+           params=dict(angle_deg=dict(doc="Direction of the beam axis in degrees (0 = sleeve "
+                                          "opens to the left)."),
+                       scale_factor=_JOINT_SF, beam_height=_BEAM_H,
+                       **_annot("Placed above the sleeve.")))
+_component("parallel_guide", "Parallel guide", "Parallelführung", "Supports",
+           "Beam end plate on two rollers along a hatched wall: free along the wall, resists "
+           "force along the beam and moment; angle 0 = wall on the left.",
+           params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = wall on the left of "
+                                          "(cx, cy), beam to the right."),
+                       scale_factor=_JOINT_SF, **_annot("Placed above the wall.")))
+_component("spring_support", "Spring support", "Federlager", "Supports",
+           "Linear spring from (cx, cy) to a hatched ground; angle 0 = spring below the point.",
+           params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = spring below (cx, cy)."),
+                       spring_length=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                          step=0.5, doc="Spring length in units of "
+                                                        "scale_factor."),
+                       coils=dict(kind="int", role="count", min=1, doc="Number of zigzag coils."),
+                       **_annot("Placed beside the spring.")))
+_component("torsion_spring_support", "Torsion-spring support", "Drehfederlager", "Supports",
+           "Beam end hinged at (cx, cy) with a spiral spring to a hatched wall (elastic "
+           "clamping); angle 0 = wall on the left.",
+           params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = wall on the left, beam "
+                                          "to the right."),
+                       turns=dict(kind="float", min=0.5, step=0.5,
+                                  doc="Number of turns of the spiral."),
+                       scale_factor=_JOINT_SF, **_annot("Placed above the spiral.")))
+_component("rigid_corner", "Rigid corner", "Biegesteife Ecke", "Joints",
+           "Black triangle in the inner corner where two members meet rigidly at (cx, cy).",
+           params=dict(angle_deg=dict(doc="Direction of the first member in degrees."),
+                       corner_angle=dict(kind="float", role="angle", min=1, max=179, step=15,
+                                         doc="Angle to the second member in degrees (CCW)."),
+                       scale_factor=_JOINT_SF, beam_height=_BEAM_H,
+                       size=dict(kind="float", min=0, min_exclusive=True, step=0.1,
+                                 doc="Leg length of the triangle in units of scale_factor.")))
+_LBL = dict(kind="text", role="annotation", group="Annotation")
+_component("cut_forces", "Internal forces at a cut", "Schnittgrößen",
+           "Internal forces & stresses",
+           "N, Q, M arrows at a cut face (positive by the German convention, z down); "
+           "(cx, cy) = centre of the face, angle = beam axis.",
+           params=dict(angle_deg=dict(doc="Direction of the beam axis x in degrees."),
+                       scale_factor=dict(doc="Arrow size (arrows 3*scale_factor long); use the "
+                                             "beam's scale_factor."),
+                       face=dict(kind="choice", choices=("positive", "negative"),
+                                 doc="'positive': material on the left, face normal +x; "
+                                     "'negative': material on the right."),
+                       n_label=dict(_LBL, doc="Normal force label; '' = no N arrow."),
+                       q_label=dict(_LBL, doc="Shear force label; '' = no Q arrow."),
+                       m_label=dict(_LBL, doc="Bending moment label; '' = no M arrow."),
+                       z_down=dict(kind="bool", doc="True: z points down (German convention); "
+                                                    "False: z up."),
+                       cut_line=dict(kind="bool", group="Style",
+                                     doc="Draw the cut face as a dashed line.")))
+_STRESS = ("tension", "compression", "none")
+_component("stress_element", "Plane stress element", "Spannungselement",
+           "Internal forces & stresses",
+           "Square element with sigma_x, sigma_y (normal) and tau_xy (shear) arrows, rotatable.",
+           params=dict(size=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                 none_means="2.5 * scale_factor",
+                                 doc="Edge length in sketch units; None = 2.5*scale_factor."),
+                       angle_deg=dict(doc="Rotation of the element in degrees."),
+                       scale_factor=dict(doc="Arrow size, line width and label size."),
+                       sigma_x=dict(kind="choice", choices=_STRESS,
+                                    doc="Normal stress in x: 'tension', 'compression' or 'none'."),
+                       sigma_y=dict(kind="choice", choices=_STRESS,
+                                    doc="Normal stress in y: 'tension', 'compression' or 'none'."),
+                       tau=dict(kind="choice", choices=("positive", "negative", "none"),
+                                doc="Shear stress: 'positive', 'negative' or 'none'."),
+                       label_sigma_x=dict(_LBL, doc="Label of sigma_x; '' = none."),
+                       label_sigma_y=dict(_LBL, doc="Label of sigma_y; '' = none."),
+                       label_tau=dict(_LBL, doc="Label of tau_xy; '' = none.")))
+_DIM = dict(kind="float", role="length", min=0, min_exclusive=True)
+_component("cross_section", "Cross-section", "Querschnitt", "Cross-sections",
+           "Rectangle, circle, tube, box, I, T, U or L section centred on its bounding box, "
+           "optional hatching, centroid and centroid axes.",
+           params=dict(shape=dict(kind="choice", role="shape",
+                                  choices=("rectangle", "circle", "tube", "box", "I", "T", "U", "L"),
+                                  doc="Section shape."),
+                       b=dict(_DIM, none_means="2 * scale_factor",
+                              doc="Width (circle/tube: outer diameter) in sketch units; None = "
+                                  "2*scale_factor."),
+                       h=dict(_DIM, none_means="3 * scale_factor",
+                              doc="Height in sketch units (unused for circle/tube); None = "
+                                  "3*scale_factor."),
+                       t=dict(_DIM, none_means="0.3 * scale_factor",
+                              doc="Web/wall thickness in sketch units; None = 0.3*scale_factor."),
+                       tf=dict(_DIM, none_means="t",
+                               doc="Flange thickness in sketch units; None = t."),
+                       angle_deg=dict(doc="Rotation in degrees, CCW."),
+                       scale_factor=dict(doc="Line width, hatching spacing and label size; the "
+                                             "dimensions are absolute."),
+                       hatching=dict(doc="Add 45-degree section hatching."),
+                       centroid=dict(kind="bool", doc="Mark the centroid with a dot and label."),
+                       centroid_label=dict(_LBL, doc="Label of the centroid; '' = none."),
+                       centroid_axes=dict(kind="bool", group="Style",
+                                          doc="Draw dash-dot axes through the centroid.")))
+_component("center_line", "Centre line", "Mittellinie", "Dimensions & annotation",
+           "Thin long-dash-dot line from A to B (symmetry axis, beam axis).",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Line width 0.02*scale_factor (dash lengths follow "
+                                             "the line width)."),
+                       overhang=dict(kind="float", step=0.5,
+                                     doc="Extension beyond A and B in units of scale_factor.")))
+_component("break_line", "Break line", "Bruchlinie", "Dimensions & annotation",
+           "Straight line from A to B with a Z-kink in the middle (member continues).",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Size of the kink and line width.")))
+_component("curved_beam", "Curved beam (arch)", "Bogenträger", "Members",
+           "Beam along a circular arc around (cx, cy) from theta1 to theta2.",
+           rotation=("theta1", "theta2"),
+           params=dict(radius=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="5 * scale_factor",
+                                   doc="Radius of the beam axis in sketch units; None = "
+                                       "5*scale_factor."),
+                       theta1=dict(kind="float", role="angle", step=15,
+                                   doc="Start angle in degrees (0 = +x, CCW)."),
+                       theta2=dict(kind="float", role="angle", step=15,
+                                   doc="End angle in degrees."),
+                       scale_factor=dict(doc=_SF_MEMBER),
+                       height=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="0.8 * scale_factor",
+                                   doc="Beam height in sketch units; None = 0.8*scale_factor."),
+                       fibre=dict(kind="choice", choices=("none", "inner", "outer"), group="Style",
+                                  doc="Dashed reference fibre: 'none', 'inner' or 'outer'."),
+                       **_annot("Placed outside at the middle of the arc.")))
+_component("deflected_beam", "Deflected beam", "Verformter Balken", "Members",
+           "Beam from A to B whose axis is displaced by amplitude*f(t) to the right of A->B "
+           "(buckled column, bending line).",
+           anchors=_TWO, rotation=(),
+           params=dict(deflection=dict(kind="expr", role="shape",
+                                       doc="Shape f(t), t = 0 at A .. 1 at B: expression in t "
+                                           "(e.g. 'sin(pi*t)'), number or list of values."),
+                       amplitude=dict(kind="float", role="length", none_means="1.5 * scale_factor",
+                                      doc="Scale of f in sketch units (positive = right of A->B); "
+                                          "None = 1.5*scale_factor."),
+                       scale_factor=dict(doc=_SF_MEMBER),
+                       height=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="0.8 * scale_factor",
+                                   doc="Beam height in sketch units; None = 0.8*scale_factor."),
+                       centerline=dict(kind="bool", group="Style",
+                                       doc="Draw the deflected axis dashed (bending line)."),
+                       undeformed=dict(kind="bool", group="Style",
+                                       doc="Draw the undeformed beam dashed behind it.")))
 
 
 # =============================================================================
