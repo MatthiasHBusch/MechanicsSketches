@@ -156,6 +156,21 @@ def make_pinned_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, hatchin
         cx, cy: Application point (top of the support triangle).
         angle_deg: Rotation in degrees. 0 = supporting from below.
         scale_factor: Uniform scale.
+        hatching: Draw the ground hatching strokes under the baseline. Default True.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed left of the triangle. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_pinned_support(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     # 0. Geometry constants
     triangle_height = 1.5
@@ -200,6 +215,33 @@ def make_pinned_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, hatchin
 def add_pinned_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", hatching=True,
                        annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
                        rotate_annotation=0, color="black", linewidth_scale=1.0):
+    """Add a pinned support (Festlager) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_pinned_support and stores every argument in ``c_params`` (``c_type="pinned_support"``), so the component can be regenerated and edited later. Triangle with hinge circle and hatched ground; (cx, cy) = hinge point; angle 0 = below a horizontal beam.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Rotation in degrees, CCW; 0 = support below the beam (triangle pointing up). Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Festlager (0.0, 0.0, 0.0°)'.
+        hatching: Draw the ground hatching strokes under the baseline. Default True.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed left of the triangle. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_pinned_support(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "pinned_support", make_pinned_support, params, name,
                           f"Festlager ({cx}, {cy}, {angle_deg}°)")
@@ -219,6 +261,21 @@ def make_roller_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, hatchin
         cx, cy: Application point (top of the support triangle).
         angle_deg: Rotation in degrees. 0 = supporting from below.
         scale_factor: Uniform scale.
+        hatching: Draw the ground hatching strokes under the baseline. Default True.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed left of the triangle. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_roller_support(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     # 0. Geometry constants
     triangle_height = 1.5
@@ -265,6 +322,33 @@ def make_roller_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, hatchin
 def add_roller_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", hatching=True,
                        annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
                        rotate_annotation=0, color="black", linewidth_scale=1.0):
+    """Add a roller support (Loslager) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_roller_support and stores every argument in ``c_params`` (``c_type="roller_support"``), so the component can be regenerated and edited later. Pinned support with sliding gap above the ground; (cx, cy) = hinge point; angle 0 = below a horizontal beam.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Rotation in degrees, CCW; 0 = support below the beam (triangle pointing up). Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Loslager (0.0, 0.0, 0.0°)'.
+        hatching: Draw the ground hatching strokes under the baseline. Default True.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed left of the triangle. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_roller_support(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "roller_support", make_roller_support, params, name,
                           f"Loslager ({cx}, {cy}, {angle_deg}°)")
@@ -286,6 +370,20 @@ def make_fixed_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, length=1
         length: Length of the support wall as a multiplier (default 1.0).
         abs_length: Absolute length of the wall in scene units (final rendered
                     size, independent of scale_factor). When set, overrides `length`.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the wall. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_fixed_support(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     # 0. Geometry constants
     if abs_length is not None:
@@ -321,6 +419,34 @@ def make_fixed_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, length=1
 def add_fixed_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, length=1.0, abs_length=None, name="",
                       annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
                       rotate_annotation=0, color="black", linewidth_scale=1.0):
+    """Add a fixed support (Einspannung) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_fixed_support and stores every argument in ``c_params`` (``c_type="fixed_support"``), so the component can be regenerated and edited later. Clamped wall with hatching; (cx, cy) = where the beam meets the wall; angle 0 = vertical wall, hatching on the left, beam to the right.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Rotation in degrees, CCW; 0 = vertical wall with hatching on the left (beam to the right), 90 = horizontal wall with hatching below. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        length: Wall length as a multiple of 2.5*scale_factor (dimensionless, default 1). Default 1.0.
+        abs_length: Absolute wall length in sketch units (independent of scale_factor); None = use length. Default None.
+        name: Display name; "" (default) = automatic, e.g. 'Einspannung (0.0, 0.0, 0.0°)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the wall. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_fixed_support(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "fixed_support", make_fixed_support, params, name,
                           f"Einspannung ({cx}, {cy}, {angle_deg}°)")
@@ -351,6 +477,20 @@ def make_sleeve_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0,
         angle_deg: Rotation in degrees. 0 = beam comes in from the right
                    (support on the left), matching fixed_support's convention.
         scale_factor: Uniform scale.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the wall. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_sleeve_support(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     base_lw = 0.05
     # Geometry constants (local / unscaled coords; scaled at the end).
@@ -398,6 +538,32 @@ def make_sleeve_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0,
 def add_sleeve_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="",
                        annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
                        rotate_annotation=0, color="black", linewidth_scale=1.0):
+    """Add a sliding sleeve (Verschiebehülse) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_sleeve_support and stores every argument in ``c_params`` (``c_type="sleeve_support"``), so the component can be regenerated and edited later. Moment-only support: pi-shaped sleeve plus wall; (cx, cy) = beam end; angle 0 = support on the left, beam to the right.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Rotation in degrees, CCW; 0 = support on the left of (cx, cy), beam to the right. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Verschiebehülse (0.0, 0.0, 0.0°)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the wall. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_sleeve_support(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "sleeve_support", make_sleeve_support, params, name,
                           f"Verschiebehülse ({cx}, {cy}, {angle_deg}°)")
@@ -413,6 +579,20 @@ def make_hinge(cx=0.0, cy=0.0, scale_factor=1.0, annotation="", fontsize_scale=1
     Args:
         cx, cy: Center of the hinge.
         scale_factor: Uniform scale.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed to the upper right. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_hinge(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     # 0. Geometry constants
     circle_radius = 0.4
@@ -432,6 +612,31 @@ def make_hinge(cx=0.0, cy=0.0, scale_factor=1.0, annotation="", fontsize_scale=1
 def add_hinge(sketch, cx=0.0, cy=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1,
               fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, color="black",
               linewidth_scale=1.0):
+    """Add a hinge (Gelenk) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_hinge and stores every argument in ``c_params`` (``c_type="hinge"``), so the component can be regenerated and edited later. Small white circle (radius 0.4*scale_factor) at an internal hinge; (cx, cy) = centre.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Gelenk (0.0, 0.0, 1.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed to the upper right. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_hinge(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "hinge", make_hinge, params, name,
                           f"Gelenk ({cx}, {cy}, {scale_factor})")
@@ -477,6 +682,14 @@ def make_ground_hatching(cx, cy, length, angle_deg=0.0, scale_factor=1.0, up=Fal
         angle_deg: Rotation in degrees. 0 = horizontal ground below the line.
         scale_factor: Uniform scale (controls stroke length/spacing/linewidth).
         up: If True, the strokes point upward instead (ground above the line).
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_ground_hatching(cx=0.0, cy=0.0, length=60.0, scale_factor=13.5)
     """
     primitives = _make_hatching(length / scale_factor, up=up)
 
@@ -488,6 +701,28 @@ def make_ground_hatching(cx, cy, length, angle_deg=0.0, scale_factor=1.0, up=Fal
 
 def add_ground_hatching(sketch, cx, cy, length, angle_deg=0.0, scale_factor=1.0, up=False, name="",
                         color="black", linewidth_scale=1.0):
+    """Add a ground hatching (Bodenschraffur) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_ground_hatching and stores every argument in ``c_params`` (``c_type="ground_hatching"``), so the component can be regenerated and edited later. Free-standing baseline with 45-degree hatching (ground); (cx, cy) = centre of the baseline; angle 0 = horizontal, hatching below.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Required.
+        cy: y of the reference point (sketch units). Required.
+        length: Baseline length in sketch units. Required.
+        angle_deg: Rotation in degrees, CCW; 0 = horizontal baseline. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        up: True: hatching above the line (ceiling). Default False.
+        name: Display name; "" (default) = automatic, e.g. 'Bodenschraffur (0.0, 0.0, 60.0, 0.0°)'.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_ground_hatching(sketch, cx=0.0, cy=0.0, length=60.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "ground_hatching", make_ground_hatching, params, name,
                           f"Bodenschraffur ({cx}, {cy}, {length}, {angle_deg}°)")
@@ -510,6 +745,14 @@ def make_wall_hatching(cx, cy, length, angle_deg=0.0, scale_factor=1.0, side="le
         scale_factor: Uniform scale (controls stroke length/spacing/linewidth).
         side: "left" (default) = wall material on the left of the line,
               "right" = mirrored.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_wall_hatching(cx=0.0, cy=0.0, length=60.0, scale_factor=13.5)
     """
     primitives = _make_hatching(length / scale_factor, up=(side == "right"))
 
@@ -522,6 +765,28 @@ def make_wall_hatching(cx, cy, length, angle_deg=0.0, scale_factor=1.0, side="le
 
 def add_wall_hatching(sketch, cx, cy, length, angle_deg=0.0, scale_factor=1.0, side="left", name="",
                       color="black", linewidth_scale=1.0):
+    """Add a wall hatching (Wandschraffur) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_wall_hatching and stores every argument in ``c_params`` (``c_type="wall_hatching"``), so the component can be regenerated and edited later. Free-standing vertical baseline with hatching (wall); (cx, cy) = centre; angle 0 = vertical, hatching on the left.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Required.
+        cy: y of the reference point (sketch units). Required.
+        length: Baseline length in sketch units. Required.
+        angle_deg: Additional rotation in degrees, CCW; 0 = vertical. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        side: Side of the wall material: 'left' or 'right'. Default "left".
+        name: Display name; "" (default) = automatic, e.g. 'Wandschraffur (0.0, 0.0, 60.0, 0.0°)'.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_wall_hatching(sketch, cx=0.0, cy=0.0, length=60.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "wall_hatching", make_wall_hatching, params, name,
                           f"Wandschraffur ({cx}, {cy}, {length}, {angle_deg}°)")
@@ -546,6 +811,19 @@ def make_beam(ax, ay, bx, by, scale_factor=1.0, height=None, facecolor="white", 
             the right, so "bottom" is the right-hand side of the direction A->B
             (the positive-z side in the German convention, z downward).
         annotation: Label at mid-span, beside the beam on the "top" side.
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_beam(ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
     """
     start_x = ax
     start_y = ay
@@ -578,6 +856,37 @@ def make_beam(ax, ay, bx, by, scale_factor=1.0, height=None, facecolor="white", 
 def add_beam(sketch, ax, ay, bx, by, scale_factor=1.0, name="", height=None, facecolor="white",
              linestyle="solid", fibre="none", annotation="", fontsize_scale=1, fontsize=None,
              offsetx=0.0, offsety=0.0, rotate_annotation=0, color="black", linewidth_scale=1.0):
+    """Add a beam (Balken) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_beam and stores every argument in ``c_params`` (``c_type="beam"``), so the component can be regenerated and edited later. Rectangular beam from A to B; thickness 0.8*scale_factor or 'height'.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        scale_factor: Thickness of the member symbol (and size of its label); its length follows A and B. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Balken (0.0, 0.0, 120.0, 30.0, 1.0)'.
+        height: Beam height across its axis in sketch units; None = 0.8*scale_factor. Default None.
+        facecolor: Fill colour (CSS name or '#rrggbb'; 'none' = no fill). Default "white".
+        linestyle: Line style: 'solid', 'dashed', 'dotted', 'dashdot' or a dash list [on, off, ...] in units of the line width. Default "solid".
+        fibre: Dashed reference fibre (gestrichelte Faser): 'none', 'bottom' (right of the direction A->B) or 'top'. Default "none".
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed at mid-span on the 'top' side (left of A->B). Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_beam(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "beam", make_beam, params, name,
                           f"Balken ({ax}, {ay}, {bx}, {by}, {scale_factor})")
@@ -593,6 +902,19 @@ def make_truss(ax, ay, bx, by, scale_factor=1.0, linestyle="solid", annotation="
         scale_factor: Controls the line thickness (line width = 1.0 * scale_factor).
         linestyle: e.g. "dashed" for a zero-force or removed member.
         annotation: Member label (e.g. "$S_1$") at mid-length, on the left of A->B.
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_truss(ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
     """
     primitives = [make_line(ax, ay, bx, by, 1.0 * scale_factor, 5, linestyle=linestyle)]
     if annotation != "":
@@ -608,6 +930,34 @@ def make_truss(ax, ay, bx, by, scale_factor=1.0, linestyle="solid", annotation="
 def add_truss(sketch, ax, ay, bx, by, scale_factor=1.0, name="", linestyle="solid", annotation="",
               fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
               color="black", linewidth_scale=1.0):
+    """Add a truss member (Stab) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_truss and stores every argument in ``c_params`` (``c_type="truss"``), so the component can be regenerated and edited later. Thick line from A to B (Dehnstab / Fachwerkstab); line width = scale_factor.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        scale_factor: Line width of the member in sketch units (typical 0.06*S..0.1*S with S = 30); also sizes the label. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Dehnstab (0.0, 0.0, 120.0, 30.0, 1.0)'.
+        linestyle: Line style: 'solid', 'dashed', 'dotted', 'dashdot' or a dash list [on, off, ...] in units of the line width. Default "solid".
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed at mid-length, left of A->B. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_truss(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "truss", make_truss, params, name,
                           f"Dehnstab ({ax}, {ay}, {bx}, {by}, {scale_factor})")
@@ -667,6 +1017,14 @@ def make_gear_cut(cx=0.0, cy=0.0, r_i=12.0, r_a=45.0, b=30.0, tooth_fraction=0.1
             Tooth root radius = r_a * (1 - tooth_fraction/2).
         angle_deg: Rotation in degrees. 0 = axis along x.
         scale_factor: Uniform scale (affects line widths and hatching density).
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_gear_cut(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     base_lw = 0.05
     hatching_distance = 0.4
@@ -707,6 +1065,30 @@ def make_gear_cut(cx=0.0, cy=0.0, r_i=12.0, r_a=45.0, b=30.0, tooth_fraction=0.1
 
 def add_gear_cut(sketch, cx=0.0, cy=0.0, r_i=12.0, r_a=45.0, b=30.0, tooth_fraction=0.15,
                  angle_deg=0.0, scale_factor=1.0, name="", color="black", linewidth_scale=1.0):
+    """Add a gear (section) (Zahnrad (Schnitt)) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_gear_cut and stores every argument in ``c_params`` (``c_type="gear_cut"``), so the component can be regenerated and edited later. Gear cross-section: hatched body above and below the shaft; (cx, cy) = centre; angle 0 = axis horizontal.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        r_i: Bore radius in sketch units. Default 12.0.
+        r_a: Pitch radius in sketch units (teeth extend around it). Default 45.0.
+        b: Gear width along the axis in sketch units. Default 30.0.
+        tooth_fraction: Tooth height as a fraction of r_a (0 = no teeth). Default 0.15.
+        angle_deg: Rotation in degrees; 0 = axis along x. Default 0.0.
+        scale_factor: Line width (0.05*scale_factor) and hatching density; the radii are absolute. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Zahnrad geschnitten (0.0, 0.0, r_i=12.0, r_a=45.0, b=30.0)'.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_gear_cut(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "gear_cut", make_gear_cut, params, name,
                           f"Zahnrad geschnitten ({cx}, {cy}, r_i={r_i}, r_a={r_a}, b={b})")
@@ -727,6 +1109,14 @@ def make_gear_side(cx=0.0, cy=0.0, r_i=12.0, r_a=45.0, n_teeth=24, tooth_fractio
         tooth_fraction: Tooth height as fraction of r_a (default 0.15).
         angle_deg: Rotation in degrees (rotates the entire gear).
         scale_factor: Uniform scale (affects line widths).
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_gear_side(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     base_lw = 0.05
 
@@ -773,6 +1163,30 @@ def make_gear_side(cx=0.0, cy=0.0, r_i=12.0, r_a=45.0, n_teeth=24, tooth_fractio
 
 def add_gear_side(sketch, cx=0.0, cy=0.0, r_i=12.0, r_a=45.0, n_teeth=24, tooth_fraction=0.15,
                   angle_deg=0.0, scale_factor=1.0, name="", color="black", linewidth_scale=1.0):
+    """Add a gear (side view) (Zahnrad (Seitenansicht)) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_gear_side and stores every argument in ``c_params`` (``c_type="gear_side"``), so the component can be regenerated and edited later. Gear seen along its axis: tooth polygon and bore; (cx, cy) = centre.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        r_i: Bore radius in sketch units. Default 12.0.
+        r_a: Pitch radius in sketch units (teeth extend around it). Default 45.0.
+        n_teeth: Number of teeth. Default 24.
+        tooth_fraction: Tooth height as a fraction of r_a (0 = no teeth). Default 0.15.
+        angle_deg: Rotation of the gear in degrees. Default 0.0.
+        scale_factor: Line width (0.05*scale_factor) and hatching density; the radii are absolute. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Zahnrad seitlich (0.0, 0.0, r_i=12.0, r_a=45.0, n=24)'.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_gear_side(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "gear_side", make_gear_side, params, name,
                           f"Zahnrad seitlich ({cx}, {cy}, r_i={r_i}, r_a={r_a}, n={n_teeth})")
@@ -796,6 +1210,19 @@ def make_arrow(cx=0.0, cy=0.0, length=1.0, angle_deg=0.0, scale_factor=1.0, anno
             length + 0.5 * head_scale * scale_factor).
         head_scale: Size factor of the arrow head(s) (default 1.0).
         linestyle: Shaft line style (default "solid").
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.0.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_arrow(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     if heads not in ("end", "start", "both", "none"):
         raise ValueError(f"make_arrow: heads must be 'end', 'start', 'both' or 'none', got {heads!r}")
@@ -829,6 +1256,36 @@ def make_arrow(cx=0.0, cy=0.0, length=1.0, angle_deg=0.0, scale_factor=1.0, anno
 
 def add_arrow(sketch, cx=0.0, cy=0.0, length=1.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1.0, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
               heads="end", head_scale=1.0, linestyle="solid", color="black", linewidth_scale=1.0):
+    """Add a arrow (Pfeil) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_arrow and stores every argument in ``c_params`` (``c_type="arrow"``), so the component can be regenerated and edited later. General straight arrow with filled head(s); (cx, cy) = tail; angle 0 = pointing right.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        length: Shaft length in sketch units (the head is added beyond it). Default 1.0.
+        angle_deg: Direction in degrees, CCW; 0 = right, 90 = up. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Pfeil (0.0, 0.0, 1.0, 0.0°)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beyond the tip. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.0.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        heads: Arrow heads: 'end', 'start', 'both' or 'none'. Default "end".
+        head_scale: Size factor of the arrow head(s). Default 1.0.
+        linestyle: Line style: 'solid', 'dashed', 'dotted', 'dashdot' or a dash list [on, off, ...] in units of the line width. Default "solid".
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_arrow(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "arrow", make_arrow, params, name,
                           f"Pfeil ({cx}, {cy}, {length}, {angle_deg}°)")
@@ -849,6 +1306,20 @@ def make_force(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", f
         tip_at_surface: If True, the arrow tip is exactly at (cx, cy).
                     If False (default), there is a small gap between the
                     tip and the application point (suitable for beams).
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        arrow_length: Total arrow length in units of scale_factor Default 3.0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_force(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     # arrow_length: total arrow length (head + shaft) in units of scale_factor (default 3.0)
     arrow_head_length = 0.7
@@ -876,6 +1347,34 @@ def make_force(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", f
 
 def add_force(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, tip_at_surface=False, arrow_length=3.0,
               color="black", linewidth_scale=1.0):
+    """Add a force (Kraft) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_force and stores every argument in ``c_params`` (``c_type="force"``), so the component can be regenerated and edited later. Force arrow pointing at (cx, cy) (hollow head, tip near the point); angle 0 = pointing down.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Direction in degrees, CCW; 0 = pointing down, 90 = right, 180 = up, -90 = left. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Kraft (0.0, 0.0, 0.0°, 1.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beyond the tail end. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        tip_at_surface: True: arrow tip(s) touch the application point/line; False: small gap of 0.5*scale_factor (for beams). Default False.
+        arrow_length: Total arrow length in units of scale_factor Default 3.0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_force(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "force", make_force, params, name,
                           f"Kraft ({cx}, {cy}, {angle_deg}°, {scale_factor})")
@@ -900,6 +1399,20 @@ def make_force_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation=
                    180 = upward, -90/270 = leftward.
         scale_factor: Uniform scale.
         annotation: Label text (LaTeX supported).
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        arrow_length: Total arrow length in units of scale_factor Default 3.0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_force_pull(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     # Geometry constants (must match make_force)
     dy_c = 0.5
@@ -939,6 +1452,33 @@ def make_force_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation=
 
 def add_force_pull(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, arrow_length=3.0,
                    color="black", linewidth_scale=1.0):
+    """Add a pulling force (Zugkraft) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_force_pull and stores every argument in ``c_params`` (``c_type="force_pull"``), so the component can be regenerated and edited later. Force arrow starting at (cx, cy) and pointing away from it (tension); angle 0 = pulling down.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Pull direction in degrees, CCW; 0 = down, 90 = right, 180 = up. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Zugkraft (0.0, 0.0, 0.0°, 1.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beyond the arrow head. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        arrow_length: Total arrow length in units of scale_factor Default 3.0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_force_pull(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "force_pull", make_force_pull, params, name,
                           f"Zugkraft ({cx}, {cy}, {angle_deg}°, {scale_factor})")
@@ -961,6 +1501,15 @@ def make_force_normal(cx=0.0, cy=0.0, scale_factor=1.0, inward=False, annotation
         fontsize_scale: Scale factor for the annotation font size.
         offsetx, offsety: Extra offset for the annotation position.
         rotate_annotation: Rotation for the annotation text in degrees.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_force_normal(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     arrow_head_width = 0.5  # matches make_force
     radius = arrow_head_width / 2
@@ -991,6 +1540,32 @@ def make_force_normal(cx=0.0, cy=0.0, scale_factor=1.0, inward=False, annotation
 
 def add_force_normal(sketch, cx=0.0, cy=0.0, scale_factor=1.0, inward=False, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
                      color="black", linewidth_scale=1.0):
+    """Add a force normal to plane (Kraft senkrecht zur Ebene) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_force_normal and stores every argument in ``c_params`` (``c_type="force_normal"``), so the component can be regenerated and edited later. Circle with dot (out of the plane) or cross (into the plane); (cx, cy) = centre.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        inward: True: into the plane (cross); False: out of the plane (dot). Default False.
+        name: Display name; "" (default) = automatic, e.g. 'Normalkraft out (0.0, 0.0, 1.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed to the right. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_force_normal(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "force_normal", make_force_normal, params, name,
                           f"Normalkraft {'in' if inward else 'out'} ({cx}, {cy}, {scale_factor})")
@@ -1010,6 +1585,19 @@ def make_moment(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", 
         scale_factor: Uniform scale.
         annotation: Label text (LaTeX supported).
         sense: Turning sense: "cw" (default, as in 1.1) or "ccw".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_moment(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     if sense not in ("cw", "ccw"):
         raise ValueError(f"make_moment: sense must be 'cw' or 'ccw', got {sense!r}")
@@ -1044,6 +1632,33 @@ def make_moment(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="", 
 
 def add_moment(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
                sense="cw", color="black", linewidth_scale=1.0):
+    """Add a moment (Moment) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_moment and stores every argument in ``c_params`` (``c_type="moment"``), so the component can be regenerated and edited later. Curved moment arrow around (cx, cy), radius 2*scale_factor; angle 0 = arc on the right, clockwise.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Rotation of the arc in degrees, CCW; 0 = arc on the right of the centre. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Moment (0.0, 0.0, 0.0°, 1.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the arc. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        sense: Turning sense: 'cw' (clockwise) or 'ccw'. Default "cw".
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_moment(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "moment", make_moment, params, name,
                           f"Moment ({cx}, {cy}, {angle_deg}°, {scale_factor})")
@@ -1076,6 +1691,15 @@ def make_moment_arrow(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotatio
         tip_at_surface: If True, the arrow tip is exactly at (cx, cy).
                     If False (default), there is a small gap between the
                     tip and the application point (suitable for beams).
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_moment_arrow(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     arrow_length = 3.0
     arrow_head_length = 0.7
@@ -1114,6 +1738,33 @@ def make_moment_arrow(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotatio
 
 def add_moment_arrow(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, tip_at_surface=False,
                      color="black", linewidth_scale=1.0):
+    """Add a moment vector (Momentenpfeil) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_moment_arrow and stores every argument in ``c_params`` (``c_type="moment_arrow"``), so the component can be regenerated and edited later. Straight arrow with double head pointing at (cx, cy); angle 0 = pointing down.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Direction in degrees, CCW; 0 = pointing down, 90 = right, 180 = up, -90 = left. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Momentenpfeil (0.0, 0.0, 0.0°, 1.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beyond the tail end. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        tip_at_surface: True: arrow tip(s) touch the application point/line; False: small gap of 0.5*scale_factor (for beams). Default False.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_moment_arrow(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "moment_arrow", make_moment_arrow, params, name,
                           f"Momentenpfeil ({cx}, {cy}, {angle_deg}°, {scale_factor})")
@@ -1145,6 +1796,14 @@ def make_moment_arrow_pull(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, anno
         fontsize: Absolute font size override (overrides fontsize_scale).
         offsetx, offsety: Extra offset for the annotation position.
         rotate_annotation: Rotation for the annotation text in degrees.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_moment_arrow_pull(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     # Geometry constants (must match make_moment_arrow with tip_at_surface=False)
     dy_c = 0.5
@@ -1186,6 +1845,32 @@ def add_moment_arrow_pull(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.
                           annotation="", fontsize_scale=1, fontsize=None,
                           offsetx=0.0, offsety=0.0, rotate_annotation=0, color="black",
                           linewidth_scale=1.0):
+    """Add a moment vector (pulling) (Momentenpfeil (Zug)) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_moment_arrow_pull and stores every argument in ``c_params`` (``c_type="moment_arrow_pull"``), so the component can be regenerated and edited later. Double-headed moment arrow starting at (cx, cy), pointing away; angle 0 = down.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Direction in degrees, CCW; 0 = down, 90 = right. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Momentenpfeil Zug (0.0, 0.0, 0.0°, 1.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beyond the heads. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_moment_arrow_pull(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "moment_arrow_pull", make_moment_arrow_pull, params, name,
                           f"Momentenpfeil Zug ({cx}, {cy}, {angle_deg}°, {scale_factor})")
@@ -1236,6 +1921,15 @@ def make_distributed_load(cx=0.0, cy=0.0, length=5.0, angle_deg=0.0, scale_facto
                     line. If False (default), there is a small gap.
         n_arrows: Number of arrows (>= 2); None (default) = about one per
                   scale_factor of span.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_distributed_load(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     distribution = as_function(distribution, _default_distribution)
 
@@ -1331,6 +2025,37 @@ def add_distributed_load(sketch, cx=0.0, cy=0.0, length=5.0, angle_deg=0.0, scal
                           offsetx=0.0, offsety=0.0, rotate_annotation=0,
                           show_distribution_line=True, tip_at_surface=False, name="",
                           n_arrows=None, color="black", linewidth_scale=1.0):
+    """Add a distributed load (Streckenlast) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_distributed_load and stores every argument in ``c_params`` (``c_type="distributed_load"``), so the component can be regenerated and edited later. Row of arrows with connecting line; (cx, cy) = centre of the loaded span; angle 0 = load above a horizontal beam. f > 0: arrows point away from the beam, f < 0: towards it (use -0.5 for a downward load).
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        length: Loaded span in sketch units. Default 5.0.
+        angle_deg: Rotation in degrees, CCW; 0 = horizontal span, load drawn above it. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        distribution: Load profile f(t), t = 0..1 along the span: number, list of values (piecewise linear) or expression in t like '1 - t'; arrow length = 2*|f|*2.1*scale_factor. None = 0.5. Default None.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the highest point. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        show_distribution_line: Draw the line through the arrow ends. Default True.
+        tip_at_surface: True: arrow tip(s) touch the application point/line; False: small gap of 0.5*scale_factor (for beams). Default False.
+        name: Display name; "" (default) = automatic, e.g. 'Streckenlast (0.0, 0.0, 5.0, 0.0°)'.
+        n_arrows: Number of arrows; None = about one per scale_factor of span. Default None.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_distributed_load(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "distributed_load", make_distributed_load, params, name,
                           f"Streckenlast ({cx}, {cy}, {length}, {angle_deg}°)",
@@ -1481,6 +2206,15 @@ def make_shear_distributed_load(cx=0.0, cy=0.0, length=5.0, angle_deg=0.0, scale
                     line. If False (default), there is a small gap.
         n_arrows: Number of arrows (>= 2); None (default) = about 0.7 per
                   scale_factor of span.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_shear_distributed_load(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     distribution = as_function(distribution, _default_distribution)
 
@@ -1618,6 +2352,37 @@ def add_shear_distributed_load(sketch, cx=0.0, cy=0.0, length=5.0, angle_deg=0.0
                                 offsetx=0.0, offsety=0.0, rotate_annotation=0,
                                 show_distribution_line=True, tip_at_surface=False, name="",
                                 n_arrows=None, color="black", linewidth_scale=1.0):
+    """Add a shear load (Schubstreckenlast) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_shear_distributed_load and stores every argument in ``c_params`` (``c_type="shear_distributed_load"``), so the component can be regenerated and edited later. Row of arrows parallel to the surface (tangential load); (cx, cy) = centre of the span; angle 0 = horizontal, f > 0 points right.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        length: Loaded span in sketch units. Default 5.0.
+        angle_deg: Rotation in degrees, CCW; 0 = horizontal span. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        distribution: Load profile f(t), t = 0..1: number, list or expression in t; f > 0 points in +x. None = 0.5. Default None.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the load. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        show_distribution_line: Draw the profile line and end lines. Default True.
+        tip_at_surface: True: arrow tip(s) touch the application point/line; False: small gap of 0.5*scale_factor (for beams). Default False.
+        name: Display name; "" (default) = automatic, e.g. 'Schubstreckenlast (0.0, 0.0, 5.0, 0.0°)'.
+        n_arrows: Number of arrows; None = about 0.7 per scale_factor of span. Default None.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_shear_distributed_load(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "shear_distributed_load", make_shear_distributed_load, params,
                           name, f"Schubstreckenlast ({cx}, {cy}, {length}, {angle_deg}°)",
@@ -1645,6 +2410,14 @@ def make_pressure(cx=0.0, cy=0.0, scale_factor=1.0, n=8, annotation="", fontsize
         angle_deg: Rotation of the entire arrow ring in degrees.
         inward: If False (default), arrows point outward (positive pressure).
                 If True, arrows point toward the center.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_pressure(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     arrow_length = 1.5
     arrow_head_length = 0.5
@@ -1705,6 +2478,34 @@ def make_pressure(cx=0.0, cy=0.0, scale_factor=1.0, n=8, annotation="", fontsize
 def add_pressure(sketch, cx=0.0, cy=0.0, scale_factor=1.0, n=8, annotation="", fontsize_scale=1, fontsize=None,
                  offsetx=0.0, offsety=0.0, rotate_annotation=0, angle_deg=0.0, inward=False, name="",
                  color="black", linewidth_scale=1.0):
+    """Add a pressure symbol (Druck) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_pressure and stores every argument in ``c_params`` (``c_type="pressure"``), so the component can be regenerated and edited later. n radial arrows around a central label; (cx, cy) = centre.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        n: Number of arrows. Default 8.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed at the centre. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        angle_deg: Rotation of the arrow ring in degrees. Default 0.0.
+        inward: True: arrows point to the centre. Default False.
+        name: Display name; "" (default) = automatic, e.g. 'Druck (0.0, 0.0, n=8, 1.0)'.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_pressure(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "pressure", make_pressure, params, name,
                           f"Druck ({cx}, {cy}, n={n}, {scale_factor})")
@@ -1727,6 +2528,23 @@ def make_coordinate_system(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, ax1=
                     rendered size, independent of scale_factor). When set,
                     overrides the default length (3.0 x scale_factor).
         abs_length_ax2: Absolute length of the ax2 arrow in scene units.
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        offset_ax1_x: Shift of the axis-1 label in x (sketch units, unrotated frame). Default 0.0.
+        offset_ax1_y: Shift of the axis-1 label in y (sketch units, unrotated frame). Default 0.0.
+        offset_ax2_x: Shift of the axis-2 label in x (sketch units, unrotated frame). Default 0.0.
+        offset_ax2_y: Shift of the axis-2 label in y (sketch units, unrotated frame). Default 0.0.
+        offset_ax3_x: Shift of the axis-3 label in x (sketch units, unrotated frame). Default 0.0.
+        offset_ax3_y: Shift of the axis-3 label in y (sketch units, unrotated frame). Default 0.0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_coordinate_system(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     arrow_length = 3.0
     # Absolute lengths are final scene sizes; the whole system is scaled by
@@ -1796,6 +2614,41 @@ def make_coordinate_system(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, ax1=
 
 def add_coordinate_system(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, ax1="$x$", ax2="$y$", ax3="$z$", last_axis_out_of_image=True, fontsize_scale=1, fontsize=None, name="", rotate_annotation=0, offset_ax1_x=0.0, offset_ax1_y=0.0, offset_ax2_x=0.0, offset_ax2_y=0.0, offset_ax3_x=0.0, offset_ax3_y=0.0, abs_length_ax1=None, abs_length_ax2=None,
                           color="black", linewidth_scale=1.0):
+    """Add a coordinate system (Koordinatensystem) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_coordinate_system and stores every argument in ``c_params`` (``c_type="coordinate_system"``), so the component can be regenerated and edited later. Two axis arrows (and optional third axis dot/cross) at origin (cx, cy); angle 0 = ax1 right, ax2 up. Beam convention: angle -90 with ax1='$z$', ax2='$x$', ax3='$y$'.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Rotation in degrees, counter-clockwise. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        ax1: Label of the first axis (points along angle_deg). Default "$x$".
+        ax2: Label of the second axis (angle_deg + 90). Default "$y$".
+        ax3: Label of the third axis (out of/into the plane); '' hides it. Default "$z$".
+        last_axis_out_of_image: True: third axis out of the plane (dot); False: into the plane (cross). Default True.
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        name: Display name; "" (default) = automatic, e.g. 'Koordinatensystem (0.0, 0.0, 0.0°)'.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        offset_ax1_x: Shift of the axis-1 label in x (sketch units, unrotated frame). Default 0.0.
+        offset_ax1_y: Shift of the axis-1 label in y (sketch units, unrotated frame). Default 0.0.
+        offset_ax2_x: Shift of the axis-2 label in x (sketch units, unrotated frame). Default 0.0.
+        offset_ax2_y: Shift of the axis-2 label in y (sketch units, unrotated frame). Default 0.0.
+        offset_ax3_x: Shift of the axis-3 label in x (sketch units, unrotated frame). Default 0.0.
+        offset_ax3_y: Shift of the axis-3 label in y (sketch units, unrotated frame). Default 0.0.
+        abs_length_ax1: Absolute length of axis 1 in sketch units; None = 3*scale_factor. Default None.
+        abs_length_ax2: Absolute length of axis 2 in sketch units; None = 3*scale_factor. Default None.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_coordinate_system(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "coordinate_system", make_coordinate_system, params, name,
                           f"Koordinatensystem ({cx}, {cy}, {angle_deg}°)")
@@ -1823,6 +2676,19 @@ def make_dimension_arrow(cx=0.0, cy=0.0, length=1.0, angle_deg=0.0, scale_factor
         helper_line_1_length: Length of perpendicular helper line at the left/start end.
             Extends opposite to the text direction (downward when text is above).
         helper_line_2_length: Length of perpendicular helper line at the right/end end.
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_dimension_arrow(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     length = length/scale_factor
     arrow_head_length = 0.5
@@ -1862,6 +2728,35 @@ def make_dimension_arrow(cx=0.0, cy=0.0, length=1.0, angle_deg=0.0, scale_factor
 
 def add_dimension_arrow(sketch, cx=0.0, cy=0.0, length=1.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, helper_line_1_length=0.0, helper_line_2_length=0.0,
                         color="black", linewidth_scale=1.0):
+    """Add a dimension (Bemaßung) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_dimension_arrow and stores every argument in ``c_params`` (``c_type="dimension_arrow"``), so the component can be regenerated and edited later. Double-headed dimension arrow centred at (cx, cy); angle 0 = horizontal with label above, 180 = label below.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        length: Measured length in sketch units. Default 1.0.
+        angle_deg: Rotation in degrees, CCW; 0 = horizontal, label above; 180 = label below; 90 = vertical, label left. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Bemaßungspfeil (0.0, 0.0, 1.0, 0.0°, 1.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beside the arrow line. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        helper_line_1_length: Helper line at the start, in sketch units (0 = none). Default 0.0.
+        helper_line_2_length: Helper line at the end, in sketch units (0 = none). Default 0.0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_dimension_arrow(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "dimension_arrow", make_dimension_arrow, params, name,
                           f"Bemaßungspfeil ({cx}, {cy}, {length}, {angle_deg}°, {scale_factor})")
@@ -1885,6 +2780,19 @@ def make_dimension_thickness(cx=0.0, cy=0.0, thickness=1.0, angle_deg=0.0, scale
         angle_deg: Rotation in degrees. 0 = horizontal, 90 = vertical.
         scale_factor: Uniform scale.
         annotation: Label text (LaTeX supported), placed to the right of the arrows.
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_dimension_thickness(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     thickness = thickness/scale_factor
     arrow_length = 2 * 1.5 + thickness
@@ -1918,6 +2826,33 @@ def make_dimension_thickness(cx=0.0, cy=0.0, thickness=1.0, angle_deg=0.0, scale
 
 def add_dimension_thickness(sketch, cx=0.0, cy=0.0, thickness=1.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
                             color="black", linewidth_scale=1.0):
+    """Add a thickness dimension (Dickenbemaßung) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_dimension_thickness and stores every argument in ``c_params`` (``c_type="dimension_thickness"``), so the component can be regenerated and edited later. Two inward arrows measuring a thickness, centred at (cx, cy); angle 0 = horizontal, label right.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        thickness: Measured distance in sketch units. Default 1.0.
+        angle_deg: Rotation in degrees, CCW; 0 = horizontal, label right; 90 = vertical, label above. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Bemaßungsdicke (0.0, 0.0, 1.0, 0.0°, 1.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beyond the second arrow. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_dimension_thickness(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "dimension_thickness", make_dimension_thickness, params, name,
                           f"Bemaßungsdicke ({cx}, {cy}, {thickness}, {angle_deg}°, {scale_factor})")
@@ -1969,16 +2904,34 @@ def make_dimension_arrow_pp(ax, ay, bx, by, scale_factor=1.0, annotation="", fon
 
 def add_dimension_arrow_pp(sketch, ax, ay, bx, by, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0, helper_line_1_length=0.0, helper_line_2_length=0.0,
                            color="black", linewidth_scale=1.0):
-    """Add a dimension arrow between two points A and B.
+    """Add a dimension (two points) (Bemaßung (Punkt-Punkt)) to ``sketch`` as an editable component.
 
-    Convenience wrapper around make_dimension_arrow that computes center,
-    length, and angle from the two endpoints. Since 1.2 it is stored as its
-    own component type "dimension_arrow_pp" (parameters ax, ay, bx, by ...),
-    so editors keep the two end points editable; the drawing is unchanged.
-    See make_dimension_arrow_pp for the arguments; ``name`` "" = automatic.
+    Draws the same primitives as make_dimension_arrow_pp and stores every argument in ``c_params`` (``c_type="dimension_arrow_pp"``), so the component can be regenerated and edited later. Dimension arrow from A to B; label on the left of A->B (above if A is left of B).
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Bemaßungspfeil PP (0.0, 0.0) -> (120.0, 30.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beside the arrow line. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        helper_line_1_length: Helper line at A in sketch units (0 = none). Default 0.0.
+        helper_line_2_length: Helper line at B in sketch units (0 = none). Default 0.0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
 
     Returns:
-        The component group dict (c_type "dimension_arrow_pp").
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_dimension_arrow_pp(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
     """
     params = _params(locals())
     return _add_component(sketch, "dimension_arrow_pp", make_dimension_arrow_pp, params, name,
@@ -2020,15 +2973,32 @@ def make_dimension_thickness_pp(ax, ay, bx, by, scale_factor=1.0, annotation="",
 
 def add_dimension_thickness_pp(sketch, ax, ay, bx, by, scale_factor=1.0, name="", annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
                                color="black", linewidth_scale=1.0):
-    """Add a thickness dimension between two points A and B.
+    """Add a thickness dimension (two points) (Dickenbemaßung (Punkt-Punkt)) to ``sketch`` as an editable component.
 
-    Convenience wrapper around make_dimension_thickness that computes center,
-    thickness (distance), and angle from the two endpoints. Since 1.2 it is
-    stored as its own component type "dimension_thickness_pp" (end points stay
-    editable); the drawing is unchanged. See make_dimension_thickness_pp.
+    Draws the same primitives as make_dimension_thickness_pp and stores every argument in ``c_params`` (``c_type="dimension_thickness_pp"``), so the component can be regenerated and edited later. Inward arrows measuring the distance A-B; label beyond B.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Bemaßungsdicke PP (0.0, 0.0) -> (120.0, 30.0)'.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beyond B. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
 
     Returns:
-        The component group dict (c_type "dimension_thickness_pp").
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_dimension_thickness_pp(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
     """
     params = _params(locals())
     return _add_component(sketch, "dimension_thickness_pp", make_dimension_thickness_pp, params,
@@ -2057,6 +3027,14 @@ def make_angle_arc(cx, cy, radius, theta1, theta2, scale_factor=1.0, annotation=
         fontsize_scale: Relative font size multiplier.
         fontsize: Absolute font size override (overrides fontsize_scale).
         offsetx, offsety: Extra offset for the annotation position.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_angle_arc(cx=0.0, cy=0.0, radius=60.0, theta1=0.0, theta2=60.0, scale_factor=13.5)
     """
     r = radius / scale_factor
     base_lw = 0.04
@@ -2101,6 +3079,34 @@ def make_angle_arc(cx, cy, radius, theta1, theta2, scale_factor=1.0, annotation=
 def add_angle_arc(sketch, cx, cy, radius, theta1, theta2, scale_factor=1.0, annotation="",
                   arrow="end", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, name="",
                   color="black", linewidth_scale=1.0):
+    """Add a angle arc (Winkelbogen) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_angle_arc and stores every argument in ``c_params`` (``c_type="angle_arc"``), so the component can be regenerated and edited later. Circular arc from theta1 to theta2 around the vertex (cx, cy) with arrow head(s) and label.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Required.
+        cy: y of the reference point (sketch units). Required.
+        radius: Arc radius in sketch units. Required.
+        theta1: Start angle in degrees (0 = +x, CCW). Required.
+        theta2: End angle in degrees (0 = +x, CCW). Required.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed outside the arc at mid-angle. Default "".
+        arrow: Arrow head at 'end' (theta2), 'start', 'both' or 'none'. Default "end".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        name: Display name; "" (default) = automatic, e.g. 'Winkelbogen (0.0, 0.0, r=60.0, 0.0°..60.0°)'.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_angle_arc(sketch, cx=0.0, cy=0.0, radius=60.0, theta1=0.0, theta2=60.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "angle_arc", make_angle_arc, params, name,
                           f"Winkelbogen ({cx}, {cy}, r={radius}, {theta1}°..{theta2}°)")
@@ -2120,6 +3126,14 @@ def make_right_angle_marker(cx, cy, angle_deg=0.0, scale_factor=1.0, style="arc_
                    from angle_deg to angle_deg + 90).
         scale_factor: Uniform scale.
         style: "arc_dot" (default) or "square".
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_right_angle_marker(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     base_lw = 0.03
     primitives = []
@@ -2144,6 +3158,27 @@ def make_right_angle_marker(cx, cy, angle_deg=0.0, scale_factor=1.0, style="arc_
 
 def add_right_angle_marker(sketch, cx, cy, angle_deg=0.0, scale_factor=1.0, style="arc_dot", name="",
                            color="black", linewidth_scale=1.0):
+    """Add a right-angle marker (Rechter Winkel) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_right_angle_marker and stores every argument in ``c_params`` (``c_type="right_angle_marker"``), so the component can be regenerated and edited later. Quarter arc with dot (or small square) between two perpendicular directions at the vertex (cx, cy).
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Required.
+        cy: y of the reference point (sketch units). Required.
+        angle_deg: Direction of the first leg in degrees; the marker spans angle_deg .. angle_deg + 90. Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        style: 'arc_dot' (quarter arc with dot) or 'square'. Default "arc_dot".
+        name: Display name; "" (default) = automatic, e.g. 'Rechter Winkel (0.0, 0.0, 0.0°)'.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_right_angle_marker(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "right_angle_marker", make_right_angle_marker, params, name,
                           f"Rechter Winkel ({cx}, {cy}, {angle_deg}°)")
@@ -2185,6 +3220,14 @@ def make_spring(ax, ay, bx, by, scale_factor=1.0, coils=6, width=1.2, lead=0.5,
         offsetx, offsety: Extra offset for the annotation position.
         rotate_annotation: Absolute label rotation in degrees (default 0 =
                            upright, independent of the spring direction).
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_spring(ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
     """
     if style not in ("zigzag", "helix"):
         raise ValueError(f"Unknown spring style: '{style}' "
@@ -2248,6 +3291,39 @@ def add_spring(sketch, ax, ay, bx, by, scale_factor=1.0, coils=6, width=1.2, lea
                style="zigzag", linewidth=None, layer=5, annotation="",
                fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
                rotate_annotation=0, name="", color="black", linewidth_scale=1.0):
+    """Add a spring (Feder) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_spring and stores every argument in ``c_params`` (``c_type="spring"``), so the component can be regenerated and edited later. Linear spring (zigzag or helix) from A to B with straight leads.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        scale_factor: Size of width, leads and line width; the length follows A and B. Default 1.0.
+        coils: Number of full oscillations (a zigzag coil has 2 apexes). Default 6.
+        width: Peak-to-peak width in units of scale_factor. Default 1.2.
+        lead: Length of the straight end pieces in units of scale_factor (clamped to a quarter of the length). Default 0.5.
+        style: 'zigzag' (usual symbol) or 'helix' (sinusoidal). Default "zigzag".
+        linewidth: Absolute line width in sketch units; None = 0.05*scale_factor. Default None.
+        layer: Drawing layer (z-order; higher is on top). Default 5.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beside the spring at mid-length. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        name: Display name; "" (default) = automatic, e.g. 'Feder (0.0, 0.0) -> (120.0, 30.0), 6 Wdg.'.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_spring(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "spring", make_spring, params, name,
                           f"Feder ({ax}, {ay}) -> ({bx}, {by}), {coils} Wdg.")
@@ -2275,6 +3351,14 @@ def make_torsion_spring(cx, cy, turns=2.5, r0=0.18, dr=0.16, angle_deg=90.0,
         fontsize_scale: Relative font size multiplier.
         fontsize: Absolute font size override (overrides fontsize_scale).
         offsetx, offsety: Extra offset for the annotation position.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_torsion_spring(cx=0.0, cy=0.0, scale_factor=13.5)
     """
     base_lw = 0.03
     n = max(8, int(turns * 40))
@@ -2302,6 +3386,34 @@ def make_torsion_spring(cx, cy, turns=2.5, r0=0.18, dr=0.16, angle_deg=90.0,
 def add_torsion_spring(sketch, cx, cy, turns=2.5, r0=0.18, dr=0.16, angle_deg=90.0,
                        scale_factor=1.0, annotation="", fontsize_scale=1, fontsize=None,
                        offsetx=0.0, offsety=0.0, name="", color="black", linewidth_scale=1.0):
+    """Add a torsion spring (Drehfeder) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_torsion_spring and stores every argument in ``c_params`` (``c_type="torsion_spring"``), so the component can be regenerated and edited later. Spiral around (cx, cy), e.g. around a hinge.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Required.
+        cy: y of the reference point (sketch units). Required.
+        turns: Number of turns. Default 2.5.
+        r0: Start radius in units of scale_factor. Default 0.18.
+        dr: Radius growth per turn in units of scale_factor. Default 0.16.
+        angle_deg: Direction of the inner start of the spiral in degrees (90 = up). Default 90.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed to the lower right. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        name: Display name; "" (default) = automatic, e.g. 'Drehfeder (0.0, 0.0, 2.5 Wdg.)'.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_torsion_spring(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "torsion_spring", make_torsion_spring, params, name,
                           f"Drehfeder ({cx}, {cy}, {turns} Wdg.)")
@@ -2327,6 +3439,14 @@ def make_leader_line(x0, y0, x1, y1, style="straight", scale_factor=1.0,
         curvature: Perpendicular offset of the bezier control point as a
                    fraction of the leader length (style="bezier"). Positive
                    values bulge to the left of the direction of travel.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        List of primitive dicts (sketch units), see base.py.
+
+    Example:
+        >>> prims = make_leader_line(x0=0.0, y0=0.0, x1=120.0, y1=30.0, scale_factor=13.5)
     """
     base_lw = 0.03
     lw = base_lw * scale_factor
@@ -2367,6 +3487,31 @@ def make_leader_line(x0, y0, x1, y1, style="straight", scale_factor=1.0,
 def add_leader_line(sketch, x0, y0, x1, y1, style="straight", scale_factor=1.0,
                     amplitude=0.3, waves=1.5, curvature=0.35, name="", color="black",
                     linewidth_scale=1.0):
+    """Add a leader line (Zeigelinie) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_leader_line and stores every argument in ``c_params`` (``c_type="leader_line"``), so the component can be regenerated and edited later. Thin pointer line from a feature (x0, y0) to a label position (x1, y1).
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        x0: x of the feature point (sketch units). Required.
+        y0: y of the feature point (sketch units). Required.
+        x1: x of the label end (sketch units). Required.
+        y1: y of the label end (sketch units). Required.
+        style: 'straight', 'squiggle' (wavy) or 'bezier' (curved). Default "straight".
+        scale_factor: Line width 0.03*scale_factor and squiggle size. Default 1.0.
+        amplitude: Squiggle amplitude in units of scale_factor. Default 0.3.
+        waves: Number of sine waves of the squiggle. Default 1.5.
+        curvature: Bezier bulge as a fraction of the length (positive = left of the direction). Default 0.35.
+        name: Display name; "" (default) = automatic, e.g. 'Zeigelinie (0.0, 0.0) -> (120.0, 30.0)'.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_leader_line(sketch, x0=0.0, y0=0.0, x1=120.0, y1=30.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "leader_line", make_leader_line, params, name,
                           f"Zeigelinie ({x0}, {y0}) -> ({x1}, {y1})")
@@ -2577,6 +3722,34 @@ def make_damper(ax, ay, bx, by, scale_factor=1.0, width=1.2, annotation="", font
 def add_damper(sketch, ax, ay, bx, by, scale_factor=1.0, width=1.2, annotation="",
                fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
                color="black", linewidth_scale=1.0, name=""):
+    """Add a damper (Dämpfer) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_damper and stores every argument in ``c_params`` (``c_type="damper"``), so the component can be regenerated and edited later. Viscous damper from A to B: rod with piston in a cylinder open towards A.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        scale_factor: Size of the symbol (width, line width, label); the length follows A and B. Default 1.0.
+        width: Cylinder width in units of scale_factor. Default 1.2.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beside the cylinder. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Dämpfer (0.0, 0.0) -> (120.0, 30.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_damper(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "damper", make_damper, params, name,
                           f"Dämpfer ({ax}, {ay}) -> ({bx}, {by})")
@@ -2630,6 +3803,36 @@ def add_mass(sketch, cx=0.0, cy=0.0, width=None, height=None, angle_deg=0.0, sca
              facecolor="white", com_marker=False, annotation="", fontsize_scale=1, fontsize=None,
              offsetx=0.0, offsety=0.0, rotate_annotation=0, color="black", linewidth_scale=1.0,
              name=""):
+    """Add a mass (block) (Masse) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_mass and stores every argument in ``c_params`` (``c_type="mass"``), so the component can be regenerated and edited later. Rigid block centred at (cx, cy), optionally with centre-of-mass marker and label.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        width: Block width in sketch units; None = 3*scale_factor. Default None.
+        height: Block height in sketch units; None = 2*scale_factor. Default None.
+        angle_deg: Rotation in degrees, CCW (e.g. on an incline). Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        facecolor: Fill colour (CSS name or '#rrggbb'; 'none' = no fill). Default "white".
+        com_marker: Draw a centre-of-mass marker at the centre. Default False.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed at the centre (right of the marker). Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Masse (0.0, 0.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_mass(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "mass", make_mass, params, name, f"Masse ({cx}, {cy})")
 
@@ -2677,6 +3880,31 @@ def make_center_of_mass(cx=0.0, cy=0.0, scale_factor=1.0, annotation="", fontsiz
 def add_center_of_mass(sketch, cx=0.0, cy=0.0, scale_factor=1.0, annotation="", fontsize_scale=1,
                        fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
                        color="black", linewidth_scale=1.0, name=""):
+    """Add a centre of mass (Schwerpunkt) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_center_of_mass and stores every argument in ``c_params`` (``c_type="center_of_mass"``), so the component can be regenerated and edited later. Quartered circle (two black quarters) marking a centre of mass at (cx, cy).
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed to the upper right. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Schwerpunkt (0.0, 0.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_center_of_mass(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "center_of_mass", make_center_of_mass, params, name,
                           f"Schwerpunkt ({cx}, {cy})")
@@ -2720,6 +3948,32 @@ def make_point(cx=0.0, cy=0.0, scale_factor=1.0, filled=True, annotation="", fon
 def add_point(sketch, cx=0.0, cy=0.0, scale_factor=1.0, filled=True, annotation="",
               fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
               color="black", linewidth_scale=1.0, name=""):
+    """Add a point (Punkt) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_point and stores every argument in ``c_params`` (``c_type="point"``), so the component can be regenerated and edited later. Small dot (radius 0.15*scale_factor) marking a point, with optional label.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        filled: True: black dot; False: open circle. Default True.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed to the upper right. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Punkt (0.0, 0.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_point(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "point", make_point, params, name, f"Punkt ({cx}, {cy})")
 
@@ -2765,6 +4019,34 @@ def make_rope(ax, ay, bx, by, scale_factor=1.0, linestyle="solid", annotation=""
 def add_rope(sketch, ax, ay, bx, by, scale_factor=1.0, linestyle="solid", annotation="",
              fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
              color="black", linewidth_scale=1.0, name=""):
+    """Add a rope (Seil) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_rope and stores every argument in ``c_params`` (``c_type="rope"``), so the component can be regenerated and edited later. Thin straight rope/cable from A to B (line width 0.05*scale_factor).
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        scale_factor: Line width 0.05*scale_factor and label size. Default 1.0.
+        linestyle: Line style: 'solid', 'dashed', 'dotted', 'dashdot' or a dash list [on, off, ...] in units of the line width. Default "solid".
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed at mid-length, left of A->B. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Seil (0.0, 0.0) -> (120.0, 30.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_rope(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "rope", make_rope, params, name,
                           f"Seil ({ax}, {ay}) -> ({bx}, {by})")
@@ -2828,6 +4110,36 @@ def add_pulley(sketch, cx=0.0, cy=0.0, radius=None, angle_deg=90.0, scale_factor
                mount=False, facecolor="white", annotation="", fontsize_scale=1, fontsize=None,
                offsetx=0.0, offsety=0.0, rotate_annotation=0, color="black", linewidth_scale=1.0,
                name=""):
+    """Add a pulley (Rolle) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_pulley and stores every argument in ``c_params`` (``c_type="pulley"``), so the component can be regenerated and edited later. Disc with axle hinge at (cx, cy), optionally mounted to a hatched ceiling/wall.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        radius: Disc radius in sketch units; None = 1.5*scale_factor. Default None.
+        angle_deg: Direction of the mount from the axle in degrees (90 = ceiling above). Default 90.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        axle: Draw the axle as a small hinge circle. Default True.
+        mount: Draw a bar from the axle to a hatched ceiling/wall in direction angle_deg. Default False.
+        facecolor: Fill colour (CSS name or '#rrggbb'; 'none' = no fill). Default "white".
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed to the upper right of the disc. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Rolle (0.0, 0.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_pulley(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "pulley", make_pulley, params, name, f"Rolle ({cx}, {cy})")
 
@@ -2890,6 +4202,35 @@ def add_pendulum_support(sketch, ax, ay, bx, by, scale_factor=1.0, ground="none"
                          facecolor="white", annotation="", fontsize_scale=1, fontsize=None,
                          offsetx=0.0, offsety=0.0, rotate_annotation=0, color="black",
                          linewidth_scale=1.0, name=""):
+    """Add a pendulum support (Pendelstütze) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_pendulum_support and stores every argument in ``c_params`` (``c_type="pendulum_support"``), so the component can be regenerated and edited later. Two-force member: slim bar from A to B with hinges at both ends, optionally grounded at A or B.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        scale_factor: Use the beam's scale_factor (bar thickness 0.4*scale_factor, hinge radius 0.4*scale_factor). Default 1.0.
+        ground: Hatched ground behind the hinge at 'a', 'b' or 'none'. Default "none".
+        facecolor: Fill colour (CSS name or '#rrggbb'; 'none' = no fill). Default "white".
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed at mid-length, left of A->B. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Pendelstütze (0.0, 0.0) -> (120.0, 30.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_pendulum_support(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "pendulum_support", make_pendulum_support, params, name,
                           f"Pendelstütze ({ax}, {ay}) -> ({bx}, {by})")
@@ -2945,6 +4286,33 @@ def make_shear_hinge(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, beam_heigh
 def add_shear_hinge(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, beam_height=None,
                     annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
                     rotate_annotation=0, color="black", linewidth_scale=1.0, name=""):
+    """Add a shear-force hinge (Querkraftgelenk) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_shear_hinge and stores every argument in ``c_params`` (``c_type="shear_hinge"``), so the component can be regenerated and edited later. Q = 0 joint: two strokes across the beam axis at (cx, cy); masks the beam between them.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Direction of the beam axis in degrees. Default 0.0.
+        scale_factor: Use the scale_factor of the beam (beam half height 0.4*scale_factor). Default 1.0.
+        beam_height: Height of the beam it sits on, in sketch units; None = 0.8*scale_factor. Default None.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the joint. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Querkraftgelenk (0.0, 0.0, 0.0°)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_shear_hinge(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "shear_hinge", make_shear_hinge, params, name,
                           f"Querkraftgelenk ({cx}, {cy}, {angle_deg}°)")
@@ -3001,6 +4369,33 @@ def add_normal_force_hinge(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1
                            beam_height=None, annotation="", fontsize_scale=1, fontsize=None,
                            offsetx=0.0, offsety=0.0, rotate_annotation=0, color="black",
                            linewidth_scale=1.0, name=""):
+    """Add a normal-force hinge (Normalkraftgelenk) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_normal_force_hinge and stores every argument in ``c_params`` (``c_type="normal_force_hinge"``), so the component can be regenerated and edited later. N = 0 joint: the left beam part ends at (cx, cy) inside a sleeve of the right part.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Direction of the beam axis in degrees (0 = sleeve opens to the left). Default 0.0.
+        scale_factor: Use the scale_factor of the beam (beam half height 0.4*scale_factor). Default 1.0.
+        beam_height: Height of the beam it sits on, in sketch units; None = 0.8*scale_factor. Default None.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the sleeve. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Normalkraftgelenk (0.0, 0.0, 0.0°)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_normal_force_hinge(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "normal_force_hinge", make_normal_force_hinge, params, name,
                           f"Normalkraftgelenk ({cx}, {cy}, {angle_deg}°)")
@@ -3057,6 +4452,32 @@ def make_parallel_guide(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotat
 def add_parallel_guide(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, annotation="",
                        fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
                        rotate_annotation=0, color="black", linewidth_scale=1.0, name=""):
+    """Add a parallel guide (Parallelführung) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_parallel_guide and stores every argument in ``c_params`` (``c_type="parallel_guide"``), so the component can be regenerated and edited later. Beam end plate on two rollers along a hatched wall: free along the wall, resists force along the beam and moment; angle 0 = wall on the left.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Rotation in degrees, CCW; 0 = wall on the left of (cx, cy), beam to the right. Default 0.0.
+        scale_factor: Use the scale_factor of the beam (beam half height 0.4*scale_factor). Default 1.0.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the wall. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Parallelführung (0.0, 0.0, 0.0°)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_parallel_guide(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "parallel_guide", make_parallel_guide, params, name,
                           f"Parallelführung ({cx}, {cy}, {angle_deg}°)")
@@ -3105,6 +4526,34 @@ def add_spring_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, 
                        coils=4, annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0,
                        offsety=0.0, rotate_annotation=0, color="black", linewidth_scale=1.0,
                        name=""):
+    """Add a spring support (Federlager) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_spring_support and stores every argument in ``c_params`` (``c_type="spring_support"``), so the component can be regenerated and edited later. Linear spring from (cx, cy) to a hatched ground; angle 0 = spring below the point.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Rotation in degrees, CCW; 0 = spring below (cx, cy). Default 0.0.
+        scale_factor: Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        spring_length: Spring length in units of scale_factor. Default 3.0.
+        coils: Number of zigzag coils. Default 4.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed beside the spring. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Federlager (0.0, 0.0, 0.0°)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_spring_support(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "spring_support", make_spring_support, params, name,
                           f"Federlager ({cx}, {cy}, {angle_deg}°)")
@@ -3167,6 +4616,33 @@ def add_torsion_spring_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_fact
                                annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0,
                                offsety=0.0, rotate_annotation=0, color="black",
                                linewidth_scale=1.0, name=""):
+    """Add a torsion-spring support (Drehfederlager) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_torsion_spring_support and stores every argument in ``c_params`` (``c_type="torsion_spring_support"``), so the component can be regenerated and edited later. Beam end hinged at (cx, cy) with a spiral spring to a hatched wall (elastic clamping); angle 0 = wall on the left.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Rotation in degrees, CCW; 0 = wall on the left, beam to the right. Default 0.0.
+        scale_factor: Use the scale_factor of the beam (beam half height 0.4*scale_factor). Default 1.0.
+        turns: Number of turns of the spiral. Default 2.0.
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed above the spiral. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Drehfederlager (0.0, 0.0, 0.0°)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_torsion_spring_support(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "torsion_spring_support", make_torsion_spring_support, params,
                           name, f"Drehfederlager ({cx}, {cy}, {angle_deg}°)")
@@ -3221,6 +4697,29 @@ def make_rigid_corner(cx=0.0, cy=0.0, angle_deg=0.0, corner_angle=90.0, scale_fa
 
 def add_rigid_corner(sketch, cx=0.0, cy=0.0, angle_deg=0.0, corner_angle=90.0, scale_factor=1.0,
                      beam_height=None, size=0.9, color="black", linewidth_scale=1.0, name=""):
+    """Add a rigid corner (Biegesteife Ecke) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_rigid_corner and stores every argument in ``c_params`` (``c_type="rigid_corner"``), so the component can be regenerated and edited later. Black triangle in the inner corner where two members meet rigidly at (cx, cy).
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Direction of the first member in degrees. Default 0.0.
+        corner_angle: Angle to the second member in degrees (CCW). Default 90.0.
+        scale_factor: Use the scale_factor of the beam (beam half height 0.4*scale_factor). Default 1.0.
+        beam_height: Height of the beam it sits on, in sketch units; None = 0.8*scale_factor. Default None.
+        size: Leg length of the triangle in units of scale_factor. Default 0.9.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Biegesteife Ecke (0.0, 0.0, 0.0°)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_rigid_corner(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "rigid_corner", make_rigid_corner, params, name,
                           f"Biegesteife Ecke ({cx}, {cy}, {angle_deg}°)")
@@ -3303,6 +4802,34 @@ def make_cut_forces(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, face="posit
 def add_cut_forces(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, face="positive",
                    n_label="$N$", q_label="$Q$", m_label="$M$", z_down=True, cut_line=False,
                    fontsize_scale=1, fontsize=None, color="black", linewidth_scale=1.0, name=""):
+    """Add a internal forces at a cut (Schnittgrößen) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_cut_forces and stores every argument in ``c_params`` (``c_type="cut_forces"``), so the component can be regenerated and edited later. N, Q, M arrows at a cut face (positive by the German convention, z down); (cx, cy) = centre of the face, angle = beam axis.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        angle_deg: Direction of the beam axis x in degrees. Default 0.0.
+        scale_factor: Arrow size (arrows 3*scale_factor long); use the beam's scale_factor. Default 1.0.
+        face: 'positive': material on the left, face normal +x; 'negative': material on the right. Default "positive".
+        n_label: Normal force label; '' = no N arrow. Default "$N$".
+        q_label: Shear force label; '' = no Q arrow. Default "$Q$".
+        m_label: Bending moment label; '' = no M arrow. Default "$M$".
+        z_down: True: z points down (German convention); False: z up. Default True.
+        cut_line: Draw the cut face as a dashed line. Default False.
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Schnittgrößen positive (0.0, 0.0, 0.0°)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_cut_forces(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "cut_forces", make_cut_forces, params, name,
                           f"Schnittgrößen {face} ({cx}, {cy}, {angle_deg}°)")
@@ -3399,6 +4926,36 @@ def add_stress_element(sketch, cx=0.0, cy=0.0, size=None, angle_deg=0.0, scale_f
                        label_sigma_x=r"$\sigma_x$", label_sigma_y=r"$\sigma_y$",
                        label_tau=r"$\tau_{xy}$", facecolor="white", fontsize_scale=1,
                        fontsize=None, color="black", linewidth_scale=1.0, name=""):
+    r"""Add a plane stress element (Spannungselement) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_stress_element and stores every argument in ``c_params`` (``c_type="stress_element"``), so the component can be regenerated and edited later. Square element with sigma_x, sigma_y (normal) and tau_xy (shear) arrows, rotatable.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        size: Edge length in sketch units; None = 2.5*scale_factor. Default None.
+        angle_deg: Rotation of the element in degrees. Default 0.0.
+        scale_factor: Arrow size, line width and label size. Default 1.0.
+        sigma_x: Normal stress in x: 'tension', 'compression' or 'none'. Default "tension".
+        sigma_y: Normal stress in y: 'tension', 'compression' or 'none'. Default "tension".
+        tau: Shear stress: 'positive', 'negative' or 'none'. Default "positive".
+        label_sigma_x: Label of sigma_x; '' = none. Default r"$\sigma_x$".
+        label_sigma_y: Label of sigma_y; '' = none. Default r"$\sigma_y$".
+        label_tau: Label of tau_xy; '' = none. Default r"$\tau_{xy}$".
+        facecolor: Fill colour (CSS name or '#rrggbb'; 'none' = no fill). Default "white".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Spannungselement (0.0, 0.0, 0.0°)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_stress_element(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "stress_element", make_stress_element, params, name,
                           f"Spannungselement ({cx}, {cy}, {angle_deg}°)")
@@ -3551,6 +5108,38 @@ def add_cross_section(sketch, cx=0.0, cy=0.0, shape="rectangle", b=None, h=None,
                       angle_deg=0.0, scale_factor=1.0, facecolor="lightgray", hatching=False,
                       centroid=False, centroid_label="$S$", centroid_axes=False, fontsize_scale=1,
                       fontsize=None, color="black", linewidth_scale=1.0, name=""):
+    """Add a cross-section (Querschnitt) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_cross_section and stores every argument in ``c_params`` (``c_type="cross_section"``), so the component can be regenerated and edited later. Rectangle, circle, tube, box, I, T, U or L section centred on its bounding box, optional hatching, centroid and centroid axes.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        shape: Section shape. Default "rectangle".
+        b: Width (circle/tube: outer diameter) in sketch units; None = 2*scale_factor. Default None.
+        h: Height in sketch units (unused for circle/tube); None = 3*scale_factor. Default None.
+        t: Web/wall thickness in sketch units; None = 0.3*scale_factor. Default None.
+        tf: Flange thickness in sketch units; None = t. Default None.
+        angle_deg: Rotation in degrees, CCW. Default 0.0.
+        scale_factor: Line width, hatching spacing and label size; the dimensions are absolute. Default 1.0.
+        facecolor: Fill colour (CSS name or '#rrggbb'; 'none' = no fill). Default "lightgray".
+        hatching: Add 45-degree section hatching. Default False.
+        centroid: Mark the centroid with a dot and label. Default False.
+        centroid_label: Label of the centroid; '' = none. Default "$S$".
+        centroid_axes: Draw dash-dot axes through the centroid. Default False.
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Querschnitt rectangle (0.0, 0.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_cross_section(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "cross_section", make_cross_section, params, name,
                           f"Querschnitt {shape} ({cx}, {cy})")
@@ -3591,6 +5180,29 @@ def make_center_line(ax, ay, bx, by, scale_factor=1.0, overhang=0.0, linestyle=(
 
 def add_center_line(sketch, ax, ay, bx, by, scale_factor=1.0, overhang=0.0,
                     linestyle=(12, 3, 2, 3), color="black", linewidth_scale=1.0, name=""):
+    """Add a centre line (Mittellinie) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_center_line and stores every argument in ``c_params`` (``c_type="center_line"``), so the component can be regenerated and edited later. Thin long-dash-dot line from A to B (symmetry axis, beam axis).
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        scale_factor: Line width 0.02*scale_factor (dash lengths follow the line width). Default 1.0.
+        overhang: Extension beyond A and B in units of scale_factor. Default 0.0.
+        linestyle: Line style: 'solid', 'dashed', 'dotted', 'dashdot' or a dash list [on, off, ...] in units of the line width. Default [12, 3, 2, 3].
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Mittellinie (0.0, 0.0) -> (120.0, 30.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_center_line(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
+    """
     params = _params(locals())
     if isinstance(params["linestyle"], tuple):
         params["linestyle"] = list(params["linestyle"])
@@ -3629,6 +5241,27 @@ def make_break_line(ax, ay, bx, by, scale_factor=1.0, color="black", linewidth_s
 
 def add_break_line(sketch, ax, ay, bx, by, scale_factor=1.0, color="black", linewidth_scale=1.0,
                    name=""):
+    """Add a break line (Bruchlinie) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_break_line and stores every argument in ``c_params`` (``c_type="break_line"``), so the component can be regenerated and edited later. Straight line from A to B with a Z-kink in the middle (member continues).
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        scale_factor: Size of the kink and line width. Default 1.0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Bruchlinie (0.0, 0.0) -> (120.0, 30.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_break_line(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "break_line", make_break_line, params, name,
                           f"Bruchlinie ({ax}, {ay}) -> ({bx}, {by})")
@@ -3706,6 +5339,38 @@ def add_curved_beam(sketch, cx=0.0, cy=0.0, radius=None, theta1=0.0, theta2=90.0
                     height=None, facecolor="white", linestyle="solid", fibre="none",
                     annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
                     rotate_annotation=0, color="black", linewidth_scale=1.0, name=""):
+    """Add a curved beam (arch) (Bogenträger) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_curved_beam and stores every argument in ``c_params`` (``c_type="curved_beam"``), so the component can be regenerated and edited later. Beam along a circular arc around (cx, cy) from theta1 to theta2.
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        cx: x of the reference point (sketch units). Default 0.0.
+        cy: y of the reference point (sketch units). Default 0.0.
+        radius: Radius of the beam axis in sketch units; None = 5*scale_factor. Default None.
+        theta1: Start angle in degrees (0 = +x, CCW). Default 0.0.
+        theta2: End angle in degrees. Default 90.0.
+        scale_factor: Thickness of the member symbol (and size of its label); its length follows A and B. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        height: Beam height in sketch units; None = 0.8*scale_factor. Default None.
+        facecolor: Fill colour (CSS name or '#rrggbb'; 'none' = no fill). Default "white".
+        linestyle: Line style: 'solid', 'dashed', 'dotted', 'dashdot' or a dash list [on, off, ...] in units of the line width. Default "solid".
+        fibre: Dashed reference fibre: 'none', 'inner' or 'outer'. Default "none".
+        annotation: Label text, LaTeX allowed (e.g. '$A$'); '' = no label. Placed outside at the middle of the arc. Default "".
+        fontsize_scale: Label height relative to scale_factor (height = fontsize_scale * scale_factor sketch units). Default 1.
+        fontsize: Absolute label height in sketch units, independent of scale_factor; None = use fontsize_scale. Default None.
+        offsetx: Shift of the label in x (sketch units). Default 0.0.
+        offsety: Shift of the label in y (sketch units). Default 0.0.
+        rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Bogenträger (0.0, 0.0, 0.0°..90.0°)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_curved_beam(sketch, cx=0.0, cy=0.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "curved_beam", make_curved_beam, params, name,
                           f"Bogenträger ({cx}, {cy}, {theta1}°..{theta2}°)")
@@ -3773,6 +5438,34 @@ def add_deflected_beam(sketch, ax, ay, bx, by, deflection="sin(pi*t)", amplitude
                        scale_factor=1.0, height=None, facecolor="white", linestyle="solid",
                        centerline=False, undeformed=False, color="black", linewidth_scale=1.0,
                        name=""):
+    """Add a deflected beam (Verformter Balken) to ``sketch`` as an editable component.
+
+    Draws the same primitives as make_deflected_beam and stores every argument in ``c_params`` (``c_type="deflected_beam"``), so the component can be regenerated and edited later. Beam from A to B whose axis is displaced by amplitude*f(t) to the right of A->B (buckled column, bending line).
+
+    Args:
+        sketch: Target sketch dict (or a group dict) to append to.
+        ax: x of start point A (sketch units). Required.
+        ay: y of start point A (sketch units). Required.
+        bx: x of end point B (sketch units). Required.
+        by: y of end point B (sketch units). Required.
+        deflection: Shape f(t), t = 0 at A .. 1 at B: expression in t (e.g. 'sin(pi*t)'), number or list of values. Default "sin(pi*t)".
+        amplitude: Scale of f in sketch units (positive = right of A->B); None = 1.5*scale_factor. Default None.
+        scale_factor: Thickness of the member symbol (and size of its label); its length follows A and B. Typical 0.3*S..1*S with S = 30. Default 1.0.
+        height: Beam height in sketch units; None = 0.8*scale_factor. Default None.
+        facecolor: Fill colour (CSS name or '#rrggbb'; 'none' = no fill). Default "white".
+        linestyle: Line style: 'solid', 'dashed', 'dotted', 'dashdot' or a dash list [on, off, ...] in units of the line width. Default "solid".
+        centerline: Draw the deflected axis dashed (bending line). Default False.
+        undeformed: Draw the undeformed beam dashed behind it. Default False.
+        color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
+        linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        name: Display name; "" (default) = automatic, e.g. 'Verformter Balken (0.0, 0.0) -> (120.0, 30.0)'.
+
+    Returns:
+        The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
+
+    Example:
+        >>> group = add_deflected_beam(sketch, ax=0.0, ay=0.0, bx=120.0, by=30.0, scale_factor=13.5)
+    """
     params = _params(locals())
     return _add_component(sketch, "deflected_beam", make_deflected_beam, params, name,
                           f"Verformter Balken ({ax}, {ay}) -> ({bx}, {by})",

@@ -598,8 +598,8 @@ _component("force", "Force", "Kraft", "Loads",
            "pointing down.",
            params=dict(angle_deg=_FORCE_ANGLE,
                        arrow_length=dict(kind="float", min=0, min_exclusive=True, step=0.5,
-                                         doc="Total arrow length in units of scale_factor "
-                                             "(default 3)."),
+                                         doc="Total arrow length in units of "
+                                             "scale_factor."),
                        **_annot("Placed beyond the tail end.")))
 _component("force_pull", "Pulling force", "Zugkraft", "Loads",
            "Force arrow starting at (cx, cy) and pointing away from it (tension); angle 0 = "
@@ -607,8 +607,8 @@ _component("force_pull", "Pulling force", "Zugkraft", "Loads",
            params=dict(angle_deg=dict(doc="Pull direction in degrees, CCW; 0 = down, 90 = right, "
                                           "180 = up."),
                        arrow_length=dict(kind="float", min=0, min_exclusive=True, step=0.5,
-                                         doc="Total arrow length in units of scale_factor "
-                                             "(default 3)."),
+                                         doc="Total arrow length in units of "
+                                             "scale_factor."),
                        **_annot("Placed beyond the arrow head.")))
 _component("force_normal", "Force normal to plane", "Kraft senkrecht zur Ebene", "Loads",
            "Circle with dot (out of the plane) or cross (into the plane); (cx, cy) = centre.",
