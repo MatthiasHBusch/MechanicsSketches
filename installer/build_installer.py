@@ -1,8 +1,9 @@
 """Build the Windows installer of MechanicsSketches: one Setup.exe that holds Python, PyQt5, matplotlib, the MCP SDK
-and the package, for people without Python. Standard library only; runs with any Python 3.11 or later on 64-bit
+and the package, for people without Python. Standard library only; runs with any Python 3.11.4 or later on 64-bit
 Windows, from the root of a checkout:
 
-    python installer/build_installer.py --work-dir D:\\ms-build        # -> D:\\ms-build\\dist\\MechanicsSketches-Setup-<v>.exe
+    python installer/build_installer.py --work-dir D:\\ms-build
+        # -> D:\\ms-build\\dist\\MechanicsSketches-Setup-<version>.exe, SHA256SUMS.txt, sources\\
 
 Needs Inno Setup 6 (ISCC.exe: --iscc, the environment variable ISCC, the PATH or the usual install folders), git (to
 name the commit) and the internet (the Python runtime from GitHub, the packages from PyPI).
@@ -28,10 +29,12 @@ Steps:
     (unused Qt modules, QML, Qt's translations, OpenGL fallbacks, end-of-life OpenSSL, test suites); a check that
     every import of every remaining binary resolves; every module compiled ahead (unchecked-hash .pyc with relative
     file names); every staged file is searched for this machine's build and home paths.
- 5. Check: the staged interpreter imports CHECK_IMPORTS (and MCP_SERVER, see --require-mcp-server); the editor runs
-    its own --smoke-test (offscreen, exports a sketch to PDF) with a PATH that has neither TeX nor typst; every DLL it
-    loads comes from the installation or from Windows; the LaTeX labels of a sketch are typeset without TeX (a
-    warning, or a failure with --require-typeset-labels).
+ 5. Check: the staged interpreter imports CHECK_IMPORTS (and MCP_SERVER when it exists); the shortcut's editor could
+    open a window (no QApplication on Qt's offscreen platform before main()); the editor runs its own --smoke-test
+    (offscreen, exports a sketch to PDF, then an empty one) with a PATH that has neither TeX nor typst; every DLL the
+    process loads comes from the installation or from Windows; the LaTeX labels of a sketch are typeset without TeX.
+    A missing MCP_SERVER, a window that would be offscreen and labels that are not typeset are defects of the package,
+    not of the build: they are warnings (listed again at the end), and failures with --release.
  6. Licences: THIRD_PARTY_LICENSES.txt from Python's licence file, the curated texts of installer/third_party_native.txt
     and the metadata and licence files of every installed distribution. Every .dll of the stage must match
     NATIVE_COVERAGE, else the build stops. THIRD_PARTY_NOTICES.txt (installer/THIRD_PARTY_NOTICES.txt filled in): the
@@ -43,8 +46,9 @@ Steps:
     and those archives.
 
 Options: --stage-only (steps 1-6), --skip-stage (only step 7, on an existing stage), --allow-dirty (see above),
---lock (write the lock files anew and stop, see below), --require-mcp-server and --require-typeset-labels (turn the
-two warnings of step 5 into failures: use both for a release).
+--lock (write the lock files anew and stop, see below), --require-mcp-server (a missing MCP server stops the build),
+--release (every warning of step 5 stops the build; implies --require-mcp-server; refuses --allow-dirty).
+installer/test_setup.py then tests the built Setup (installation, editor, upgrade, removal).
 
 Updating:
 - A new Python runtime: a new PYTHON entry (URL and the SHA-256 from the release's SHA256SUMS file).
@@ -164,7 +168,7 @@ NATIVE_COVERAGE = {
     **{f"{n}.dll": "Microsoft Visual C++ runtime" for n in ("vcruntime140", "vcruntime140_1")},
     **{f"dlls\\{n}.dll": "libraries compiled into Python"
        for n in ("libcrypto-3-x64", "libffi-8", "libssl-3-x64", "sqlite3", "tcl86t", "tk86t", "zlib1")},
-    **{f"tcl\\{n}": "Tcl/Tk (runtime/LICENSE.txt)"
+    **{f"tcl\\{n}": "Tcl/Tk (runtime/LICENSE.txt), Tix (third_party_native.txt)"
        for n in ("dde1.4\\tcldde14.dll", "reg1.3\\tclreg13.dll", "tix8.4.3\\tix84.dll")},
     **{f"{QT}bin\\qt5{m[2:].lower()}.dll": "Qt 5.15.2 (LGPL v3) and the code it contains (third_party_native.txt)"
        for m in QT_KEEP},
@@ -187,6 +191,18 @@ NATIVE_COVERAGE = {
 
 def say(text: str) -> None:
     print(text, flush=True)
+
+
+WARNINGS = []
+
+
+def warn(text: str, strict: bool, flag: str) -> None:
+    """A defect of the package that the installation would carry: a failure when strict (flag), else a warning that
+    is repeated at the end of the build."""
+    if strict:
+        raise SystemExit(f"{text} ({flag}).")
+    WARNINGS.append(text)
+    say(f"  WARNING: {text}.")
 
 
 def version() -> str:
@@ -743,16 +759,43 @@ def check_runtime(require_mcp_server: bool) -> str:
     if msv != version():
         raise SystemExit(f"The staged package reports version {msv}, the checkout {version()}.")
     if mcp_server == "missing":
-        text = f"{MCP_SERVER} is not in the checkout: the installation has no MCP server yet"
-        if require_mcp_server:
-            raise SystemExit(f"{text} (--require-mcp-server).")
-        say(f"  WARNING: {text}.")
+        warn(f"{MCP_SERVER} is not in the checkout: the installation has no MCP server yet", require_mcp_server,
+             "--require-mcp-server / --release")
     else:
         say(f"  {MCP_SERVER} imports and has main()")
     return msv
 
 
-def smoke_test(require_typeset_labels: bool) -> None:
+# run inside the staged interpreter like the shortcut (python -I -m MechanicsSketches.app imports the package and the
+# module before main() runs): a QApplication that exists at that point keeps the platform it was made with
+WINDOW_PROBE = """\
+import os
+os.environ.pop("QT_QPA_PLATFORM", None)
+import MechanicsSketches.app
+from PyQt5.QtWidgets import QApplication
+app = QApplication.instance()
+print("none" if app is None else app.platformName())
+"""
+
+
+def check_editor_window(strict: bool) -> None:
+    """The shortcut's editor can open a window: before main() runs, no QApplication may exist on Qt's offscreen
+    platform (which the package selects for library use), since main() cannot change the platform of an existing
+    QApplication. Needs no display."""
+    r = subprocess.run([str(c) for c in py("-c", WINDOW_PROBE)], env=clean_env(minimal_path=True),
+                       capture_output=True, text=True, cwd=WORK, timeout=300)
+    if r.returncode != 0:
+        raise SystemExit(f"The window probe failed:\n{r.stdout}\n{r.stderr}")
+    platform = r.stdout.strip().splitlines()[-1]
+    if platform == "offscreen":
+        warn("importing MechanicsSketches.app already creates a QApplication on Qt's offscreen platform (qt_renderer "
+             "does so at import): the editor that the shortcut starts runs offscreen and shows NO window", strict,
+             "--release")
+    else:
+        say(f"  the shortcut's editor can open a window (QApplication before main(): {platform})")
+
+
+def smoke_test(strict: bool) -> None:
     """The editor as the shortcuts start it (python -I -m MechanicsSketches.app), with its --smoke-test: offscreen,
     it opens a sketch that the staged package wrote and exports it to PDF; then without a file. PATH holds only
     Windows' own folders (no TeX, no typst, no other Python or Qt); matplotlib's cache is a new folder."""
@@ -795,11 +838,9 @@ def smoke_test(require_typeset_labels: bool) -> None:
         "system)")
     svg = (d / "labels.svg").read_text(encoding="utf-8", errors="replace")
     if "$F_1$" in svg:
-        text = ("the label $F_1$ is NOT typeset without TeX: the default text mode (auto -> mpl_latex) needs a LaTeX "
-                "installation and otherwise shows the raw text; see installer/README.md, Known limitations")
-        if require_typeset_labels:
-            raise SystemExit(f"{text} (--require-typeset-labels).\n{r.stderr[-2000:]}")
-        say(f"  WARNING: {text}.")
+        warn("the label $F_1$ is NOT typeset without TeX: the default text mode (auto -> mpl_latex) needs a LaTeX "
+             "installation and otherwise shows the raw text; see installer/README.md, Known limitations", strict,
+             "--release")
     else:
         say("  the label $F_1$ is typeset (vector paths) without TeX and typst")
 
@@ -970,15 +1011,16 @@ def write_notes(v: str, src: dict) -> None:
         encoding="utf-8", newline="\r\n")
 
 
-def stage(src: dict, require_mcp_server: bool, require_typeset_labels: bool) -> None:
+def stage(src: dict, require_mcp_server: bool, release: bool) -> None:
     v = version()
     unpack_python(fetch_python())
     wheel = build_wheel()
     install_packages(wheel)
     clean_tree()
     say("Checking the staged runtime")
-    check_runtime(require_mcp_server)
-    smoke_test(require_typeset_labels)
+    check_runtime(require_mcp_server or release)
+    check_editor_window(release)
+    smoke_test(release)
     extra = unlocked()
     if extra:
         raise SystemExit("Installed distributions not fixed by requirements.lock: " + ", ".join(extra))
@@ -1072,8 +1114,8 @@ def main(argv=None):
                     help="build even in a folder that a Nextcloud/ownCloud client synchronises")
     ap.add_argument("--require-mcp-server", action="store_true",
                     help=f"stop when {MCP_SERVER} is missing (instead of a warning)")
-    ap.add_argument("--require-typeset-labels", action="store_true",
-                    help="stop when LaTeX labels are not typeset without TeX (instead of a warning)")
+    ap.add_argument("--release", action="store_true",
+                    help="a release build: every warning of the checks stops the build (implies --require-mcp-server)")
     ap.add_argument("--lock", action="store_true",
                     help="write requirements.lock, build-requirements.lock and sources.lock anew, then stop")
     args = ap.parse_args(argv)
@@ -1087,8 +1129,10 @@ def main(argv=None):
         return
     src = check_source(args.allow_dirty)
     iscc = None if args.stage_only else find_iscc(args.iscc)     # fail early, before the long steps
+    if args.release and (args.allow_dirty or args.skip_stage):
+        raise SystemExit("--release builds from a clean checkout and stages anew (no --allow-dirty, no --skip-stage).")
     if not args.skip_stage:
-        stage(src, args.require_mcp_server, args.require_typeset_labels)
+        stage(src, args.require_mcp_server, args.release)
     elif not (RUNTIME / "pythonw.exe").exists():
         raise SystemExit(f"No stage in {STAGE}: run without --skip-stage first.")
     if not args.stage_only:
@@ -1097,6 +1141,9 @@ def main(argv=None):
         setup = compile_installer(iscc)
         write_sums([setup, *fetch_sources()])
     say(f"Done in {(time.monotonic() - started) / 60:.1f} minutes.")
+    if WARNINGS:
+        say(f"\nBUILT WITH {len(WARNINGS)} WARNING(S) - not fit for a release (--release stops on them):\n  - "
+            + "\n  - ".join(WARNINGS))
 
 
 if __name__ == "__main__":
