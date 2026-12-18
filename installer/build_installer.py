@@ -1,0 +1,1103 @@
+"""Build the Windows installer of MechanicsSketches: one Setup.exe that holds Python, PyQt5, matplotlib, the MCP SDK
+and the package, for people without Python. Standard library only; runs with any Python 3.11 or later on 64-bit
+Windows, from the root of a checkout:
+
+    python installer/build_installer.py --work-dir D:\\ms-build        # -> D:\\ms-build\\dist\\MechanicsSketches-Setup-<v>.exe
+
+Needs Inno Setup 6 (ISCC.exe: --iscc, the environment variable ISCC, the PATH or the usual install folders), git (to
+name the commit) and the internet (the Python runtime from GitHub, the packages from PyPI).
+
+Work folder: --work-dir, else the environment variable MECHANICSSKETCHES_BUILD_DIR, else build/installer in the
+checkout (git-ignored). It holds the downloads (reused by the next run), the stage, the build environment and dist/
+with the Setup, SHA256SUMS.txt and sources/ (without --work-dir, dist/ is the checkout's dist/). The build refuses a
+work folder inside a folder that a Nextcloud/ownCloud client synchronises (it would upload about 1 GB) unless
+--allow-synced-work-dir is given. It refuses a working tree with uncommitted changes (git status --porcelain)
+unless --allow-dirty is given; BUILD_INFO.txt in the installation names the commit, or says it had changes.
+
+Steps:
+ 1. Python: the relocatable CPython of python-build-standalone pinned in PYTHON, checked against the SHA-256 that
+    the release publishes, unpacked into <work>/stage/runtime.
+ 2. The MechanicsSketches wheel, built from this checkout in a separate build environment (<work>/buildenv, a venv
+    of the staged Python) whose tools (hatchling and what it needs) come from installer/build-requirements.lock,
+    every file checked by its SHA-256. The wheel must hold only the package (check_wheel).
+ 3. The packages: installer/requirements.lock (every dependency of MechanicsSketches[all] with its version and the
+    SHA-256 of its Windows wheel), installed with --require-hashes --no-deps; then the wheel with --no-deps; then
+    `pip check`.
+ 4. Clean-up: no console-script shims (Scripts/ embeds the build machine's interpreter path; the shortcuts start
+    everything with `pythonw -I -m ...`), no direct_url.json, no debug symbols; what TRIM and QT_KEEP leave out
+    (unused Qt modules, QML, Qt's translations, OpenGL fallbacks, end-of-life OpenSSL, test suites); a check that
+    every import of every remaining binary resolves; every module compiled ahead (unchecked-hash .pyc with relative
+    file names); every staged file is searched for this machine's build and home paths.
+ 5. Check: the staged interpreter imports CHECK_IMPORTS (and MCP_SERVER, see --require-mcp-server); the editor runs
+    its own --smoke-test (offscreen, exports a sketch to PDF) with a PATH that has neither TeX nor typst; every DLL it
+    loads comes from the installation or from Windows; the LaTeX labels of a sketch are typeset without TeX (a
+    warning, or a failure with --require-typeset-labels).
+ 6. Licences: THIRD_PARTY_LICENSES.txt from Python's licence file, the curated texts of installer/third_party_native.txt
+    and the metadata and licence files of every installed distribution. Every .dll of the stage must match
+    NATIVE_COVERAGE, else the build stops. THIRD_PARTY_NOTICES.txt (installer/THIRD_PARTY_NOTICES.txt filled in): the
+    licence of the installation as a whole (GPL v3, because of PyQt5) and where the source code is; the wizard shows
+    it with the MIT licence before the installation. Also LICENSE.txt, BUILD_INFO.txt, the icon and the marker file
+    mechanicssketches-installation.txt (with the AppId; the installer recognises its own folders by it).
+ 7. ISCC compiles installer/mechanicssketches.iss with the version of the package; the source archives of the
+    copyleft packages (installer/sources.lock) are downloaded into dist/sources; dist/SHA256SUMS.txt lists the Setup
+    and those archives.
+
+Options: --stage-only (steps 1-6), --skip-stage (only step 7, on an existing stage), --allow-dirty (see above),
+--lock (write the lock files anew and stop, see below), --require-mcp-server and --require-typeset-labels (turn the
+two warnings of step 5 into failures: use both for a release).
+
+Updating:
+- A new Python runtime: a new PYTHON entry (URL and the SHA-256 from the release's SHA256SUMS file).
+- New package versions: change installer/constraints.txt (the versions of a tested environment, pip freeze without
+  test and build tools) or installer/build-constraints.txt (hatchling and its dependencies), then
+      python installer/build_installer.py --lock --allow-dirty
+  which resolves them with the staged Python (binary wheels only) and writes installer/requirements.lock,
+  installer/build-requirements.lock and installer/sources.lock with the SHA-256 that PyPI publishes for each file.
+  Review the difference, check NATIVE_COVERAGE and installer/third_party_native.txt against what the new wheels
+  bundle (the build stops on any .dll it does not know), and commit.
+The installer is not signed: Windows SmartScreen warns for every newly downloaded copy (installer/README.md).
+"""
+import argparse
+import email.parser
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.request
+import zipfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent
+ISS = HERE / "mechanicssketches.iss"
+ICON = HERE / "mechanicssketches.ico"
+CONSTRAINTS = HERE / "constraints.txt"
+BUILD_CONSTRAINTS = HERE / "build-constraints.txt"
+LOCK = HERE / "requirements.lock"
+BUILD_LOCK = HERE / "build-requirements.lock"
+SOURCES_LOCK = HERE / "sources.lock"
+NATIVE = HERE / "third_party_native.txt"
+NOTICES = HERE / "THIRD_PARTY_NOTICES.txt"
+APP = "MechanicsSketches"
+APP_ID = "413DF04E-C428-4EB4-8807-2482EBD0565C"          # AppIdPlain in mechanicssketches.iss
+MARKER = "mechanicssketches-installation.txt"            # Marker in mechanicssketches.iss
+ENV_WORK = "MECHANICSSKETCHES_BUILD_DIR"
+REPO_URL = "https://github.com/MatthiasHBusch/MechanicsSketches"
+
+# python-build-standalone (github.com/astral-sh/python-build-standalone), release 20261211, CPython 3.13.18; the
+# SHA-256 is the release's own (its SHA256SUMS file), not one computed from a download
+PYTHON = {
+    "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261211/"
+           "cpython-3.13.18%2B20261211-x86_64-pc-windows-msvc-install_only.tar.gz",
+    "file": "cpython-3.13.18+20261211-x86_64-pc-windows-msvc-install_only.tar.gz",
+    "sha256": "b2beeb6595d743546592a04c476f80b0f840073c04f281993b07499f7c80fa9e",
+    "version": "3.13.18",
+    "release": "20261211",
+}
+
+# Imported by the staged interpreter before packing (step 5); every one must import. Once the MCP server is part of
+# the checkout, add MCP_SERVER here as well (or build with --require-mcp-server).
+CHECK_IMPORTS = ["MechanicsSketches", "MechanicsSketches.app", "MechanicsSketches.editor",
+                 "MechanicsSketches.qt_renderer", "MechanicsSketches.renderer", "MechanicsSketches.platform_util",
+                 "PyQt5.QtCore", "PyQt5.QtGui", "PyQt5.QtWidgets", "PyQt5.QtSvg", "PyQt5.QtPrintSupport",
+                 "PyQt5.QtNetwork", "PyQt5.QtXml", "matplotlib", "matplotlib.pyplot", "matplotlib.backends.backend_svg",
+                 "numpy", "mcp", "mcp.server.lowlevel", "mcp.server.stdio", "pydantic", "anyio"]
+# the module of the entry point mechanicssketches-mcp (pyproject.toml): it must import and have main(); while it is
+# not in the checkout the build warns, and with --require-mcp-server it stops
+MCP_SERVER = "MechanicsSketches.mcp_server"
+
+SP = "Lib/site-packages/"
+# Qt modules the installation keeps (PyQt5 module names). The package uses QtCore, QtGui, QtWidgets, QtSvg and
+# QtPrintSupport; QtNetwork, QtXml, QtDBus, QtOpenGL and QtWinExtras are small and stay for code to come. Every other
+# PyQt5 module goes, with the Qt libraries and plugin folders that only it needs (QML/Quick, 3D, multimedia,
+# location, sensors, SQL, web, Designer, ...). To use another Qt module, add it here (and check its licences).
+QT_KEEP = {"QtCore", "QtGui", "QtWidgets", "QtSvg", "QtPrintSupport", "QtNetwork", "QtXml", "QtDBus", "QtOpenGL",
+           "QtWinExtras"}
+# plugin folders of PyQt5/Qt5/plugins that stay (those of the kept modules); a plugin in them that needs a removed
+# Qt library (platforms/qwebgl.dll needs QtQuick) goes too
+QT_PLUGINS_KEEP = {"platforms", "imageformats", "iconengines", "styles", "printsupport", "platformthemes", "generic",
+                   "bearer"}
+# further files and folders that are left out, relative to the runtime folder, with the reason; every entry must
+# exist (a changed wheel must be looked at again)
+TRIM = {
+    SP + "PyQt5/Qt5/qml": "QML modules, for QtQml/QtQuick, which are not kept",
+    SP + "PyQt5/Qt5/translations": "translations of Qt's own dialogs, loaded only through a QTranslator, which the "
+                                   "package does not install",
+    SP + "PyQt5/Qt5/qsci": "QScintilla API files (development)",
+    SP + "PyQt5/bindings": "sip specifications (for building other bindings)",
+    SP + "PyQt5/Qt5/bin/opengl32sw.dll": "software OpenGL (Mesa llvmpipe), a fallback for OpenGL contexts, which "
+                                         "the editor does not create",
+    SP + "PyQt5/Qt5/bin/libEGL.dll": "ANGLE (OpenGL ES on Direct3D), the same kind of fallback",
+    SP + "PyQt5/Qt5/bin/libGLESv2.dll": "ANGLE, the same",
+    SP + "PyQt5/Qt5/bin/d3dcompiler_47.dll": "Direct3D shader compiler of ANGLE, the same",
+    SP + "PyQt5/Qt5/bin/libcrypto-1_1-x64.dll": "OpenSSL 1.1.1 (end of life), loaded by QtNetwork only for TLS, "
+                                                "which nothing here uses; its licence does not go with the GPL",
+    SP + "PyQt5/Qt5/bin/libssl-1_1-x64.dll": "OpenSSL 1.1.1, the same",
+    SP + "PyQt5/Qt5/bin/libeay32.dll": "OpenSSL 1.0.2 (end of life), the same",
+    SP + "PyQt5/Qt5/bin/ssleay32.dll": "OpenSSL 1.0.2, the same",
+    SP + "matplotlib/mpl-data/sample_data": "example data of matplotlib's gallery",
+}
+TRIM_DIR_NAMES = {"tests"}          # test suites inside the packages (numpy, matplotlib, ...), anywhere in site-packages
+
+LICENCE_NAMES = re.compile(r"^(licen[cs]e|copying|notice|authors|copyright)", re.I)
+VC_RUNTIME = re.compile(r"^(msvcp140|vcomp140|vcruntime140|concrt140|mfc140)", re.I)
+# imports that may stay unresolved: what needs them is never loaded by the application
+KNOWN_MISSING = {"mfc140u.dll": "pythonwin (pywin32's MFC editor), which nothing here starts"}
+# binaries (path prefixes relative to the runtime, lower case) that may import a Visual C++ runtime DLL the stage does
+# not put where they would find it: nothing here loads them
+KNOWN_VC_GAPS = {"lib\\site-packages\\win32comext\\mapi\\": "pywin32's MAPI (Exchange) bindings, which nothing here "
+                                                           "imports; they want msvcp140.dll next to python.exe"}
+# every .dll of the stage, by path relative to the runtime folder (lower case; "<h>" stands for the 32 hex digits a
+# wheel repair tool puts into a name), with where its licence is (third_party_native.txt lists the same). A .dll that
+# is not in this list stops the build: a new native library needs its licence checked first. .pyd files are the
+# extension modules of a distribution and must be listed in its RECORD (their licence is the distribution's).
+SPW = SP.replace("/", "\\").lower()
+QT = SPW + "pyqt5\\qt5\\"
+NATIVE_COVERAGE = {
+    **{f"{n}.dll": "Python (runtime/LICENSE.txt)" for n in ("python3", "python313")},
+    **{f"{n}.dll": "Microsoft Visual C++ runtime" for n in ("vcruntime140", "vcruntime140_1")},
+    **{f"dlls\\{n}.dll": "libraries compiled into Python"
+       for n in ("libcrypto-3-x64", "libffi-8", "libssl-3-x64", "sqlite3", "tcl86t", "tk86t", "zlib1")},
+    **{f"tcl\\{n}": "Tcl/Tk (runtime/LICENSE.txt)"
+       for n in ("dde1.4\\tcldde14.dll", "reg1.3\\tclreg13.dll", "tix8.4.3\\tix84.dll")},
+    **{f"{QT}bin\\qt5{m[2:].lower()}.dll": "Qt 5.15.2 (LGPL v3) and the code it contains (third_party_native.txt)"
+       for m in QT_KEEP},
+    **{f"{QT}bin\\{n}.dll": "Microsoft Visual C++ runtime"
+       for n in ("msvcp140", "msvcp140_1", "msvcp140_2", "vcruntime140", "vcruntime140_1", "concrt140")},
+    **{f"{QT}plugins\\{n}.dll": "Qt 5.15.2 plugins (LGPL v3; libjpeg-turbo, libtiff, libwebp: third_party_native.txt)"
+       for n in ("bearer\\qgenericbearer", "generic\\qtuiotouchplugin", "iconengines\\qsvgicon",
+                 "imageformats\\qgif", "imageformats\\qicns", "imageformats\\qico", "imageformats\\qjpeg",
+                 "imageformats\\qsvg", "imageformats\\qtga", "imageformats\\qtiff", "imageformats\\qwbmp",
+                 "imageformats\\qwebp", "platforms\\qminimal", "platforms\\qoffscreen", "platforms\\qwindows",
+                 "platformthemes\\qxdgdesktopportal", "printsupport\\windowsprintersupport",
+                 "styles\\qwindowsvistastyle")},
+    f"{SPW}numpy.libs\\libscipy_openblas64_-<h>.dll": "OpenBLAS and the GCC runtime (numpy's LICENSE.txt)",
+    f"{SPW}numpy.libs\\msvcp140-<h>.dll": "Microsoft Visual C++ runtime",
+    **{f"{SPW}{n}": "pywin32's licence files"
+       for n in ("isapi\\pyisapi_loader.dll", "pythonwin\\scintilla.dll", "pywin32_system32\\pythoncom313.dll",
+                 "pywin32_system32\\pywintypes313.dll", "win32\\perfmondata.dll")},
+}
+
+
+def say(text: str) -> None:
+    print(text, flush=True)
+
+
+def version() -> str:
+    text = (ROOT / "__init__.py").read_text(encoding="utf-8")
+    return re.search(r'^__version__\s*=\s*"([^"]+)"', text, re.M).group(1)
+
+
+def numeric(v: str) -> str:
+    """PEP 440 to the four numbers Windows wants in a file version: 1.1.0 -> 1.1.0.0, 1.2.dev0 -> 1.2.0.0."""
+    nums = re.match(r"\d+(?:\.\d+)*", v).group(0).split(".")[:4]
+    return ".".join((nums + ["0"] * 4)[:4])
+
+
+def sha256(path: pathlib.Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def norm(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def size_mb(path: pathlib.Path) -> float:
+    if path.is_file():
+        return path.stat().st_size / 1e6
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e6
+
+
+# ---------------------------------------------------------------------------------------------- the work folder
+WORK = STAGE = RUNTIME = BUILDENV = DOWNLOADS = DIST = None
+
+
+def set_work_dir(given: str | None) -> None:
+    global WORK, STAGE, RUNTIME, BUILDENV, DOWNLOADS, DIST
+    chosen = given or os.environ.get(ENV_WORK)
+    WORK = pathlib.Path(chosen).resolve() if chosen else ROOT / "build" / "installer"
+    DIST = WORK / "dist" if chosen else ROOT / "dist"
+    STAGE, RUNTIME = WORK / "stage", WORK / "stage" / "runtime"
+    BUILDENV, DOWNLOADS = WORK / "buildenv", WORK / "downloads"
+
+
+def synced_root(path: pathlib.Path) -> pathlib.Path | None:
+    """The folder that a Nextcloud/ownCloud client synchronises and that contains path (its journal .sync_*.db lies
+    in the root of the synchronised folder), or None."""
+    for d in [path, *path.parents]:
+        if d.is_dir() and (any(d.glob(".sync_*.db")) or any(d.glob("._sync_*.db"))):
+            return d
+    return None
+
+
+def check_work_dir(allow_synced: bool) -> None:
+    for d in (WORK, DIST):
+        root = synced_root(d)
+        if root and not allow_synced:
+            raise SystemExit(f"The work folder {d} lies in {root}, which a Nextcloud/ownCloud client synchronises "
+                             "(.sync_*.db): the build would upload about 1 GB. Pass --work-dir (or set "
+                             f"{ENV_WORK}) to a folder outside it, or --allow-synced-work-dir.")
+    say(f"Work folder: {WORK}\nOutput: {DIST}")
+
+
+# ---------------------------------------------------------------------------------------------- the source
+def source_state() -> dict:
+    """The commit of the checkout and whether the working tree has changes (None: not a git checkout)."""
+    try:
+        commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True,
+                                check=True).stdout.strip()
+        status = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True,
+                                check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return {"commit": None, "dirty": None, "changes": []}
+    changes = [x for x in status.splitlines() if x.strip()]
+    return {"commit": commit, "dirty": bool(changes), "changes": changes}
+
+
+def check_source(allow_dirty: bool) -> dict:
+    s = source_state()
+    if s["commit"] is None and not allow_dirty:
+        raise SystemExit("Not a git checkout (or git is missing): the build cannot name its source. "
+                         "Pass --allow-dirty to build anyway.")
+    if s["dirty"] and not allow_dirty:
+        raise SystemExit("The working tree has uncommitted changes (git status --porcelain):\n  "
+                         + "\n  ".join(s["changes"][:20]) + "\nCommit them, or pass --allow-dirty for a test build.")
+    if s["dirty"]:
+        say(f"Building from commit {s['commit'][:12]} WITH {len(s['changes'])} uncommitted change(s) (--allow-dirty)")
+    elif s["commit"]:
+        say(f"Building from commit {s['commit'][:12]}")
+    return s
+
+
+# ---------------------------------------------------------------------------------------------- 1. Python
+def download(url: str, target: pathlib.Path, expected: str) -> pathlib.Path:
+    """url into target, once (a later run reuses the file); the SHA-256 must be the expected one."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() and sha256(target) == expected:
+        say(f"  {target.name} (downloaded before, SHA-256 checked)")
+        return target
+    part = target.with_name(target.name + ".part")
+    say(f"  downloading {url}")
+    req = urllib.request.Request(url, headers={"User-Agent": "build-installer"})
+    with urllib.request.urlopen(req, timeout=120) as r, open(part, "wb") as out:
+        shutil.copyfileobj(r, out, 1 << 20)
+    got = sha256(part)
+    if got != expected:
+        part.unlink()
+        raise SystemExit(f"{url}\nhas SHA-256 {got}, expected {expected}.")
+    os.replace(part, target)
+    say(f"  {target.stat().st_size:,} bytes, SHA-256 {got} (as expected)")
+    return target
+
+
+def fetch_python() -> pathlib.Path:
+    say(f"Python runtime: CPython {PYTHON['version']}, python-build-standalone {PYTHON['release']}")
+    return download(PYTHON["url"], DOWNLOADS / PYTHON["file"], PYTHON["sha256"])
+
+
+def unpack_python(archive: pathlib.Path) -> None:
+    """The archive's folder python/ becomes stage/runtime. Members that would land outside are refused."""
+    for d in (STAGE, BUILDENV, WORK / "unpack"):
+        if d.exists():
+            shutil.rmtree(d)
+    tmp = WORK / "unpack"
+    tmp.mkdir(parents=True)
+    with tarfile.open(archive, "r:gz") as t:
+        t.extractall(tmp, filter="data")
+    STAGE.mkdir(parents=True)
+    os.replace(tmp / "python", RUNTIME)
+    shutil.rmtree(tmp)
+    if not (RUNTIME / "python.exe").exists() or not (RUNTIME / "pythonw.exe").exists():
+        raise SystemExit("The runtime archive has no python.exe / pythonw.exe at the expected place.")
+
+
+# ---------------------------------------------------------------------------------------------- 2./3. packages
+def clean_env(minimal_path: bool = False) -> dict:
+    """The environment for the staged interpreter: no PYTHON*, PIP_*, QT_*, MPL* setting of this machine, pip's cache,
+    temporary files, matplotlib's cache and the package's data folder under the work folder. minimal_path: PATH
+    holds only Windows' own folders (no TeX, no typst, no other Python or Qt)."""
+    drop = ("PYTHON", "PIP_", "VIRTUAL_ENV", "CONDA", "QT_", "QT5", "MPL", "MECHANICSSKETCHES")
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(drop)}
+    tmp = WORK / "tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    env.update(PIP_CONFIG_FILE=os.devnull, PIP_CACHE_DIR=str(WORK / "pip-cache"), PIP_NO_INPUT="1",
+               PIP_DISABLE_PIP_VERSION_CHECK="1", TMP=str(tmp), TEMP=str(tmp), MPLCONFIGDIR=str(tmp / "matplotlib"),
+               MECHANICSSKETCHES_HOME=str(tmp / "home"))
+    if minimal_path:
+        sysroot = os.environ.get("SystemRoot", r"C:\Windows")
+        env["PATH"] = os.pathsep.join([rf"{sysroot}\System32", sysroot, rf"{sysroot}\System32\Wbem"])
+    return env
+
+
+def run(cmd: list, **kw) -> subprocess.CompletedProcess:
+    say("  > " + " ".join(str(c) for c in cmd))
+    return subprocess.run([str(c) for c in cmd], check=True, env=kw.pop("env", None) or clean_env(), **kw)
+
+
+def py(*args) -> list:
+    """A command of the staged interpreter, isolated from this machine's Python settings (-I)."""
+    return [RUNTIME / "python.exe", "-I", *args]
+
+
+def bpy(*args) -> list:
+    """A command of the build environment (a venv of the staged interpreter)."""
+    return [BUILDENV / "Scripts" / "python.exe", "-I", *args]
+
+
+def build_wheel() -> pathlib.Path:
+    """The MechanicsSketches wheel, built without build isolation in the build environment, whose tools come from
+    the build lock (hashes checked). Nothing is written into the checkout."""
+    say("Build environment (hatchling from build-requirements.lock, hashes checked)")
+    if BUILDENV.exists():
+        shutil.rmtree(BUILDENV)
+    run(py("-m", "venv", BUILDENV))
+    run(bpy("-m", "pip", "install", "--require-hashes", "--no-deps", "--only-binary=:all:", "-r", BUILD_LOCK))
+    wheels = WORK / "wheels"
+    if wheels.exists():
+        shutil.rmtree(wheels)
+    say("MechanicsSketches wheel from the checkout")
+    run(bpy("-m", "pip", "wheel", "--no-build-isolation", "--no-deps", "--wheel-dir", wheels, ROOT))
+    found = sorted(wheels.glob("mechanicssketches-*.whl"))
+    if len(found) != 1 or f"-{version()}-" not in found[0].name:
+        raise SystemExit(f"Expected one wheel of version {version()} in {wheels}, found {[f.name for f in found]}.")
+    check_wheel(found[0])
+    return found[0]
+
+
+def check_wheel(wheel: pathlib.Path) -> None:
+    """The wheel holds the package and nothing else: modules at MechanicsSketches/, sub-folders that are packages
+    (an __init__.py; their own sub-folders may hold data), no tests, no PDFs."""
+    names = zipfile.ZipFile(wheel).namelist()
+    pkg = [n for n in names if n.startswith(APP + "/")]
+    other = [n for n in names if not n.startswith(APP + "/") and ".dist-info/" not in n]
+    tops = sorted({n.split("/")[1] for n in pkg if n.count("/") >= 2})
+    not_packages = [t for t in tops if f"{APP}/{t}/__init__.py" not in names]
+    unwanted = [n for n in pkg if n.lower().endswith(".pdf") or "/tests/" in n or "__pycache__" in n]
+    problems = ([f"outside the package: {x}" for x in other] + [f"folder without __init__.py: {APP}/{t}/" for t in
+                not_packages] + [f"unwanted: {x}" for x in unwanted])
+    if f"{APP}/__init__.py" not in names or f"{APP}/app.py" not in names:
+        problems.append("MechanicsSketches/__init__.py or app.py missing")
+    if problems:
+        raise SystemExit(f"The wheel {wheel.name} holds more or less than the package (pyproject.toml, "
+                         "[tool.hatch.build.targets.wheel] exclude):\n  " + "\n  ".join(problems))
+    say(f"  {wheel.name}: {len(pkg)} files of the package; subpackages: {', '.join(tops) or 'none'}")
+
+
+def install_packages(wheel: pathlib.Path) -> None:
+    say("Packages from requirements.lock (binary wheels from PyPI, every file checked by its SHA-256)")
+    run(py("-m", "pip", "install", "--require-hashes", "--no-deps", "--only-binary=:all:", "--no-compile",
+           "--no-warn-script-location", "-r", LOCK))
+    say("The MechanicsSketches wheel (no dependencies of its own: they are all in the lock)")
+    run(py("-m", "pip", "install", "--no-deps", "--no-compile", "--no-warn-script-location", wheel))
+    run(py("-m", "pip", "check"))
+
+
+def lock_from_report(report: pathlib.Path, skip=("mechanicssketches",)) -> list:
+    """Lines 'name==version --hash=sha256:...' of what pip's --report resolved (the local wheel left out)."""
+    items = json.loads(report.read_text(encoding="utf-8"))["install"]
+    lines = []
+    for it in sorted(items, key=lambda i: i["metadata"]["name"].lower()):
+        name, ver = it["metadata"]["name"], it["metadata"]["version"]
+        if norm(name) in skip:
+            continue
+        info = it.get("download_info") or {}
+        hashes = (info.get("archive_info") or {}).get("hashes") or {}
+        h = hashes.get("sha256") or ((info.get("archive_info") or {}).get("hash") or "").partition("sha256=")[2]
+        if not h or not info.get("url", "").startswith("https://"):
+            raise SystemExit(f"pip's report gives no SHA-256 or no PyPI address for {name} {ver}.")
+        lines.append(f"{name}=={ver} --hash=sha256:{h}")
+    return lines
+
+
+def write_lock(path: pathlib.Path, lines: list, source: pathlib.Path, what: str) -> None:
+    head = (f"# Generated by `python installer/build_installer.py --lock` from installer/{source.name}:\n"
+            f"# {what}. Every file with the SHA-256 PyPI publishes for it\n"
+            f"# (binary wheels for CPython {PYTHON['version']}, Windows x64); installed with pip --require-hashes "
+            "--no-deps.\n# Do not edit by hand.\n")
+    path.write_text(head + "\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    say(f"  {path.name}: {len(lines)} entries")
+
+
+# the packages under a copyleft licence whose source the installation must point to (THIRD_PARTY_NOTICES.txt); their
+# source archives (sdists) are pinned in sources.lock and downloaded into dist/sources. PyQt5-Qt5 has no sdist: Qt's
+# source is named in THIRD_PARTY_NOTICES.txt.
+COPYLEFT_SDISTS = ("PyQt5", "PyQt5-sip")
+
+
+def lock_sources() -> list:
+    """Lines 'name==version url sha256' of the sdists of COPYLEFT_SDISTS at the versions of requirements.lock."""
+    pinned = locked_versions()
+    lines = []
+    for name in COPYLEFT_SDISTS:
+        ver = pinned[norm(name)]
+        req = urllib.request.Request(f"https://pypi.org/pypi/{name}/{ver}/json",
+                                     headers={"User-Agent": "build-installer"})
+        files = json.load(urllib.request.urlopen(req, timeout=60))["urls"]
+        sdists = [f for f in files if f["packagetype"] == "sdist"]
+        if len(sdists) != 1:
+            raise SystemExit(f"PyPI lists {len(sdists)} source archives for {name} {ver}.")
+        lines.append(f"{name}=={ver} {sdists[0]['url']} {sdists[0]['digests']['sha256']}")
+    return lines
+
+
+def make_locks() -> None:
+    """--lock: resolve build-constraints.txt (hatchling) and, with a wheel built by those tools, constraints.txt for
+    MechanicsSketches[all]; write the lock files."""
+    unpack_python(fetch_python())
+    tmp = WORK / "tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    say("Resolving the build tools")
+    run(py("-m", "pip", "install", "--dry-run", "--ignore-installed", "--only-binary=:all:", "-c", BUILD_CONSTRAINTS,
+           "--report", tmp / "build-report.json", "hatchling"))
+    write_lock(BUILD_LOCK, lock_from_report(tmp / "build-report.json"), BUILD_CONSTRAINTS,
+               "the build backend hatchling and its dependencies")
+    wheel = build_wheel()
+    say("Resolving the dependencies of MechanicsSketches[all]")
+    run(py("-m", "pip", "install", "--dry-run", "--ignore-installed", "--only-binary=:all:", "-c", CONSTRAINTS,
+           "--report", tmp / "report.json", f"{wheel}[all]"))
+    write_lock(LOCK, lock_from_report(tmp / "report.json"), CONSTRAINTS,
+               "every dependency of MechanicsSketches[all] (editor and MCP server)")
+    say("Source archives of the copyleft packages")
+    SOURCES_LOCK.write_text(
+        "# Generated by `python installer/build_installer.py --lock`: the source archives (sdists) of the copyleft\n"
+        "# packages at the versions of requirements.lock, with the SHA-256 PyPI publishes. The build downloads them\n"
+        "# into dist/sources (to be published next to the Setup). Format: name==version url sha256\n"
+        + "\n".join(lock_sources()) + "\n", encoding="utf-8", newline="\n")
+    say(f"  {SOURCES_LOCK.name}: {len(COPYLEFT_SDISTS)} entries")
+
+
+# ---------------------------------------------------------------------------------------------- 4. clean-up
+def pe_imports(path: pathlib.Path) -> list:
+    """Names of the DLLs a PE file imports (import table and delay-load table)."""
+    b = path.read_bytes()
+    if b[:2] != b"MZ":
+        return []
+    pe = struct.unpack_from("<I", b, 0x3C)[0]
+    nsec, optsize = struct.unpack_from("<H", b, pe + 6)[0], struct.unpack_from("<H", b, pe + 20)[0]
+    opt = pe + 24
+    dd = opt + (112 if struct.unpack_from("<H", b, opt)[0] == 0x20B else 96)
+    secs = [(struct.unpack_from("<I", b, opt + optsize + i * 40 + 12)[0],
+             max(struct.unpack_from("<I", b, opt + optsize + i * 40 + 8)[0],
+                 struct.unpack_from("<I", b, opt + optsize + i * 40 + 16)[0]),
+             struct.unpack_from("<I", b, opt + optsize + i * 40 + 20)[0]) for i in range(nsec)]
+
+    def off(rva):
+        for va, size, raw in secs:
+            if va <= rva < va + size:
+                return rva - va + raw
+        return None
+    names = []
+    for idx, step, field in ((1, 20, 12), (13, 32, 4)):
+        rva0 = struct.unpack_from("<I", b, dd + idx * 8)[0]
+        o = off(rva0) if rva0 else None
+        while o is not None and o + step <= len(b):
+            rva = struct.unpack_from("<I", b, o + field)[0]
+            no = off(rva) if rva else None
+            if no is None:
+                break
+            names.append(b[no:b.index(b"\0", no)].decode("ascii", "replace"))
+            o += step
+    return names
+
+
+def binaries(root: pathlib.Path) -> list:
+    return [f for f in root.rglob("*") if f.suffix.lower() in (".dll", ".pyd", ".exe") and f.is_file()]
+
+
+def trim_qt() -> float:
+    """Removes the PyQt5 modules not in QT_KEEP, the plugin folders not in QT_PLUGINS_KEEP, the Qt libraries that
+    nothing kept imports (directly or through another kept library), and kept plugins whose Qt libraries are gone.
+    Returns the MB removed."""
+    pyqt = RUNTIME / SP / "PyQt5"
+    qtbin, plugins = pyqt / "Qt5" / "bin", pyqt / "Qt5" / "plugins"
+    gone = []
+    modules = {f.name.split(".")[0] for f in pyqt.glob("Qt*.pyd")} - {"Qt"}
+    if not QT_KEEP <= modules:
+        raise SystemExit(f"PyQt5 lacks the kept modules {sorted(QT_KEEP - modules)}.")
+    for m in sorted(modules - QT_KEEP):
+        gone += [f for f in pyqt.glob(f"{m}.*") if f.suffix in (".pyd", ".pyi")]
+    gone += [d for d in plugins.iterdir() if d.is_dir() and d.name not in QT_PLUGINS_KEEP]
+    mb = sum(size_mb(p) for p in gone)
+    for p in gone:
+        shutil.rmtree(p) if p.is_dir() else p.unlink()
+    # Qt libraries: keep what the remaining PyQt5 modules need, directly or through another Qt library
+    qt_libs = {f.name.lower(): f for f in qtbin.glob("Qt5*.dll")}
+    needed, todo = set(), list(pyqt.glob("*.pyd"))
+    while todo:
+        for imp in pe_imports(todo.pop()):
+            low = imp.lower()
+            if low in qt_libs and low not in needed:
+                needed.add(low)
+                todo.append(qt_libs[low])
+    for name, f in qt_libs.items():
+        if name not in needed:
+            mb += size_mb(f)
+            f.unlink()
+    for f in list(plugins.rglob("*.dll")):            # plugins whose Qt libraries were removed (or never shipped)
+        if any(i.lower().startswith("qt5") and not (qtbin / i).exists() for i in pe_imports(f)):
+            say(f"  plugin {f.relative_to(plugins)} needs a Qt library that is not kept: removed")
+            mb += size_mb(f)
+            f.unlink()
+    return mb
+
+
+def trim() -> None:
+    """TRIM, the test suites (TRIM_DIR_NAMES) and the Qt modules that are not kept."""
+    say("Leaving out what the installation does not need")
+    missing = [p for p in TRIM if not (RUNTIME / p).exists()]
+    if missing:
+        raise SystemExit("TRIM names files the stage does not have (the wheels changed; look at TRIM again):\n  "
+                         + "\n  ".join(missing))
+    total = 0.0
+    for p, why in TRIM.items():
+        path = RUNTIME / p
+        mb = size_mb(path)
+        total += mb
+        shutil.rmtree(path) if path.is_dir() else path.unlink()
+        say(f"  {p} ({mb:.1f} MB): {why}")
+    tests = [d for d in (RUNTIME / SP).rglob("*") if d.is_dir() and d.name in TRIM_DIR_NAMES]
+    tests = [d for d in tests if not any(p in tests for p in d.parents)]
+    mb = sum(size_mb(d) for d in tests)
+    for d in tests:
+        shutil.rmtree(d)
+    total += mb
+    say(f"  {len(tests)} test folders of packages ({mb:.1f} MB)")
+    mb = trim_qt()
+    total += mb
+    say(f"  Qt modules other than {', '.join(sorted(QT_KEEP))}, with their libraries and plugins ({mb:.1f} MB)")
+    say(f"  {total:.0f} MB left out in all")
+
+
+def unresolved_imports() -> list:
+    """Imports of the stage's binaries that resolve neither inside the stage (by name), nor to a part of Windows
+    (System32, or an API set), nor are allowed by KNOWN_MISSING. The Visual C++ runtime does not count as a part of
+    Windows: vc_runtime_gaps checks it on its own."""
+    names = {f.name.lower() for f in binaries(RUNTIME)}
+    system32 = pathlib.Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+    out = []
+    for f in binaries(RUNTIME):
+        for imp in pe_imports(f):
+            low = imp.lower()
+            if low in names or low in KNOWN_MISSING or low.startswith(("api-ms-win-", "ext-ms-win-")):
+                continue
+            if not VC_RUNTIME.match(low) and (system32 / low).exists():
+                continue
+            out.append(f"{f.relative_to(RUNTIME)} imports {imp}")
+    return out
+
+
+def vc_runtime_gaps() -> list:
+    """Bundled binaries that import a Visual C++ runtime DLL found neither in their own folder, nor next to
+    python.exe (where the loader looks for every module), nor - for PyQt5 and Qt - in PyQt5/Qt5/bin (PyQt5 adds it
+    to the DLL search path), nor, for a name with a hash, among the stage's copies that the packages load themselves.
+    The build machine's System32 would hide such a gap."""
+    names = {f.name.lower() for f in binaries(RUNTIME)}
+    qtbin = RUNTIME / SP / "PyQt5" / "Qt5" / "bin"
+    pyqt = RUNTIME / SP / "PyQt5"
+    gaps = []
+    for f in binaries(RUNTIME):
+        if str(f.relative_to(RUNTIME)).lower().startswith(tuple(KNOWN_VC_GAPS)):
+            continue
+        for imp in pe_imports(f):
+            low = imp.lower()
+            if not VC_RUNTIME.match(low) or low in KNOWN_MISSING:
+                continue
+            here = (f.parent / low).exists() or (RUNTIME / low).exists()
+            qt = pyqt in f.parents and (qtbin / low).exists()
+            hashed = re.search(r"-[0-9a-f]{32}\.dll$", low) and low in names
+            if not (here or qt or hashed):
+                gaps.append(f"{f.relative_to(RUNTIME)} imports {imp}")
+    return gaps
+
+
+def clean_tree() -> None:
+    scripts = RUNTIME / "Scripts"
+    if scripts.exists():                          # shims with the build interpreter's path; nothing uses them
+        shutil.rmtree(scripts)
+    for f in (RUNTIME / SP).glob("*.dist-info/direct_url.json"):
+        record = f.parent / "RECORD"
+        if record.exists():
+            lines = [x for x in record.read_text(encoding="utf-8").splitlines()
+                     if not x.startswith(f"{f.parent.name}/direct_url.json,")]
+            record.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        f.unlink()
+    for f in RUNTIME.rglob("*.pdb"):              # debug symbols of the runtime (about 60 MB), not needed to run
+        f.unlink()
+    trim()
+    bad = unresolved_imports()
+    if bad:
+        raise SystemExit("Binaries of the stage import DLLs that are neither in the stage nor part of Windows "
+                         "(did TRIM or QT_KEEP remove too much?):\n  " + "\n  ".join(bad))
+    say("  every import of every binary resolves inside the stage or to Windows")
+    gaps = vc_runtime_gaps()
+    if gaps:
+        raise SystemExit("Binaries import a Visual C++ runtime DLL that is not in the stage:\n  " + "\n  ".join(gaps))
+    say("  every import of a Visual C++ runtime DLL resolves inside the stage")
+    for d in list(RUNTIME.rglob("__pycache__")):
+        shutil.rmtree(d)
+    say("Compiling every module (unchecked-hash .pyc, file names relative to the runtime)")
+    # -B: the compiling interpreter writes no .pyc of its own imports (they would carry absolute paths); -f: every
+    # file is compiled anew
+    r = subprocess.run([str(c) for c in py("-B", "-m", "compileall", "-q", "-f", "-j", "0", "--invalidation-mode",
+                                           "unchecked-hash", "-s", RUNTIME, RUNTIME / "Lib")],
+                       env=clean_env(), capture_output=True, text=True)
+    failed = [x for x in r.stdout.splitlines() if x.startswith("*** Error compiling")]
+    say(f"  compileall exit code {r.returncode}; {len(failed)} file(s) not compiled" +
+        "".join(f"\n    {x}" for x in failed[:10]))
+
+
+def find_build_paths() -> list:
+    """Staged files that contain this machine's build folder, checkout or home folder (UTF-8 or UTF-16, either
+    slash, any case)."""
+    needles = set()
+    for p in {str(ROOT), str(WORK), str(pathlib.Path.home())}:
+        for v in {p, p.replace("\\", "/"), p.replace("\\", "\\\\")}:
+            needles.add(re.escape(v.encode("utf-8")))
+            needles.add(re.escape(v.encode("utf-16-le")))
+    pattern = re.compile(b"|".join(sorted(needles)), re.I)
+    hits = []
+    for f in STAGE.rglob("*"):
+        if f.is_file() and pattern.search(f.read_bytes()):
+            hits.append(f.relative_to(STAGE))
+    return hits
+
+
+# ---------------------------------------------------------------------------------------------- 5. check
+SKETCH = """\
+import sys
+import MechanicsSketches as ms
+s = ms.create_sketch("smoke test")
+ms.add_beam(s, 0, 0, 300, 0, scale_factor=30)
+ms.add_pinned_support(s, 0, 0, scale_factor=30)
+ms.add_roller_support(s, 300, 0, scale_factor=30)
+ms.add_force(s, 150, 0, angle_deg=90, scale_factor=30, annotation=r"$F_1$")
+ms.add_text(s, 150, -60, "plain text label", fontsize=12)
+ms.save_sketch(s, sys.argv[1])
+"""
+
+# run inside the staged interpreter: renders the labels of a sketch to SVG through the package's own API and lists
+# the DLLs the process has loaded
+LABEL_PROBE = """\
+import ctypes, sys
+from ctypes import wintypes
+import MechanicsSketches as ms
+s = ms.create_sketch("labels")
+ms.add_beam(s, 0, 0, 300, 0, scale_factor=30)
+ms.add_force(s, 150, 0, angle_deg=90, scale_factor=30, annotation=r"$F_1$")
+ms.render(s, filename=sys.argv[1])
+k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+psapi = ctypes.WinDLL("psapi", use_last_error=True)
+mods = (wintypes.HMODULE * 4096)()
+need = wintypes.DWORD()
+proc = k32.GetCurrentProcess()
+psapi.EnumProcessModules.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+psapi.EnumProcessModules(proc, mods, ctypes.sizeof(mods), ctypes.byref(need))
+buf = ctypes.create_unicode_buffer(1024)
+k32.GetModuleFileNameW.argtypes = [wintypes.HMODULE, wintypes.LPWSTR, wintypes.DWORD]
+with open(sys.argv[2], "w", encoding="utf-8") as out:
+    for h in mods[: need.value // ctypes.sizeof(wintypes.HMODULE)]:
+        k32.GetModuleFileNameW(h, buf, 1024)
+        out.write(buf.value + "\\n")
+"""
+
+
+def check_runtime(require_mcp_server: bool) -> str:
+    """Every module of CHECK_IMPORTS imports in the staged interpreter (cwd outside the checkout, -I); MCP_SERVER
+    is imported when it exists."""
+    code = ("import importlib, importlib.util, sys\n"
+            f"for m in {CHECK_IMPORTS!r}:\n"
+            "    importlib.import_module(m)\n"
+            f"spec = importlib.util.find_spec({MCP_SERVER!r})\n"
+            "if spec is None:\n"
+            "    mcp_server = 'missing'\n"
+            "else:\n"
+            f"    mod = importlib.import_module({MCP_SERVER!r})\n"
+            "    if not callable(getattr(mod, 'main', None)):\n"
+            f"        raise SystemExit({MCP_SERVER!r} + ' has no main() (the entry point mechanicssketches-mcp)')\n"
+            "    mcp_server = 'present'\n"
+            "import MechanicsSketches, PyQt5.QtCore, matplotlib, mcp\n"
+            "from importlib.metadata import version\n"
+            "print(sys.version.split()[0], MechanicsSketches.__version__, PyQt5.QtCore.PYQT_VERSION_STR,\n"
+            "      PyQt5.QtCore.QT_VERSION_STR, matplotlib.__version__, version('mcp'), mcp_server)\n"
+            "print(MechanicsSketches.__file__)\n")
+    out = subprocess.run([str(c) for c in py("-B", "-c", code)], env=clean_env(minimal_path=True),
+                         capture_output=True, text=True, cwd=WORK)
+    if out.returncode != 0:
+        raise SystemExit(f"The staged runtime fails the import check:\n{out.stdout}\n{out.stderr}")
+    first, location = out.stdout.strip().splitlines()[-2:]
+    pyv, msv, pyqt, qt, mpl, mcpv, mcp_server = first.split()
+    say(f"  Python {pyv}, MechanicsSketches {msv}, PyQt5 {pyqt} (Qt {qt}), matplotlib {mpl}, mcp {mcpv}: all of "
+        f"{len(CHECK_IMPORTS)} modules import")
+    if not pathlib.Path(location).resolve().is_relative_to(RUNTIME.resolve()):
+        raise SystemExit(f"MechanicsSketches was imported from {location}, not from the stage.")
+    if msv != version():
+        raise SystemExit(f"The staged package reports version {msv}, the checkout {version()}.")
+    if mcp_server == "missing":
+        text = f"{MCP_SERVER} is not in the checkout: the installation has no MCP server yet"
+        if require_mcp_server:
+            raise SystemExit(f"{text} (--require-mcp-server).")
+        say(f"  WARNING: {text}.")
+    else:
+        say(f"  {MCP_SERVER} imports and has main()")
+    return msv
+
+
+def smoke_test(require_typeset_labels: bool) -> None:
+    """The editor as the shortcuts start it (python -I -m MechanicsSketches.app), with its --smoke-test: offscreen,
+    it opens a sketch that the staged package wrote and exports it to PDF; then without a file. PATH holds only
+    Windows' own folders (no TeX, no typst, no other Python or Qt); matplotlib's cache is a new folder."""
+    d = WORK / "smoke"
+    if d.exists():
+        shutil.rmtree(d)
+    d.mkdir(parents=True)
+    env = clean_env(minimal_path=True)
+    env["MPLCONFIGDIR"] = str(d / "matplotlib")
+    (d / "make_sketch.py").write_text(SKETCH, encoding="utf-8")
+    run(py(d / "make_sketch.py", d / "sketch.msketch"), env=env, cwd=d)
+    for args, pdf in (([d / "sketch.msketch"], d / "sketch.pdf"), ([], d / "empty.pdf")):
+        r = subprocess.run([str(c) for c in py("-m", "MechanicsSketches.app", *args, "--smoke-test", pdf)],
+                           env=env, cwd=d, capture_output=True, text=True, timeout=300)
+        ok = r.returncode == 0 and pdf.exists() and pdf.read_bytes()[:5] == b"%PDF-" and pdf.stat().st_size > 500
+        if not ok:
+            raise SystemExit(f"The editor's smoke test failed (exit code {r.returncode}, {pdf.name} "
+                             f"{pdf.stat().st_size if pdf.exists() else 'missing'}):\n{r.stdout}\n{r.stderr}")
+        say(f"  editor --smoke-test {' '.join(a.name for a in args) or '(no file)'}: exit 0, "
+            f"{pdf.name} {pdf.stat().st_size:,} bytes")
+    (d / "probe.py").write_text(LABEL_PROBE, encoding="utf-8")
+    r = subprocess.run([str(c) for c in py(d / "probe.py", d / "labels.svg", d / "modules.txt")], env=env, cwd=d,
+                       capture_output=True, text=True, timeout=300)
+    if r.returncode != 0:
+        raise SystemExit(f"The label probe failed:\n{r.stdout}\n{r.stderr}")
+    sysroot = pathlib.Path(os.environ.get("SystemRoot", r"C:\Windows")).resolve()
+    foreign, vc = [], []
+    for line in (d / "modules.txt").read_text(encoding="utf-8").splitlines():
+        p = pathlib.Path(line).resolve()
+        if p.is_relative_to(RUNTIME.resolve()):
+            continue
+        if p.is_relative_to(sysroot) and not VC_RUNTIME.match(p.name):
+            continue
+        (vc if VC_RUNTIME.match(p.name) else foreign).append(line)
+    if foreign or vc:
+        raise SystemExit("The editor loaded DLLs from outside the installation and Windows (or a Visual C++ runtime "
+                         "from the system):\n  " + "\n  ".join(foreign + vc))
+    n = len((d / "modules.txt").read_text(encoding="utf-8").splitlines())
+    say(f"  all {n} DLLs of the rendering process come from the stage or from Windows (no Visual C++ runtime of the "
+        "system)")
+    svg = (d / "labels.svg").read_text(encoding="utf-8", errors="replace")
+    if "$F_1$" in svg:
+        text = ("the label $F_1$ is NOT typeset without TeX: the default text mode (auto -> mpl_latex) needs a LaTeX "
+                "installation and otherwise shows the raw text; see installer/README.md, Known limitations")
+        if require_typeset_labels:
+            raise SystemExit(f"{text} (--require-typeset-labels).\n{r.stderr[-2000:]}")
+        say(f"  WARNING: {text}.")
+    else:
+        say("  the label $F_1$ is typeset (vector paths) without TeX and typst")
+
+
+# ---------------------------------------------------------------------------------------------- 6. licences
+def distributions() -> list:
+    out = []
+    for d in sorted((RUNTIME / SP).glob("*.dist-info")):
+        meta = email.parser.Parser().parsestr((d / "METADATA").read_text(encoding="utf-8", errors="replace"))
+        out.append({"name": meta["Name"], "version": meta["Version"], "meta": meta, "dir": d})
+    return out
+
+
+def locked_versions() -> dict:
+    return {norm(line.split("==")[0]): line.split("==")[1].split()[0]
+            for line in LOCK.read_text(encoding="utf-8").splitlines() if "==" in line and not line.startswith("#")}
+
+
+def unlocked() -> list:
+    """Installed distributions that are not in requirements.lock (pip comes with the runtime, MechanicsSketches is
+    the checkout)."""
+    pinned = locked_versions()
+    return [f"{d['name']} {d['version']}" for d in distributions()
+            if pinned.get(norm(d["name"])) != d["version"] and norm(d["name"]) not in {"pip", "mechanicssketches"}]
+
+
+def native_key(f: pathlib.Path) -> str:
+    return re.sub(r"-[0-9a-f]{32}\.dll$", "-<h>.dll", str(f.relative_to(RUNTIME)).lower())
+
+
+def uncovered_native() -> tuple:
+    """(DLLs that NATIVE_COVERAGE does not list, listed DLLs that are missing, .pyd files in no RECORD)."""
+    found = {native_key(f) for f in RUNTIME.rglob("*.dll")}
+    recorded = set()
+    for rec in (RUNTIME / SP).glob("*.dist-info/RECORD"):
+        for line in rec.read_text(encoding="utf-8").splitlines():
+            recorded.add(line.split(",")[0].replace("/", "\\").lower())
+    stray = [str(f.relative_to(RUNTIME)) for f in RUNTIME.rglob("*.pyd")
+             if not str(f.relative_to(RUNTIME)).lower().startswith("dlls\\")
+             and str(f.relative_to(RUNTIME / SP)).lower() not in recorded]
+    return sorted(found - NATIVE_COVERAGE.keys()), sorted(NATIVE_COVERAGE.keys() - found), stray
+
+
+def vc_versions() -> str:
+    """File versions of the Microsoft runtime files (Windows' version resource)."""
+    out = []
+    for f in sorted(RUNTIME.rglob("*.dll")):
+        if not VC_RUNTIME.match(f.name):
+            continue
+        b = f.read_bytes()
+        i = b.find(b"\xbd\x04\xef\xfe")                    # VS_FIXEDFILEINFO signature
+        if i < 0:
+            out.append(f"{f.relative_to(RUNTIME)} (no version resource)")
+            continue
+        ms, ls = int.from_bytes(b[i + 8:i + 12], "little"), int.from_bytes(b[i + 12:i + 16], "little")
+        out.append(f"{f.relative_to(RUNTIME)} {ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}")
+    return "\n    ".join(out)
+
+
+def licence_of(meta) -> str:
+    if meta["License-Expression"]:
+        return meta["License-Expression"].strip()
+    classifiers = [c.split("::")[-1].strip() for c in meta.get_all("Classifier") or [] if c.startswith("License ::")]
+    text = (meta["License"] or "").strip()
+    short = text.splitlines()[0][:100] if text and len(text) < 200 else ""
+    return "; ".join(x for x in [short, *classifiers] if x) or "see the licence text below"
+
+
+def licence_files(d: pathlib.Path, meta) -> list:
+    files = []
+    for name in meta.get_all("License-File") or []:
+        for f in (d / "licenses" / name, d / name):
+            if f.is_file() and f not in files:
+                files.append(f)
+    for f in sorted(d.rglob("*")):
+        if f.is_file() and LICENCE_NAMES.match(f.name) and f not in files:
+            files.append(f)
+    return files
+
+
+def write_licences(out: pathlib.Path, v: str) -> int:
+    rule = "=" * 100
+    python_licence = RUNTIME / "LICENSE.txt"
+    if not python_licence.is_file():
+        raise SystemExit(f"No licence file of Python in the runtime ({python_licence}).")
+    ptext = python_licence.read_text(encoding="utf-8", errors="replace")
+    # the PSF licence, the terms of Tcl/Tk (by their copyright holders), bzip2 and Microsoft's conditions
+    for word in ("PYTHON SOFTWARE FOUNDATION LICENSE", "Scriptics Corporation", "bzip2", "Microsoft Distributable Code"):
+        if word not in ptext:
+            raise SystemExit(f"Python's LICENSE.txt no longer mentions {word!r}: check the licence notes.")
+    index = [f"Python {PYTHON['version']} (python-build-standalone {PYTHON['release']})  PSF-2.0; with Tcl/Tk, bzip2 "
+             "and Microsoft's conditions for its runtime files",
+             "Libraries compiled into Python, Qt 5.15.2 and the code it contains, the Microsoft runtime files  see the "
+             "second part"]
+    parts = [f"{rule}\nPython {PYTHON['version']}, built by python-build-standalone "
+             f"(github.com/astral-sh/python-build-standalone, release {PYTHON['release']})\n{rule}\n"
+             "The licence file the runtime ships (runtime/LICENSE.txt): the PSF licence and Python's history, the "
+             "terms of Tcl/Tk and bzip2, and Microsoft's conditions for its runtime files. The other libraries "
+             "compiled into Python (OpenSSL, libffi, expat, libmpdec, zlib and more) follow in the second part.\n\n"
+             + ptext,
+             f"{rule}\nSecond part: native libraries (installer/third_party_native.txt of the source)\n{rule}\n"
+             + NATIVE.read_text(encoding="utf-8")]
+    n = 0
+    for d in distributions():
+        n += 1
+        meta = d["meta"]
+        lic = licence_of(meta)
+        urls = [meta["Home-page"]] + [u.split(",", 1)[-1].strip() for u in meta.get_all("Project-URL") or []]
+        url = next((u for u in urls if u), "")
+        index.append(f"{d['name']} {d['version']}  {lic}")
+        head = f"{rule}\n{d['name']} {d['version']}\nLicence: {lic}" + (f"\nHome: {url}" if url else "") + f"\n{rule}\n"
+        files = licence_files(d["dir"], meta)
+        body = "\n\n".join(f"--- {f.relative_to(d['dir'])} ---\n" + f.read_text(encoding="utf-8", errors="replace")
+                           for f in files)
+        if norm(d["name"]) == "pyqt5" and not files:
+            body = ("PyQt5 is licensed under the GNU General Public License version 3 (GPL v3), whose full text is "
+                    "in the section PyQt5_Qt5 of this file (the wheel of PyQt5 itself carries no licence file). "
+                    "See THIRD_PARTY_NOTICES.txt.")
+        elif not files:
+            body = (meta["License"] or "").strip() or "(No licence text is included in the distribution; see its home page.)"
+        parts.append(head + body)
+    header = (f"MechanicsSketches {v} for Windows: third-party software\n\n"
+              "The installation contains the following software besides MechanicsSketches itself (whose licence is "
+              "in LICENSE.txt;\nTHIRD_PARTY_NOTICES.txt explains the licence of the installation as a whole). Each "
+              "part keeps its own licence; the texts\nfollow the list: first Python, then the native libraries that "
+              "the packages' own metadata does not cover,\nthen every Python distribution with the licence files it "
+              "ships. Generated when the installer was built.\n\n"
+              + "\n".join(f"  {x}" for x in index) + "\n\n")
+    text = header + "\n\n".join(p.rstrip() for p in parts) + "\n"
+    out.write_text(text.replace("\r\n", "\n"), encoding="utf-8", newline="\r\n")
+    return n
+
+
+def notice_values(v: str, src: dict) -> dict:
+    pinned = locked_versions()
+    if src["commit"] is None:
+        source = "built from a copy that is not a git checkout"
+    else:
+        source = f"commit {src['commit']}" + (" with uncommitted changes" if src["dirty"] else "")
+    return {"version": v, "source": source, "repo": REPO_URL, "pyqt5": pinned["pyqt5"],
+            "pyqt5_sip": pinned["pyqt5-sip"], "pyqt5_qt5": pinned["pyqt5-qt5"], "python": PYTHON["version"]}
+
+
+def write_notes(v: str, src: dict) -> None:
+    licence = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    (STAGE / "LICENSE.txt").write_text(licence, encoding="utf-8", newline="\r\n")
+    notices = NOTICES.read_text(encoding="utf-8").format(**notice_values(v, src))
+    (STAGE / "THIRD_PARTY_NOTICES.txt").write_text(notices, encoding="utf-8", newline="\r\n")
+    # the wizard's page before the installation (InfoBeforeFile): the notice, then the MIT licence of the package
+    (WORK / "INFO_PAGE.txt").write_text(
+        notices.rstrip() + "\n\n" + "-" * 70 + "\nLICENSE.txt (MechanicsSketches)\n\n" + licence,
+        encoding="utf-8", newline="\r\n")
+    shutil.copy2(ICON, STAGE / "mechanicssketches.ico")
+    (STAGE / MARKER).write_text(
+        f"This folder is an installation of MechanicsSketches (AppId {APP_ID}).\n"
+        "Its installer and uninstaller recognise the folder by this file; they replace and remove only the folder "
+        "runtime and the files they installed.\n", encoding="utf-8", newline="\r\n")
+    (STAGE / "BUILD_INFO.txt").write_text(
+        f"MechanicsSketches {v}\n"
+        f"Source: {REPO_URL}, {notice_values(v, src)['source']}\n"
+        f"Python: CPython {PYTHON['version']}, python-build-standalone release {PYTHON['release']} "
+        f"({PYTHON['file']}, SHA-256 {PYTHON['sha256']})\n"
+        f"Packages: installer/requirements.lock, SHA-256 {sha256(LOCK)}\n"
+        "Left out of the packages (installer/build_installer.py: TRIM, TRIM_DIR_NAMES, QT_KEEP): "
+        + "; ".join(sorted(TRIM)) + "; every folder named " + ", ".join(sorted(TRIM_DIR_NAMES))
+        + "; the PyQt5 modules other than " + ", ".join(sorted(QT_KEEP))
+        + " with the Qt libraries and plugins only they need. No file was changed.\n",
+        encoding="utf-8", newline="\r\n")
+
+
+def stage(src: dict, require_mcp_server: bool, require_typeset_labels: bool) -> None:
+    v = version()
+    unpack_python(fetch_python())
+    wheel = build_wheel()
+    install_packages(wheel)
+    clean_tree()
+    say("Checking the staged runtime")
+    check_runtime(require_mcp_server)
+    smoke_test(require_typeset_labels)
+    extra = unlocked()
+    if extra:
+        raise SystemExit("Installed distributions not fixed by requirements.lock: " + ", ".join(extra))
+    say("  every distribution as in requirements.lock")
+    new, missing, stray = uncovered_native()
+    if new or stray:
+        raise SystemExit("Native code without a checked licence (NATIVE_COVERAGE, third_party_native.txt):\n  "
+                         + "\n  ".join(new + [f"{p} (in no RECORD)" for p in stray]))
+    if missing:
+        raise SystemExit("NATIVE_COVERAGE lists DLLs that the stage does not have (update it):\n  "
+                         + "\n  ".join(missing))
+    n_pyd = len(list(RUNTIME.rglob("*.pyd")))
+    say(f"  every .dll of the runtime is one of the {len(NATIVE_COVERAGE)} listed in NATIVE_COVERAGE; the {n_pyd} "
+        ".pyd files are extension modules of Python (DLLs\\) or of a distribution whose RECORD lists them")
+    say(f"  Microsoft runtime files:\n    {vc_versions()}")
+    write_notes(v, src)
+    n = write_licences(STAGE / "THIRD_PARTY_LICENSES.txt", v)
+    say(f"THIRD_PARTY_LICENSES.txt: Python, the native libraries and {n} distributions; THIRD_PARTY_NOTICES.txt")
+    hits = find_build_paths()
+    if hits:
+        raise SystemExit("Staged files contain a path of this machine:\n  " + "\n  ".join(map(str, hits[:50])))
+    files = [f for f in STAGE.rglob("*") if f.is_file()]
+    say(f"Staged: {len(files):,} files, {sum(f.stat().st_size for f in files) / 1e6:,.0f} MB, no path of this "
+        f"machine in them")
+
+
+# ---------------------------------------------------------------------------------------------- 7. Inno Setup
+def find_iscc(given: str | None) -> pathlib.Path:
+    candidates = [given, os.environ.get("ISCC"), shutil.which("ISCC"), shutil.which("iscc")]
+    for var in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+        base = os.environ.get(var)
+        if base:
+            sub = "Programs/Inno Setup 6" if var == "LOCALAPPDATA" else "Inno Setup 6"
+            candidates.append(str(pathlib.Path(base) / sub / "ISCC.exe"))
+    for c in candidates:
+        if c and pathlib.Path(c).is_file():
+            return pathlib.Path(c)
+    raise SystemExit("ISCC.exe (Inno Setup 6) not found: pass --iscc, set ISCC, or put it on the PATH.")
+
+
+def compile_installer(iscc: pathlib.Path) -> pathlib.Path:
+    v = version()
+    DIST.mkdir(parents=True, exist_ok=True)
+    target = DIST / f"MechanicsSketches-Setup-{v}.exe"
+    if target.exists():
+        target.unlink()
+    say(f"Compiling the installer with {iscc} (a few minutes)")
+    subprocess.run([str(iscc), "/Qp", f"/DAppVersion={v}", f"/DVersionNumeric={numeric(v)}", f"/DStageDir={STAGE}",
+                    f"/DRepoDir={ROOT}", f"/DOutputDir={DIST}", f"/DInfoPage={WORK / 'INFO_PAGE.txt'}", str(ISS)],
+                   check=True)
+    if not target.exists():
+        raise SystemExit(f"ISCC finished but {target} is missing.")
+    say(f"\nInstaller: {target}\n  {target.stat().st_size:,} bytes, SHA-256 {sha256(target)}")
+    return target
+
+
+def fetch_sources() -> list:
+    """The source archives of sources.lock into dist/sources (hash-checked); returns their paths."""
+    say("Source archives of the copyleft packages (sources.lock)")
+    out = []
+    for line in SOURCES_LOCK.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        _, url, digest = line.split()
+        cached = download(url, DOWNLOADS / "sources" / url.rsplit("/", 1)[1], digest)
+        target = DIST / "sources" / cached.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(cached, target)
+        out.append(target)
+    return out
+
+
+def write_sums(files: list) -> pathlib.Path:
+    sums = DIST / "SHA256SUMS.txt"
+    sums.write_text("".join(f"{sha256(f)}  {f.relative_to(DIST).as_posix()}\n" for f in files), encoding="utf-8",
+                    newline="\n")
+    say(f"{sums}:\n  " + sums.read_text(encoding="utf-8").strip().replace("\n", "\n  "))
+    return sums
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Build MechanicsSketches-Setup-<version>.exe (see the docstring).")
+    ap.add_argument("--work-dir", help=f"work folder (default: the environment variable {ENV_WORK}, else "
+                                       "build/installer in the checkout); the Setup lands in its dist/")
+    ap.add_argument("--iscc", help="path of ISCC.exe (Inno Setup 6); else ISCC, the PATH, the usual folders")
+    ap.add_argument("--stage-only", action="store_true", help="stage <work>/stage and stop")
+    ap.add_argument("--skip-stage", action="store_true", help="compile the installer from the existing stage")
+    ap.add_argument("--allow-dirty", action="store_true",
+                    help="build from a working tree with uncommitted changes (BUILD_INFO.txt says so)")
+    ap.add_argument("--allow-synced-work-dir", action="store_true",
+                    help="build even in a folder that a Nextcloud/ownCloud client synchronises")
+    ap.add_argument("--require-mcp-server", action="store_true",
+                    help=f"stop when {MCP_SERVER} is missing (instead of a warning)")
+    ap.add_argument("--require-typeset-labels", action="store_true",
+                    help="stop when LaTeX labels are not typeset without TeX (instead of a warning)")
+    ap.add_argument("--lock", action="store_true",
+                    help="write requirements.lock, build-requirements.lock and sources.lock anew, then stop")
+    args = ap.parse_args(argv)
+    if sys.platform != "win32":
+        raise SystemExit("The installer is built on Windows.")
+    started = time.monotonic()
+    set_work_dir(args.work_dir)
+    check_work_dir(args.allow_synced_work_dir)
+    if args.lock:
+        make_locks()
+        return
+    src = check_source(args.allow_dirty)
+    iscc = None if args.stage_only else find_iscc(args.iscc)     # fail early, before the long steps
+    if not args.skip_stage:
+        stage(src, args.require_mcp_server, args.require_typeset_labels)
+    elif not (RUNTIME / "pythonw.exe").exists():
+        raise SystemExit(f"No stage in {STAGE}: run without --skip-stage first.")
+    if not args.stage_only:
+        if not (WORK / "INFO_PAGE.txt").exists():
+            write_notes(version(), src)
+        setup = compile_installer(iscc)
+        write_sums([setup, *fetch_sources()])
+    say(f"Done in {(time.monotonic() - started) / 60:.1f} minutes.")
+
+
+if __name__ == "__main__":
+    main()
