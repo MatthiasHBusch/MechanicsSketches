@@ -34,24 +34,6 @@ def _setup_headless_qt():
 
 _setup_headless_qt()
 
-
-def _setup_editor_start():
-    """When this process IS the editor (``-m MechanicsSketches.app`` or the gui
-    script), keep matplotlib's font cache in the editor's data folder (which the
-    uninstaller removes) instead of ``~/.matplotlib``. Must run before the
-    import of matplotlib below; library use is not affected."""
-    argv = list(getattr(sys, "orig_argv", None) or [])
-    editor = any(a == "-m" and argv[i + 1] == "MechanicsSketches.app"
-                 for i, a in enumerate(argv[:-1]))
-    exe = os.path.basename(sys.argv[0]).lower() if sys.argv and sys.argv[0] else ""
-    editor = editor or (exe.startswith("mechanicssketches") and "mcp" not in exe)
-    if editor and "MPLCONFIGDIR" not in os.environ:
-        from .platform_util import app_data_dir
-        os.environ["MPLCONFIGDIR"] = os.path.join(app_data_dir(), "matplotlib")
-
-
-_setup_editor_start()
-
 # =============================================================================
 # Package Exports
 # =============================================================================

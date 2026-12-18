@@ -13,6 +13,7 @@ settings (:mod:`.settings`).
 """
 
 import base64
+import logging
 import os
 
 from PyQt5.QtCore import QByteArray, QSize, Qt, QTimer, QUrl
@@ -40,6 +41,7 @@ from .tree_panel import ObjectTree
 from .view import SketchView
 
 APP_TITLE = "MechanicsSketches"
+log = logging.getLogger("MechanicsSketches.editor")
 
 
 def icon_path():
@@ -103,7 +105,7 @@ class MainWindow(QMainWindow, HostBase):
         v.zoomChanged.connect(self._zoom_changed)
         v.contextMenuRequested.connect(self._canvas_menu)
         v.fileDropped.connect(self.open_path)
-        v.elementDropped.connect(self.place_at)
+        v.elementDropped.connect(self._element_dropped)
         self.setAcceptDrops(True)
 
         self._restore_layout()
@@ -384,12 +386,19 @@ class MainWindow(QMainWindow, HostBase):
             return
         try:
             bridge = factory(self)
-            bridge.start()
-            self.bridge = bridge
         except ImportError as exc:
             self.bridge_error = f"the agent bridge module is not installed ({exc})"
+            return
         except Exception as exc:  # noqa: BLE001 - the editor must work without agents
             self.bridge_error = f"{type(exc).__name__}: {exc}"
+            return
+        self.bridge = bridge
+        try:
+            bridge.start()
+        except Exception as exc:  # noqa: BLE001
+            self.bridge_error = f"{type(exc).__name__}: {exc}"
+        if getattr(bridge, "error", None):          # start() failed (it does not raise)
+            self.bridge_error = str(bridge.error)
 
     # ============================================================ status
     def _set_msg(self, text, error):
@@ -511,6 +520,14 @@ class MainWindow(QMainWindow, HostBase):
         x, y, _k = self.snapper.snap(c.x(), c.y(), self.view.scale_factor)
         return self.place_at(element, x, y)
 
+    def _element_dropped(self, element, x, y):
+        """An element dragged from the library: snapped like a click with the tool."""
+        x, y, _k = self.snapper.snap(x, y, self.view.scale_factor)
+        oid = self.place_at(element, x, y)
+        if oid:
+            self.core.set_selection([oid])
+        return oid
+
     def focus_properties(self, param=None):
         self.dock_props.show()
         self.dock_props.raise_()
@@ -532,6 +549,18 @@ class MainWindow(QMainWindow, HostBase):
             self.tool.cancel()
         self._paste_count = 0
         autosave.remove()
+        self._file_changed_for_agents()
+
+    def _file_changed_for_agents(self):
+        """Tell the bridge that the open file changed (its discovery file names
+        it). The bridge refreshes that file on every agent request anyway; this
+        uses a public ``refresh_discovery()`` if the bridge offers one."""
+        refresh = getattr(self.bridge, "refresh_discovery", None)
+        if callable(refresh):
+            try:
+                refresh()
+            except Exception as exc:  # noqa: BLE001 - never break open/save for this
+                log.warning("agent discovery file not refreshed: %s", exc)
 
     def _selection_changed(self):
         self._update_actions()
@@ -799,6 +828,7 @@ class MainWindow(QMainWindow, HostBase):
         self.settings.set("last_dir", os.path.dirname(path))
         self._update_title()
         autosave.remove()
+        self._file_changed_for_agents()
         self.show_status(tr("Saved %s") % path)
 
     def export_dialog(self):

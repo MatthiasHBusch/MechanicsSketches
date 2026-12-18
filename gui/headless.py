@@ -5,6 +5,16 @@ selection, marks, notes, a virtual viewport, pictures, save and export - on
 an offscreen scene. Used by the MCP server when no editor window is open and
 by integration tests. No Qt event loop is needed.
 
+Threading: like any Qt object the host must be used on ONE thread, the one
+that created it (and the QApplication). Behind the agent bridge, whose
+connection threads call the host, pass a :class:`MainThreadInvoker`::
+
+    host = HeadlessHost(SketchDocument.load(path))
+    invoke = MainThreadInvoker()                   # created on the host's thread
+    bridge = create_bridge(host, invoke=invoke)
+    bridge.start()
+    invoke.serve(stop_event)                       # runs the bridge's calls here
+
 Example:
     >>> from MechanicsSketches.gui.headless import HeadlessHost
     >>> host = HeadlessHost()
@@ -16,9 +26,61 @@ Example:
     (600, b'\\x89PNG')
 """
 
+import queue
+import threading
+
 from .core import EditorCore
 from .host import HostBase
 from .qtutil import ensure_qapp
+
+
+class MainThreadInvoker:
+    """``invoke(fn)`` for ``create_bridge(host, invoke=...)`` without a Qt event loop.
+
+    Calls from other threads are queued and run on the thread that created the
+    invoker when it calls :meth:`serve` or :meth:`process`; the caller waits
+    for the result (or the exception). Calls from that thread itself run at once.
+    """
+
+    def __init__(self):
+        self._ident = threading.get_ident()
+        self._jobs = queue.Queue()
+
+    def __call__(self, fn):
+        if threading.get_ident() == self._ident:
+            return fn()
+        job = {"fn": fn, "done": threading.Event()}
+        self._jobs.put(job)
+        job["done"].wait()
+        if "error" in job:
+            raise job["error"]
+        return job.get("result")
+
+    def process(self, timeout=0.0):
+        """Run the queued calls; wait up to ``timeout`` seconds for the first one.
+
+        Returns the number of calls run.
+        """
+        n = 0
+        block = timeout > 0
+        while True:
+            try:
+                job = self._jobs.get(block=block, timeout=timeout if block else None)
+            except queue.Empty:
+                return n
+            block = False
+            try:
+                job["result"] = job["fn"]()
+            except BaseException as exc:  # noqa: BLE001 - handed to the waiting thread
+                job["error"] = exc
+            finally:
+                job["done"].set()
+            n += 1
+
+    def serve(self, stop=None, poll=0.1):
+        """Run calls until ``stop`` (a threading.Event) is set (forever if None)."""
+        while stop is None or not stop.is_set():
+            self.process(timeout=poll)
 
 
 class HeadlessHost(HostBase):

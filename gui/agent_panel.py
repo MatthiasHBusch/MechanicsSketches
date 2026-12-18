@@ -174,6 +174,12 @@ class AgentPanel(QScrollArea):
         self.refresh_all()
 
     # -------------------------------------------------------------- refresh
+    def _bridge_error(self):
+        """Why a created bridge is not listening (its ``error`` attribute), or ''."""
+        if self.bridge is None:
+            return ""
+        return str(getattr(self.bridge, "error", None) or self.unavailable or "")
+
     def refresh_all(self):
         available = self.bridge is not None
         self.level_box.setEnabled(available)
@@ -224,8 +230,13 @@ class AgentPanel(QScrollArea):
         else:
             self.agents_label.setText(tr("No agent connected."))
         if self.bridge is not None:
-            self.status.setText(tr("Agent connected: %s") % ", ".join(
-                a.get("name", "?") for a in agents) if agents else tr("No agent connected."))
+            err = self._bridge_error()
+            if err:
+                self.status.setText("<span style='color:#a00'>" + tr(
+                    "Agents cannot connect: %s") % err + "</span>")
+            else:
+                self.status.setText(tr("Agent connected: %s") % ", ".join(
+                    a.get("name", "?") for a in agents) if agents else tr("No agent connected."))
         self.agentsChanged.emit([a.get("name", "?") for a in agents])
 
     def _refresh_activity(self):

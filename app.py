@@ -41,6 +41,15 @@ def _real_display():
             del os.environ["QT_QPA_FONTDIR"]
 
 
+def _matplotlib_home():
+    """Keep matplotlib's font cache in the editor's data folder (which the
+    uninstaller removes) instead of ~/.matplotlib. Only for the editor process;
+    importing the package does not load matplotlib, so this is early enough."""
+    if "MPLCONFIGDIR" not in os.environ and "matplotlib" not in sys.modules:
+        from .platform_util import app_data_dir
+        os.environ["MPLCONFIGDIR"] = os.path.join(app_data_dir(), "matplotlib")
+
+
 def _set_app_user_model_id():
     """Windows: group the window under the shortcut's icon in the taskbar."""
     if sys.platform != "win32":
@@ -87,6 +96,7 @@ def _smoke_test(args):
 def main(argv=None):
     """Start the editor. Returns the process exit code."""
     args = _parse(sys.argv[1:] if argv is None else argv)
+    _matplotlib_home()
 
     if args.smoke_test:
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
