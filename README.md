@@ -245,6 +245,7 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_visual_benchmarks.py -v
 | Pressure symbol (Druck) | `add_pressure()` | n radial arrows around a central label; (cx, cy) = centre. |
 | **Internal forces & stresses** | | |
 | Internal forces at a cut (Schnittgrößen) | `add_cut_forces()` | N, Q, M arrows at a cut face (positive by the German convention, z down); (cx, cy) = centre of the face, angle = beam axis. |
+| Internal-force diagram (Schnittgrößenverlauf) | `add_internal_force_diagram()` | One field of an N, Q, M (or w, sigma, tau) diagram over the axis A->B: hatched, with circled signs and value labels; positive values on the right of A->B (below a member drawn left to right). Fields side by side give jumps. |
 | Plane stress element (Spannungselement) | `add_stress_element()` | Square element with sigma_x, sigma_y (normal) and tau_xy (shear) arrows, rotatable. |
 | **Springs & dampers** | | |
 | Spring (Feder) | `add_spring()` | Linear spring (zigzag or helix) from A to B with straight leads. |
@@ -275,7 +276,8 @@ All elements take `color` and `linewidth_scale`; most take the label parameters
 `annotation`, `fontsize_scale`, `fontsize`, `offsetx`, `offsety`, `rotate_annotation`.
 The complete, always-current list with every parameter, unit and default comes from
 the registry: `from MechanicsSketches import registry; registry.catalogue()`.
-`python examples/gallery.py gallery.png` renders all of them on one sheet.
+`python examples/gallery.py gallery.png` renders all of them on one sheet;
+`python examples/gallery_context.py context.png` shows the newer ones in small realistic scenes.
 
 ## OpenClaw Integration
 
