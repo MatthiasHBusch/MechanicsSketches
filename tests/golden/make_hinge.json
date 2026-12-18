@@ -1,0 +1,28 @@
+{
+"default": [
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 7,
+"linestyle": "solid",
+"lw": 0.05,
+"r": 0.4,
+"type": "circle",
+"x": 0.0,
+"y": 0.0
+}
+],
+"scaled": [
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 7,
+"linestyle": "solid",
+"lw": 0.6,
+"r": 4.8,
+"type": "circle",
+"x": 150.0,
+"y": 10.0
+}
+]
+}

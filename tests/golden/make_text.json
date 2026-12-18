@@ -1,0 +1,32 @@
+{
+"default": [
+{
+"color": "black",
+"fontsize": 75,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$F$",
+"type": "text",
+"va": "center",
+"x": 1.0,
+"y": 2.0
+}
+],
+"styled": [
+{
+"color": "red",
+"fontsize": 20,
+"ha": "left",
+"l": 11,
+"render_mode": "qt",
+"rotation": 30,
+"text": "abc",
+"type": "text",
+"va": "bottom",
+"x": 0.0,
+"y": 0.0
+}
+]
+}

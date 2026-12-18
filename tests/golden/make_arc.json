@@ -1,0 +1,34 @@
+{
+"default": [
+{
+"angle": 0.0,
+"edgecolor": "black",
+"height": 4.0,
+"l": 5,
+"linestyle": "solid",
+"lw": 1.0,
+"theta1": 0.0,
+"theta2": 90.0,
+"type": "arc",
+"width": 4.0,
+"x": 0.0,
+"y": 0.0
+}
+],
+"ellipse": [
+{
+"angle": 25.0,
+"edgecolor": "black",
+"height": 2.0,
+"l": 5,
+"linestyle": "dotted",
+"lw": 0.5,
+"theta1": -30.0,
+"theta2": 200.0,
+"type": "arc",
+"width": 6.0,
+"x": 1.0,
+"y": 1.0
+}
+]
+}

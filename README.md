@@ -12,6 +12,10 @@ A Python library for creating and rendering technical sketches for engineering m
 - **Graphical editor** — Interactive PyQt5 editor with drawing tools, component library, and property editing *(beta)*
 - **Transformations** — Translate, rotate, and scale any primitive or group (non-destructive)
 - **JSON serialization** — Save and load sketches as JSON files
+- **Editing layer** — `registry` (every element and parameter with kind, default, unit),
+  `SketchDocument` (stable ids, atomic operations, undo/redo, change events, `.msketch` files)
+  and `to_python` / `from_python` / `run_script` (lossless sketch ⇄ script round trip);
+  see [docs_document_api.md](docs_document_api.md)
 - **OpenClaw AgentSkill** — Let AI agents generate sketches autonomously via the bundled [OpenClaw](https://openclaw.ai) skill
 
 ## Installation
@@ -168,27 +172,73 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_visual_benchmarks.py -v
 
 | Component | Function | Description |
 |-----------|----------|-------------|
-| Pinned support | `add_pinned_support()` | Triangle with hatching (Festlager) |
-| Roller support | `add_roller_support()` | Support with sliding gap (Loslager) |
-| Fixed support | `add_fixed_support()` | Wall with hatching (Einspannung) |
-| Hinge | `add_hinge()` | Joint circle (Gelenk) |
-| Beam | `add_beam()` | Rectangular beam between two points |
-| Truss | `add_truss()` | Line member between two points |
-| Force | `add_force()` | Arrow with optional annotation |
-| Moment | `add_moment()` | Curved arrow with optional annotation |
-| Moment arrow | `add_moment_arrow()` | Straight arrow with double arrowhead (>>) |
-| Distributed load | `add_distributed_load()` | Multiple arrows with connecting line, supports variable distributions |
-| Dimension | `add_dimension_arrow()` | Double-headed measuring arrow |
-| Thickness | `add_dimension_thickness()` | Inward-pointing dimension |
-| Coord. system | `add_coordinate_system()` | x-y-z axis indicator |
-| Spring | `add_spring()` | Linear tension/compression spring A→B (zigzag or helix) |
-| Torsion spring | `add_torsion_spring()` | Spiral torsion spring around a point (Drehfeder) |
-| Hatching | `add_ground_hatching()` / `add_wall_hatching()` | Free-standing hatching in support style |
-| Angle arc | `add_angle_arc()` | Angle annotation with arrowhead and label |
-| Right angle | `add_right_angle_marker()` | Right-angle corner symbol |
-| Leader line | `add_leader_line()` | Pointer line (straight / squiggle / bezier) |
+| **Supports** | | |
+| Pinned support (Festlager) | `add_pinned_support()` | Triangle with hinge circle and hatched ground; (cx, cy) = hinge point; angle 0 = below a horizontal beam. |
+| Roller support (Loslager) | `add_roller_support()` | Pinned support with sliding gap above the ground; (cx, cy) = hinge point; angle 0 = below a horizontal beam. |
+| Fixed support (Einspannung) | `add_fixed_support()` | Clamped wall with hatching; (cx, cy) = where the beam meets the wall; angle 0 = vertical wall, hatching on the left, beam to the right. |
+| Sliding sleeve (Verschiebehülse) | `add_sleeve_support()` | Moment-only support: pi-shaped sleeve plus wall; (cx, cy) = beam end; angle 0 = support on the left, beam to the right. |
+| Ground hatching (Bodenschraffur) | `add_ground_hatching()` | Free-standing baseline with 45-degree hatching (ground); (cx, cy) = centre of the baseline; angle 0 = horizontal, hatching below. |
+| Wall hatching (Wandschraffur) | `add_wall_hatching()` | Free-standing vertical baseline with hatching (wall); (cx, cy) = centre; angle 0 = vertical, hatching on the left. |
+| Pendulum support (Pendelstütze) | `add_pendulum_support()` | Two-force member: slim bar from A to B with hinges at both ends, optionally grounded at A or B. |
+| Parallel guide (Parallelführung) | `add_parallel_guide()` | Beam end plate on two rollers along a hatched wall: free along the wall, resists force along the beam and moment; angle 0 = wall on the left. |
+| Spring support (Federlager) | `add_spring_support()` | Linear spring from (cx, cy) to a hatched ground; angle 0 = spring below the point. |
+| Torsion-spring support (Drehfederlager) | `add_torsion_spring_support()` | Beam end hinged at (cx, cy) with a spiral spring to a hatched wall (elastic clamping); angle 0 = wall on the left. |
+| **Members** | | |
+| Beam (Balken) | `add_beam()` | Rectangular beam from A to B; thickness 0.8*scale_factor or 'height'. |
+| Truss member (Stab) | `add_truss()` | Thick line from A to B (Dehnstab / Fachwerkstab); line width = scale_factor. |
+| Mass (block) (Masse) | `add_mass()` | Rigid block centred at (cx, cy), optionally with centre-of-mass marker and label. |
+| Rope (Seil) | `add_rope()` | Thin straight rope/cable from A to B (line width 0.05*scale_factor). |
+| Curved beam (arch) (Bogenträger) | `add_curved_beam()` | Beam along a circular arc around (cx, cy) from theta1 to theta2. |
+| Deflected beam (Verformter Balken) | `add_deflected_beam()` | Beam from A to B whose axis is displaced by amplitude*f(t) to the right of A->B (buckled column, bending line). |
+| **Joints** | | |
+| Hinge (Gelenk) | `add_hinge()` | Small white circle (radius 0.4*scale_factor) at an internal hinge; (cx, cy) = centre. |
+| Shear-force hinge (Querkraftgelenk) | `add_shear_hinge()` | Q = 0 joint: two strokes across the beam axis at (cx, cy); masks the beam between them. |
+| Normal-force hinge (Normalkraftgelenk) | `add_normal_force_hinge()` | N = 0 joint: the left beam part ends at (cx, cy) inside a sleeve of the right part. |
+| Rigid corner (Biegesteife Ecke) | `add_rigid_corner()` | Black triangle in the inner corner where two members meet rigidly at (cx, cy). |
+| **Loads** | | |
+| Arrow (Pfeil) | `add_arrow()` | General straight arrow with filled head(s); (cx, cy) = tail; angle 0 = pointing right. |
+| Force (Kraft) | `add_force()` | Force arrow pointing at (cx, cy) (hollow head, tip near the point); angle 0 = pointing down. |
+| Pulling force (Zugkraft) | `add_force_pull()` | Force arrow starting at (cx, cy) and pointing away from it (tension); angle 0 = pulling down. |
+| Force normal to plane (Kraft senkrecht zur Ebene) | `add_force_normal()` | Circle with dot (out of the plane) or cross (into the plane); (cx, cy) = centre. |
+| Moment (Moment) | `add_moment()` | Curved moment arrow around (cx, cy), radius 2*scale_factor; angle 0 = arc on the right, clockwise. |
+| Moment vector (Momentenpfeil) | `add_moment_arrow()` | Straight arrow with double head pointing at (cx, cy); angle 0 = pointing down. |
+| Moment vector (pulling) (Momentenpfeil (Zug)) | `add_moment_arrow_pull()` | Double-headed moment arrow starting at (cx, cy), pointing away; angle 0 = down. |
+| Distributed load (Streckenlast) | `add_distributed_load()` | Row of arrows with connecting line; (cx, cy) = centre of the loaded span; angle 0 = load above a horizontal beam. f > 0: arrows point away from the beam, f < 0: towards it (use -0.5 for a downward load). |
+| Shear load (Schubstreckenlast) | `add_shear_distributed_load()` | Row of arrows parallel to the surface (tangential load); (cx, cy) = centre of the span; angle 0 = horizontal, f > 0 points right. |
+| Pressure symbol (Druck) | `add_pressure()` | n radial arrows around a central label; (cx, cy) = centre. |
+| **Internal forces & stresses** | | |
+| Internal forces at a cut (Schnittgrößen) | `add_cut_forces()` | N, Q, M arrows at a cut face (positive by the German convention, z down); (cx, cy) = centre of the face, angle = beam axis. |
+| Plane stress element (Spannungselement) | `add_stress_element()` | Square element with sigma_x, sigma_y (normal) and tau_xy (shear) arrows, rotatable. |
+| **Springs & dampers** | | |
+| Spring (Feder) | `add_spring()` | Linear spring (zigzag or helix) from A to B with straight leads. |
+| Torsion spring (Drehfeder) | `add_torsion_spring()` | Spiral around (cx, cy), e.g. around a hinge. |
+| Damper (Dämpfer) | `add_damper()` | Viscous damper from A to B: rod with piston in a cylinder open towards A. |
+| **Machine elements** | | |
+| Gear (section) (Zahnrad (Schnitt)) | `add_gear_cut()` | Gear cross-section: hatched body above and below the shaft; (cx, cy) = centre; angle 0 = axis horizontal. |
+| Gear (side view) (Zahnrad (Seitenansicht)) | `add_gear_side()` | Gear seen along its axis: tooth polygon and bore; (cx, cy) = centre. |
+| Pulley (Rolle) | `add_pulley()` | Disc with axle hinge at (cx, cy), optionally mounted to a hatched ceiling/wall. |
+| **Cross-sections** | | |
+| Cross-section (Querschnitt) | `add_cross_section()` | Rectangle, circle, tube, box, I, T, U or L section centred on its bounding box, optional hatching, centroid and centroid axes. |
+| **Dimensions & annotation** | | |
+| Coordinate system (Koordinatensystem) | `add_coordinate_system()` | Two axis arrows (and optional third axis dot/cross) at origin (cx, cy); angle 0 = ax1 right, ax2 up. Beam convention: angle -90 with ax1='$z$', ax2='$x$', ax3='$y$'. |
+| Dimension (Bemaßung) | `add_dimension_arrow()` | Double-headed dimension arrow centred at (cx, cy); angle 0 = horizontal with label above, 180 = label below. |
+| Thickness dimension (Dickenbemaßung) | `add_dimension_thickness()` | Two inward arrows measuring a thickness, centred at (cx, cy); angle 0 = horizontal, label right. |
+| Dimension (two points) (Bemaßung (Punkt-Punkt)) | `add_dimension_arrow_pp()` | Dimension arrow from A to B; label on the left of A->B (above if A is left of B). |
+| Thickness dimension (two points) (Dickenbemaßung (Punkt-Punkt)) | `add_dimension_thickness_pp()` | Inward arrows measuring the distance A-B; label beyond B. |
+| Angle arc (Winkelbogen) | `add_angle_arc()` | Circular arc from theta1 to theta2 around the vertex (cx, cy) with arrow head(s) and label. |
+| Right-angle marker (Rechter Winkel) | `add_right_angle_marker()` | Quarter arc with dot (or small square) between two perpendicular directions at the vertex (cx, cy). |
+| Leader line (Zeigelinie) | `add_leader_line()` | Thin pointer line from a feature (x0, y0) to a label position (x1, y1). |
+| Centre of mass (Schwerpunkt) | `add_center_of_mass()` | Quartered circle (two black quarters) marking a centre of mass at (cx, cy). |
+| Point (Punkt) | `add_point()` | Small dot (radius 0.15*scale_factor) marking a point, with optional label. |
+| Centre line (Mittellinie) | `add_center_line()` | Thin long-dash-dot line from A to B (symmetry axis, beam axis). |
+| Break line (Bruchlinie) | `add_break_line()` | Straight line from A to B with a Z-kink in the middle (member continues). |
 
 Each component has a `make_*` variant that returns primitives without adding to a sketch.
+All elements take `color` and `linewidth_scale`; most take the label parameters
+`annotation`, `fontsize_scale`, `fontsize`, `offsetx`, `offsety`, `rotate_annotation`.
+The complete, always-current list with every parameter, unit and default comes from
+the registry: `from MechanicsSketches import registry; registry.catalogue()`.
+`python examples/gallery.py gallery.png` renders all of them on one sheet.
 
 ## OpenClaw Integration
 
@@ -206,15 +256,20 @@ See [`skills/mechanics-sketches/SKILL.md`](skills/mechanics-sketches/SKILL.md) f
 MechanicsSketches/
 ├── __init__.py       # Package exports
 ├── base.py           # Primitives, transformations, sketch management
-├── elements.py       # Pre-built mechanical components
+├── elements.py       # Pre-built mechanical components (make_* / add_*)
+├── expressions.py    # Safe formula strings for distributions ("0.5 - t")
+├── registry.py       # Catalogue of all elements and parameters
+├── document.py       # SketchDocument: ids, operations, undo/redo, files
+├── codegen.py        # Sketch <-> Python script, run_script
 ├── qt_renderer.py    # Qt-based renderer (default)
 ├── renderer.py       # Matplotlib renderer (fallback)
 ├── editor.py         # PyQt5 graphical editor
 ├── docs.md           # Full API documentation
+├── docs_document_api.md  # Editing layer (registry, SketchDocument, codegen)
 ├── examples/
-│   └── best_practices.py   # 10 golden template sketches
-├── tests/
-│   └── test_visual_benchmarks.py  # Automated rendering tests
+│   ├── best_practices.py   # 10 golden template sketches
+│   └── gallery.py          # All elements on one sheet
+├── tests/            # pytest suite (golden geometry, registry, document, codegen, ...)
 └── skills/           # OpenClaw AgentSkill
     └── mechanics-sketches/
         ├── SKILL.md

@@ -1,0 +1,58 @@
+{
+"default": [
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 5,
+"linestyle": "solid",
+"lw": 1.0,
+"points": [
+[
+0.0,
+0.0
+],
+[
+4.0,
+0.0
+],
+[
+4.0,
+2.0
+],
+[
+0.0,
+2.0
+]
+],
+"type": "polygon"
+}
+],
+"styled": [
+{
+"edgecolor": "black",
+"facecolor": "#e8e8e8",
+"l": 1,
+"linestyle": "solid",
+"lw": 2,
+"points": [
+[
+-1.0,
+-1.0
+],
+[
+1.0,
+-1.0
+],
+[
+1.0,
+3.0
+],
+[
+-1.0,
+3.0
+]
+],
+"type": "polygon"
+}
+]
+}

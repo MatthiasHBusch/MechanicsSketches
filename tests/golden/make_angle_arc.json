@@ -1,0 +1,180 @@
+{
+"both": [
+{
+"angle": 0.0,
+"edgecolor": "black",
+"height": 120.0,
+"l": 8,
+"linestyle": "solid",
+"lw": 0.6,
+"theta1": 30.0,
+"theta2": 120.0,
+"type": "arc",
+"width": 120.0,
+"x": 10.0,
+"y": 10.0
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.6,
+"points": [
+[
+-20.0,
+61.9615242271
+],
+[
+-15.6690399562,
+67.0600813856
+],
+[
+-13.4190399562,
+63.1629670686
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.6,
+"points": [
+[
+61.9615242271,
+40.0
+],
+[
+60.7600813856,
+46.5809600438
+],
+[
+56.8629670686,
+44.3309600438
+]
+],
+"type": "polygon"
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\alpha$",
+"type": "text",
+"va": "center",
+"x": 30.023199815,
+"y": 81.9955482322
+}
+],
+"default": [
+{
+"angle": 0.0,
+"edgecolor": "black",
+"height": 6.0,
+"l": 8,
+"linestyle": "solid",
+"lw": 0.04,
+"theta1": 0.0,
+"theta2": 50.0,
+"type": "arc",
+"width": 6.0,
+"x": 0.0,
+"y": 0.0
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.04,
+"points": [
+[
+1.92836282906,
+2.29813332936
+],
+[
+2.34651963662,
+2.14306919976
+],
+[
+2.15368335372,
+1.91325586682
+]
+],
+"type": "polygon"
+}
+],
+"none": [
+{
+"angle": 0.0,
+"edgecolor": "black",
+"height": 120.0,
+"l": 8,
+"linestyle": "solid",
+"lw": 1.2,
+"theta1": 0.0,
+"theta2": 45.0,
+"type": "arc",
+"width": 120.0,
+"x": 0.0,
+"y": 0.0
+}
+],
+"start": [
+{
+"angle": 0.0,
+"edgecolor": "black",
+"height": 120.0,
+"l": 8,
+"linestyle": "solid",
+"lw": 1.2,
+"theta1": -90.0,
+"theta2": 0.0,
+"type": "arc",
+"width": 120.0,
+"x": 0.0,
+"y": 0.0
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 1.2,
+"points": [
+[
+3.67394039744e-15,
+-60.0
+],
+[
+12.6,
+-64.5
+],
+[
+12.6,
+-55.5
+]
+],
+"type": "polygon"
+},
+{
+"color": "black",
+"fontsize": 30.0,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$\\varphi$",
+"type": "text",
+"va": "center",
+"x": 61.5182899632,
+"y": -61.5182899632
+}
+]
+}

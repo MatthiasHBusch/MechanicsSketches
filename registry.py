@@ -1,0 +1,1612 @@
+"""Registry: the single source of truth about every element and primitive.
+
+Pure Python (no Qt). The editor builds its library dock and property forms
+from it, the MCP server exposes :func:`catalogue` to an LLM, and
+:mod:`MechanicsSketches.document` / :mod:`MechanicsSketches.codegen` use it
+to validate, create, regenerate, move and rotate objects.
+
+Vocabulary:
+
+* *element* / *component*: a mechanical symbol made by a ``make_<name>`` /
+  ``add_<name>`` pair in ``elements.py``; stored in a sketch as a group
+  ``{"type": "group", "name", "objects", "c_type": <name>, "c_params": {...}}``.
+* *primitive*: ``line``, ``circle``, ``arc``, ``polygon``, ``polyline``,
+  ``ellipse``, ``text`` (and ``rectangle``, which creates a ``polygon``).
+  Their parameters are the stored dict keys (``lw``, ``l``, ``edgecolor`` ...);
+  for a line the virtual parameters ``x0, y0, x1, y1`` stand for
+  ``x[0], y[0], x[1], y[1]``.
+* *plain group*: a group without ``c_type``; it has no parameters.
+
+Uniform access for GUI and MCP (no special cases needed)::
+
+    get_params(obj) -> dict            # parameters of any component or primitive
+    set_params(obj, {"angle_deg": 90}) -> new object (validated, regenerated)
+
+Example:
+    >>> from MechanicsSketches import registry
+    >>> spec = registry.get_spec("force")
+    >>> spec.label_de, spec.anchors, spec.rotation_param
+    ('Kraft', (('cx', 'cy'),), 'angle_deg')
+    >>> obj = registry.create("force", cx=150, cy=0, scale_factor=30, annotation="$F$")
+    >>> obj["c_type"], obj["c_params"]["angle_deg"]
+    ('force', 0.0)
+"""
+
+import copy
+import difflib
+import inspect
+import math
+import re
+from dataclasses import dataclass, field
+
+from . import base as _base
+from . import elements as _el
+from .expressions import to_serialisable, validate_expr
+
+__all__ = [
+    "ParamSpec", "ElementSpec", "UnknownElementError", "KINDS", "GROUPS", "CATEGORIES",
+    "element_names", "get_spec", "spec_for", "is_component_type", "object_kind", "catalogue",
+    "create", "regenerate", "validate_params", "get_params", "set_params", "default_name",
+    "translate_component", "rotate_component", "anchor_points", "PRIMITIVE_TYPES",
+]
+
+#: Parameter kinds (how a value is edited and validated).
+KINDS = ("float", "int", "bool", "str", "text", "choice", "color", "linestyle", "points", "expr")
+#: Sections of a property form.
+GROUPS = ("Geometry", "Annotation", "Style", "Advanced")
+#: Library categories in display order.
+CATEGORIES = ("Supports", "Members", "Joints", "Loads", "Internal forces & stresses",
+              "Springs & dampers", "Machine elements", "Cross-sections",
+              "Dimensions & annotation", "Primitives")
+#: Stored ``type`` values of primitives.
+PRIMITIVE_TYPES = ("line", "circle", "arc", "polygon", "polyline", "ellipse", "text")
+
+_LINESTYLES = ("solid", "dashed", "dotted", "dashdot")
+
+# CSS/SVG colour names understood by Qt (QColor) and matplotlib.
+_COLOR_NAMES = frozenset("""
+aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet
+brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue
+darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange
+darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise
+darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia
+gainsboro ghostwhite gold goldenrod gray grey green greenyellow honeydew hotpink indianred indigo
+ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue
+lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon
+mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue
+mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin
+navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen
+paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red
+rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue
+slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white
+whitesmoke yellow yellowgreen transparent none
+""".split())
+_HEX_COLOR = re.compile(r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+
+
+class UnknownElementError(KeyError):
+    """Raised by :func:`get_spec` for an unknown element or primitive name."""
+
+    def __str__(self):  # KeyError would show the message in quotes
+        return str(self.args[0]) if self.args else ""
+
+
+# =============================================================================
+# Spec classes
+# =============================================================================
+
+@dataclass(frozen=True)
+class ParamSpec:
+    """Description of one parameter of an element or primitive.
+
+    Attributes:
+        name: Parameter name (= ``make_*`` keyword for components, stored dict
+            key for primitives, ``x0/y0/x1/y1`` for line end points).
+        kind: One of :data:`KINDS`: ``float``, ``int``, ``bool``, ``str``
+            (plain), ``text`` (label, LaTeX allowed), ``choice`` (one of
+            ``choices``), ``color`` (CSS name or ``#rrggbb``; ``"none"`` = no
+            fill), ``linestyle`` ("solid", "dashed", "dotted", "dashdot" or a
+            dash list in units of the line width), ``points`` (list of (x, y)),
+            ``expr`` (function of t in [0, 1]: number, list of values or
+            expression string, see ``expressions.py``).
+        default: Default value (from the ``make_*`` signature).
+        doc: One sentence including the unit.
+        required: True if the parameter has no default.
+        optional: True if None is allowed; ``none_means`` says what None does.
+        none_means: Meaning of None (e.g. "0.8 * scale_factor").
+        choices: Allowed values of a ``choice``.
+        min, max: Inclusive numeric bounds (None = unbounded);
+            ``min_exclusive`` makes ``min`` exclusive.
+        step: Suggested spin-box step.
+        role: Semantic role for editors: ``x``, ``y``, ``angle``, ``scale``,
+            ``length``, ``annotation``, ``fontsize``, ``offset``, ``color``,
+            ``style``, ``layer``, ``count``, ``shape`` or "".
+        group: Property-form section, one of :data:`GROUPS`.
+        label: Short human label (defaults to the name).
+        arg: Name of the ``make_*`` argument when it differs from ``name``
+            (primitives: ``lw`` -> ``linewidth``, ``l`` -> ``layer`` ...).
+    """
+
+    name: str
+    kind: str
+    default: object = None
+    doc: str = ""
+    required: bool = False
+    optional: bool = False
+    none_means: str = ""
+    choices: tuple = ()
+    min: object = None
+    max: object = None
+    min_exclusive: bool = False
+    step: object = None
+    role: str = ""
+    group: str = "Geometry"
+    label: str = ""
+    arg: str = ""
+
+    def to_dict(self, compact=True):
+        """JSON-serialisable description; ``compact`` omits empty fields and editor-only keys.
+
+        Example:
+            >>> get_spec("force").param("angle_deg").to_dict()["kind"]
+            'float'
+        """
+        d = {"name": self.name, "kind": self.kind}
+        if self.required:
+            d["required"] = True
+        else:
+            d["default"] = _jsonable(self.default)
+        d["doc"] = self.doc
+        if self.optional:
+            d["none"] = self.none_means or "allowed"
+        if self.choices:
+            d["choices"] = list(self.choices)
+        if self.min is not None:
+            d["gt" if self.min_exclusive else "min"] = self.min
+        if self.max is not None:
+            d["max"] = self.max
+        if not compact:
+            d.update(role=self.role, group=self.group, label=self.label or self.name,
+                     step=self.step, arg=self.arg or self.name)
+        return d
+
+    def check(self, value):
+        """Validate and normalise one value.
+
+        Returns:
+            ``(normalised_value, problem)`` where ``problem`` is None or a
+            message naming the parameter and the allowed values.
+
+        Example:
+            >>> get_spec("force").param("scale_factor").check(-1)[1]
+            'scale_factor: -1 is too small (must be > 0)'
+        """
+        n = self.name
+        if value is None:
+            if self.optional:
+                return None, None
+            return value, f"{n}: None is not allowed ({_kind_text(self)})"
+        k = self.kind
+        if k in ("float", "int"):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return value, f"{n}: expected a number ({k}), got {_short_repr(value)}"
+            if not math.isfinite(value):
+                return value, f"{n}: {value!r} is not a finite number"
+            if k == "int":
+                if isinstance(value, float):
+                    if not value.is_integer():
+                        return value, f"{n}: expected an integer, got {value!r}"
+                    value = int(value)
+            if self.min is not None:
+                if value < self.min or (self.min_exclusive and value == self.min):
+                    op = ">" if self.min_exclusive else ">="
+                    return value, f"{n}: {value!r} is too small (must be {op} {self.min})"
+            if self.max is not None and value > self.max:
+                return value, f"{n}: {value!r} is too large (must be <= {self.max})"
+            return value, None
+        if k == "bool":
+            if isinstance(value, bool):
+                return value, None
+            if isinstance(value, int) and value in (0, 1):
+                return bool(value), None
+            return value, f"{n}: expected true or false, got {_short_repr(value)}"
+        if k in ("str", "text"):
+            if isinstance(value, str):
+                return value, None
+            return value, f"{n}: expected a string, got {_short_repr(value)}"
+        if k == "choice":
+            if value in self.choices:
+                return value, None
+            close = difflib.get_close_matches(str(value), [str(c) for c in self.choices], 1)
+            hint = f" (did you mean {close[0]!r}?)" if close else ""
+            return value, (f"{n}: {value!r} is not allowed{hint}; choose one of "
+                           f"{', '.join(repr(c) for c in self.choices)}")
+        if k == "color":
+            if not isinstance(value, str) or not value.strip():
+                return value, f"{n}: expected a colour string such as 'black' or '#cc0000'"
+            if _HEX_COLOR.match(value) or value.lower() in _COLOR_NAMES:
+                return value, None
+            close = difflib.get_close_matches(value.lower(), sorted(_COLOR_NAMES), 1)
+            hint = f" (did you mean {close[0]!r}?)" if close else ""
+            return value, (f"{n}: unknown colour {value!r}{hint}; use a CSS colour name, "
+                           f"'#rrggbb' or 'none'")
+        if k == "linestyle":
+            if isinstance(value, str):
+                value = _base.LINESTYLE_ALIASES.get(value, value)     # "--" -> "dashed" ...
+                if value in _LINESTYLES:
+                    return value, None
+                close = difflib.get_close_matches(value, _LINESTYLES, 1)
+                hint = f" (did you mean {close[0]!r}?)" if close else ""
+                return value, (f"{n}: unknown linestyle {value!r}{hint}; use one of "
+                               f"{', '.join(_LINESTYLES)} or a dash list like [6, 4]")
+            if isinstance(value, (list, tuple)) and len(value) >= 2 and all(
+                    isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in value):
+                return list(value), None
+            return value, (f"{n}: a dash pattern must be a list of at least two positive numbers "
+                           f"(on, off, ...), got {_short_repr(value)}")
+        if k == "points":
+            if not isinstance(value, (list, tuple)) or not value:
+                return value, f"{n}: expected a non-empty list of [x, y] points"
+            pts = []
+            for i, p in enumerate(value):
+                if (not isinstance(p, (list, tuple)) or len(p) != 2 or any(
+                        isinstance(c, bool) or not isinstance(c, (int, float)) or not math.isfinite(c)
+                        for c in p)):
+                    return value, f"{n}: point {i} must be [x, y] with two finite numbers, got {_short_repr(p)}"
+                pts.append((float(p[0]), float(p[1])))
+            return pts, None
+        if k == "expr":
+            try:
+                validate_expr(value, n, allow_none=self.optional)
+                return to_serialisable(value), None
+            except ValueError as exc:
+                return value, str(exc) if str(exc).startswith(n) else f"{n}: {exc}"
+        return value, f"{n}: unknown parameter kind {k!r}"  # pragma: no cover
+
+
+@dataclass(frozen=True)
+class ElementSpec:
+    """Description of one element (component) or primitive.
+
+    Attributes:
+        name: ``c_type`` of a component, or primitive name (``line`` ...).
+        kind: ``"component"`` or ``"primitive"``.
+        label_en, label_de: Display names, e.g. "Pinned support" / "Festlager".
+        category: One of :data:`CATEGORIES`.
+        summary: One line describing the element and its orientation at angle 0.
+        params: Tuple of :class:`ParamSpec` in ``make_*`` signature order.
+        anchors: Pairs of (x-param, y-param) that are points of the element.
+            Moving an element translates every anchor; one anchor = placement by
+            one click, two anchors = two clicks (start, end); each anchor can be
+            a drag handle. Polygons/polylines use their ``points`` parameter.
+        rotation: Parameters that receive a rotation angle (degrees) when the
+            element is rotated; empty if the symbol is rotation-invariant or its
+            direction follows the anchors.
+        make: The ``make_*`` callable (returns a primitive list or dict).
+        add: The ``add_*`` callable (components) or None.
+        make_name, add_name: Public function names, for code generation.
+        stored_type: For primitives the stored ``type`` (``rectangle`` -> ``polygon``).
+    """
+
+    name: str
+    kind: str
+    label_en: str
+    label_de: str
+    category: str
+    summary: str
+    params: tuple
+    anchors: tuple = ()
+    rotation: tuple = ()
+    make: object = None
+    add: object = None
+    make_name: str = ""
+    add_name: str = ""
+    stored_type: str = ""
+    _index: dict = field(default_factory=dict, compare=False, repr=False)
+
+    def param(self, name):
+        """Return the :class:`ParamSpec` called ``name``.
+
+        Raises:
+            KeyError: Unknown parameter; the message names the closest one.
+        """
+        if not self._index:
+            self._index.update({p.name: p for p in self.params})
+        try:
+            return self._index[name]
+        except KeyError:
+            raise KeyError(_unknown_param_msg(self, name)) from None
+
+    @property
+    def param_names(self):
+        """Parameter names in signature order."""
+        return [p.name for p in self.params]
+
+    @property
+    def rotation_param(self):
+        """The (first) rotation parameter, or None - for a rotate handle."""
+        return self.rotation[0] if self.rotation else None
+
+    @property
+    def placement(self):
+        """How an editor places it: ``"point"``, ``"two_points"`` or ``"points"``."""
+        if len(self.anchors) >= 2:
+            return "two_points"
+        if self.anchors:
+            return "point"
+        return "points"
+
+    def defaults(self):
+        """Dict of all parameters with their defaults (required ones as None)."""
+        return {p.name: copy.deepcopy(p.default) for p in self.params}
+
+    def to_dict(self, compact=True):
+        """JSON-serialisable description (see :func:`catalogue`)."""
+        d = {"name": self.name, "kind": self.kind, "label_en": self.label_en,
+             "label_de": self.label_de, "category": self.category, "summary": self.summary}
+        if self.kind == "component":
+            d["python"] = f"{self.add_name}(sketch, ...)"
+        else:
+            d["python"] = f"add_to_sketch(sketch, {self.make_name}(...))"
+            if self.stored_type and self.stored_type != self.name:
+                d["stored_as"] = self.stored_type
+        d["anchors"] = [list(a) for a in self.anchors]
+        if self.rotation:
+            d["rotation"] = list(self.rotation)
+        d["params"] = [p.to_dict(compact) for p in self.params]
+        return d
+
+
+def _jsonable(v):
+    if isinstance(v, tuple):
+        return [_jsonable(x) for x in v]
+    if isinstance(v, list):
+        return [_jsonable(x) for x in v]
+    return v
+
+
+def _short_repr(v, limit=60):
+    r = repr(v)
+    return r if len(r) <= limit else r[:limit - 3] + "..."
+
+
+def _kind_text(p):
+    if p.kind == "choice":
+        return "one of " + ", ".join(repr(c) for c in p.choices)
+    return {"float": "a number", "int": "an integer", "bool": "true or false", "str": "a string",
+            "text": "a string", "color": "a colour", "linestyle": "a linestyle",
+            "points": "a list of points", "expr": "a number, list or expression"}.get(p.kind, p.kind)
+
+
+def _closest(name, candidates, n=1, cutoff=0.5):
+    """Closest candidates, case-insensitive (an exact case-insensitive match wins)."""
+    low = {str(c).lower(): c for c in candidates}
+    key = str(name).lower()
+    if key in low:
+        return [low[key]]
+    return [low[m] for m in difflib.get_close_matches(key, list(low), n, cutoff=cutoff)]
+
+
+def _unknown_param_msg(spec, name):
+    close = _closest(name, spec.param_names)
+    hint = f" (did you mean {close[0]!r}?)" if close else ""
+    return (f"unknown parameter {name!r} for {spec.name}{hint}; valid parameters: "
+            f"{', '.join(spec.param_names)}")
+
+
+# =============================================================================
+# Common parameter documentation (components)
+# =============================================================================
+
+_SF_DOC = ("Size of the symbol (line width 0.05*scale_factor, arrow heads, hatching, label "
+           "size); coordinates and explicit lengths are not scaled. Typical 0.3*S..1*S with S = 30.")
+
+COMMON = {
+    "cx": dict(kind="float", role="x", doc="x of the reference point (sketch units)."),
+    "cy": dict(kind="float", role="y", doc="y of the reference point (sketch units)."),
+    "ax": dict(kind="float", role="x", doc="x of start point A (sketch units)."),
+    "ay": dict(kind="float", role="y", doc="y of start point A (sketch units)."),
+    "bx": dict(kind="float", role="x", doc="x of end point B (sketch units)."),
+    "by": dict(kind="float", role="y", doc="y of end point B (sketch units)."),
+    "x0": dict(kind="float", role="x", doc="x of the start point (sketch units)."),
+    "y0": dict(kind="float", role="y", doc="y of the start point (sketch units)."),
+    "x1": dict(kind="float", role="x", doc="x of the end point (sketch units)."),
+    "y1": dict(kind="float", role="y", doc="y of the end point (sketch units)."),
+    "angle_deg": dict(kind="float", role="angle", step=15,
+                      doc="Rotation in degrees, counter-clockwise."),
+    "scale_factor": dict(kind="float", role="scale", min=0, min_exclusive=True, step=1,
+                         doc=_SF_DOC),
+    "length": dict(kind="float", role="length", min=0, doc="Length in sketch units."),
+    "annotation": dict(kind="text", role="annotation", group="Annotation",
+                       doc="Label text, LaTeX allowed (e.g. '$F$'); '' = no label."),
+    "fontsize_scale": dict(kind="float", role="fontsize", group="Annotation", min=0,
+                           min_exclusive=True, step=0.1,
+                           doc="Label height relative to scale_factor (height = fontsize_scale * "
+                               "scale_factor sketch units)."),
+    "fontsize": dict(kind="float", role="fontsize", group="Annotation", min=0,
+                     min_exclusive=True, none_means="use fontsize_scale",
+                     doc="Absolute label height in sketch units, independent of scale_factor; "
+                         "None = use fontsize_scale."),
+    "offsetx": dict(kind="float", role="offset", group="Annotation",
+                    doc="Shift of the label in x (sketch units)."),
+    "offsety": dict(kind="float", role="offset", group="Annotation",
+                    doc="Shift of the label in y (sketch units)."),
+    "rotate_annotation": dict(kind="float", role="angle", group="Annotation", step=15,
+                              doc="Absolute rotation of the label in degrees (0 = upright)."),
+    "color": dict(kind="color", role="color", group="Style",
+                  doc="Colour of lines, filled arrow heads and label (CSS name or '#rrggbb')."),
+    "linewidth_scale": dict(kind="float", role="scale", group="Style", min=0, min_exclusive=True,
+                            step=0.1, doc="Factor on all line widths (1 = standard "
+                                          "0.05*scale_factor)."),
+    "facecolor": dict(kind="color", role="color", group="Style",
+                      doc="Fill colour (CSS name or '#rrggbb'; 'none' = no fill)."),
+    "linestyle": dict(kind="linestyle", role="style", group="Style",
+                      doc="Line style: 'solid', 'dashed', 'dotted', 'dashdot' or a dash list "
+                          "[on, off, ...] in units of the line width."),
+    "hatching": dict(kind="bool", role="style", group="Style",
+                     doc="Draw the 45-degree hatching strokes."),
+    "tip_at_surface": dict(kind="bool", group="Geometry",
+                           doc="True: arrow tip(s) touch the application point/line; "
+                               "False: small gap of 0.5*scale_factor (for beams)."),
+}
+
+
+# =============================================================================
+# Element table
+# =============================================================================
+
+_SPECS = {}          # name -> ElementSpec (components and primitives)
+_ORDER = []          # display order
+
+
+def _component(name, label_en, label_de, category, summary, anchors=(("cx", "cy"),),
+               rotation=("angle_deg",), params=None):
+    """Register the component ``name`` built from make_<name>/add_<name> signatures."""
+    make = getattr(_el, f"make_{name}")
+    add = getattr(_el, f"add_{name}")
+    overrides = params or {}
+    unknown = set(overrides) - set(inspect.signature(make).parameters)
+    if unknown:
+        raise RuntimeError(f"registry: overrides for unknown parameters of {name}: {unknown}")
+    specs = []
+    for pname, p in inspect.signature(make).parameters.items():
+        info = dict(COMMON.get(pname, {}))
+        info.update(overrides.get(pname, {}))
+        if "kind" not in info or "doc" not in info:
+            raise RuntimeError(f"registry: parameter {pname!r} of make_{name} has no kind/doc; "
+                               f"add it to COMMON or to the overrides of {name!r}")
+        required = p.default is inspect.Parameter.empty
+        default = None if required else p.default
+        optional = info.pop("optional", default is None and not required)
+        if info.get("kind") == "choice" and not info.get("choices"):
+            raise RuntimeError(f"registry: choice parameter {pname!r} of {name} has no choices")
+        specs.append(ParamSpec(name=pname, default=default, required=required, optional=optional,
+                               **info))
+    for ax_, ay_ in anchors:
+        assert ax_ in [s.name for s in specs] and ay_ in [s.name for s in specs], (name, ax_, ay_)
+    for r in rotation:
+        assert r in [s.name for s in specs], (name, r)
+    spec = ElementSpec(name=name, kind="component", label_en=label_en, label_de=label_de,
+                       category=category, summary=summary, params=tuple(specs),
+                       anchors=tuple(tuple(a) for a in anchors), rotation=tuple(rotation),
+                       make=make, add=add, make_name=make.__name__, add_name=add.__name__)
+    _SPECS[name] = spec
+    _ORDER.append(name)
+
+
+def _annot(lx="", **extra):
+    """Overrides shared by elements whose label position is described by ``lx``."""
+    d = {"annotation": dict(doc=f"Label text, LaTeX allowed (e.g. '$A$'); '' = no label. {lx}".strip())}
+    d.update(extra)
+    return d
+
+
+_TWO = (("ax", "ay"), ("bx", "by"))
+_SF_MEMBER = ("Thickness of the member symbol (and size of its label); its length follows A "
+              "and B. Typical 0.3*S..1*S with S = 30.")
+
+# --- Supports ---------------------------------------------------------------------
+_component("pinned_support", "Pinned support", "Festlager", "Supports",
+           "Triangle with hinge circle and hatched ground; (cx, cy) = hinge point; angle 0 = "
+           "below a horizontal beam.",
+           params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = support below the "
+                                          "beam (triangle pointing up)."),
+                       hatching=dict(doc="Draw the ground hatching strokes under the baseline."),
+                       **_annot("Placed left of the triangle.")))
+_component("roller_support", "Roller support", "Loslager", "Supports",
+           "Pinned support with sliding gap above the ground; (cx, cy) = hinge point; angle 0 = "
+           "below a horizontal beam.",
+           params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = support below the "
+                                          "beam (triangle pointing up)."),
+                       hatching=dict(doc="Draw the ground hatching strokes under the baseline."),
+                       **_annot("Placed left of the triangle.")))
+_component("fixed_support", "Fixed support", "Einspannung", "Supports",
+           "Clamped wall with hatching; (cx, cy) = where the beam meets the wall; angle 0 = "
+           "vertical wall, hatching on the left, beam to the right.",
+           params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = vertical wall with "
+                                          "hatching on the left (beam to the right), 90 = "
+                                          "horizontal wall with hatching below."),
+                       length=dict(kind="float", min=0, min_exclusive=True, step=0.1,
+                                   doc="Wall length as a multiple of 2.5*scale_factor "
+                                       "(dimensionless, default 1)."),
+                       abs_length=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                       none_means="use length",
+                                       doc="Absolute wall length in sketch units (independent "
+                                           "of scale_factor); None = use length."),
+                       **_annot("Placed above the wall.")))
+_component("sleeve_support", "Sliding sleeve", "Verschiebehülse", "Supports",
+           "Moment-only support: pi-shaped sleeve plus wall; (cx, cy) = beam end; angle 0 = "
+           "support on the left, beam to the right.",
+           params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = support on the left of "
+                                          "(cx, cy), beam to the right."),
+                       **_annot("Placed above the wall.")))
+_component("ground_hatching", "Ground hatching", "Bodenschraffur", "Supports",
+           "Free-standing baseline with 45-degree hatching (ground); (cx, cy) = centre of the "
+           "baseline; angle 0 = horizontal, hatching below.",
+           params=dict(length=dict(doc="Baseline length in sketch units."),
+                       angle_deg=dict(doc="Rotation in degrees, CCW; 0 = horizontal baseline."),
+                       up=dict(kind="bool", doc="True: hatching above the line (ceiling).")))
+_component("wall_hatching", "Wall hatching", "Wandschraffur", "Supports",
+           "Free-standing vertical baseline with hatching (wall); (cx, cy) = centre; angle 0 = "
+           "vertical, hatching on the left.",
+           params=dict(length=dict(doc="Baseline length in sketch units."),
+                       angle_deg=dict(doc="Additional rotation in degrees, CCW; 0 = vertical."),
+                       side=dict(kind="choice", choices=("left", "right"),
+                                 doc="Side of the wall material: 'left' or 'right'.")))
+
+# --- Members ------------------------------------------------------------------------
+_component("beam", "Beam", "Balken", "Members",
+           "Rectangular beam from A to B; thickness 0.8*scale_factor or 'height'.",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc=_SF_MEMBER),
+                       height=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="0.8 * scale_factor",
+                                   doc="Beam height across its axis in sketch units; None = "
+                                       "0.8*scale_factor."),
+                       fibre=dict(kind="choice", choices=("none", "bottom", "top"), group="Style",
+                                  doc="Dashed reference fibre (gestrichelte Faser): 'none', "
+                                      "'bottom' (right of the direction A->B) or 'top'."),
+                       **_annot("Placed at mid-span on the 'top' side (left of A->B).")))
+_component("truss", "Truss member", "Stab", "Members",
+           "Thick line from A to B (Dehnstab / Fachwerkstab); line width = scale_factor.",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Line width of the member in sketch units (typical "
+                                             "0.06*S..0.1*S with S = 30); also sizes the label."),
+                       **_annot("Placed at mid-length, left of A->B.")))
+
+# --- Joints ---------------------------------------------------------------------------
+_component("hinge", "Hinge", "Gelenk", "Joints",
+           "Small white circle (radius 0.4*scale_factor) at an internal hinge; (cx, cy) = centre.",
+           rotation=(), params=_annot("Placed to the upper right."))
+
+# --- Loads ------------------------------------------------------------------------------
+_component("arrow", "Arrow", "Pfeil", "Loads",
+           "General straight arrow with filled head(s); (cx, cy) = tail; angle 0 = pointing "
+           "right.",
+           params=dict(length=dict(doc="Shaft length in sketch units (the head is added "
+                                       "beyond it)."),
+                       angle_deg=dict(doc="Direction in degrees, CCW; 0 = right, 90 = up."),
+                       heads=dict(kind="choice", choices=("end", "start", "both", "none"),
+                                  doc="Arrow heads: 'end', 'start', 'both' or 'none'."),
+                       head_scale=dict(kind="float", min=0, min_exclusive=True, step=0.1,
+                                       group="Style", doc="Size factor of the arrow head(s)."),
+                       **_annot("Placed beyond the tip.")))
+_FORCE_ANGLE = dict(doc="Direction in degrees, CCW; 0 = pointing down, 90 = right, 180 = up, "
+                        "-90 = left.")
+_component("force", "Force", "Kraft", "Loads",
+           "Force arrow pointing at (cx, cy) (hollow head, tip near the point); angle 0 = "
+           "pointing down.",
+           params=dict(angle_deg=_FORCE_ANGLE,
+                       arrow_length=dict(kind="float", min=0, min_exclusive=True, step=0.5,
+                                         doc="Total arrow length in units of "
+                                             "scale_factor."),
+                       **_annot("Placed beyond the tail end.")))
+_component("force_pull", "Pulling force", "Zugkraft", "Loads",
+           "Force arrow starting at (cx, cy) and pointing away from it (tension); angle 0 = "
+           "pulling down.",
+           params=dict(angle_deg=dict(doc="Pull direction in degrees, CCW; 0 = down, 90 = right, "
+                                          "180 = up."),
+                       arrow_length=dict(kind="float", min=0, min_exclusive=True, step=0.5,
+                                         doc="Total arrow length in units of "
+                                             "scale_factor."),
+                       **_annot("Placed beyond the arrow head.")))
+_component("force_normal", "Force normal to plane", "Kraft senkrecht zur Ebene", "Loads",
+           "Circle with dot (out of the plane) or cross (into the plane); (cx, cy) = centre.",
+           rotation=(),
+           params=dict(inward=dict(kind="bool", doc="True: into the plane (cross); False: out "
+                                                    "of the plane (dot)."),
+                       **_annot("Placed to the right.")))
+_component("moment", "Moment", "Moment", "Loads",
+           "Curved moment arrow around (cx, cy), radius 2*scale_factor; angle 0 = arc on the "
+           "right, clockwise.",
+           params=dict(angle_deg=dict(doc="Rotation of the arc in degrees, CCW; 0 = arc on the "
+                                          "right of the centre."),
+                       sense=dict(kind="choice", choices=("cw", "ccw"),
+                                  doc="Turning sense: 'cw' (clockwise) or 'ccw'."),
+                       **_annot("Placed above the arc.")))
+_component("moment_arrow", "Moment vector", "Momentenpfeil", "Loads",
+           "Straight arrow with double head pointing at (cx, cy); angle 0 = pointing down.",
+           params=dict(angle_deg=_FORCE_ANGLE, **_annot("Placed beyond the tail end.")))
+_component("moment_arrow_pull", "Moment vector (pulling)", "Momentenpfeil (Zug)", "Loads",
+           "Double-headed moment arrow starting at (cx, cy), pointing away; angle 0 = down.",
+           params=dict(angle_deg=dict(doc="Direction in degrees, CCW; 0 = down, 90 = right."),
+                       **_annot("Placed beyond the heads.")))
+_DIST = dict(kind="expr", none_means="0.5 (uniform)",
+             doc="Load profile f(t), t = 0..1 along the span: number, list of values (piecewise "
+                 "linear) or expression in t like '1 - t'; arrow length = 2*|f|*2.1*scale_factor. "
+                 "None = 0.5.")
+_component("distributed_load", "Distributed load", "Streckenlast", "Loads",
+           "Row of arrows with connecting line; (cx, cy) = centre of the loaded span; angle 0 = "
+           "load above a horizontal beam. f > 0: arrows point away from the beam, f < 0: towards "
+           "it (use -0.5 for a downward load).",
+           params=dict(length=dict(doc="Loaded span in sketch units."),
+                       angle_deg=dict(doc="Rotation in degrees, CCW; 0 = horizontal span, load "
+                                          "drawn above it."),
+                       distribution=_DIST,
+                       show_distribution_line=dict(kind="bool", group="Style",
+                                                   doc="Draw the line through the arrow ends."),
+                       n_arrows=dict(kind="int", role="count", min=2, none_means="automatic",
+                                     doc="Number of arrows; None = about one per scale_factor "
+                                         "of span."),
+                       **_annot("Placed above the highest point.")))
+_component("shear_distributed_load", "Shear load", "Schubstreckenlast", "Loads",
+           "Row of arrows parallel to the surface (tangential load); (cx, cy) = centre of the "
+           "span; angle 0 = horizontal, f > 0 points right.",
+           params=dict(length=dict(doc="Loaded span in sketch units."),
+                       angle_deg=dict(doc="Rotation in degrees, CCW; 0 = horizontal span."),
+                       distribution=dict(_DIST, doc="Load profile f(t), t = 0..1: number, list or "
+                                                    "expression in t; f > 0 points in +x. None = "
+                                                    "0.5."),
+                       show_distribution_line=dict(kind="bool", group="Style",
+                                                   doc="Draw the profile line and end lines."),
+                       n_arrows=dict(kind="int", role="count", min=2, none_means="automatic",
+                                     doc="Number of arrows; None = about 0.7 per scale_factor "
+                                         "of span."),
+                       **_annot("Placed above the load.")))
+_component("pressure", "Pressure symbol", "Druck", "Loads",
+           "n radial arrows around a central label; (cx, cy) = centre.",
+           params=dict(n=dict(kind="int", role="count", min=1, doc="Number of arrows."),
+                       angle_deg=dict(doc="Rotation of the arrow ring in degrees."),
+                       inward=dict(kind="bool", doc="True: arrows point to the centre."),
+                       **_annot("Placed at the centre.")))
+
+# --- Machine elements -----------------------------------------------------------------
+_GEAR = dict(r_i=dict(kind="float", role="length", min=0, doc="Bore radius in sketch units."),
+             r_a=dict(kind="float", role="length", min=0, min_exclusive=True,
+                      doc="Pitch radius in sketch units (teeth extend around it)."),
+             tooth_fraction=dict(kind="float", min=0, max=1, step=0.05,
+                                 doc="Tooth height as a fraction of r_a (0 = no teeth)."),
+             scale_factor=dict(doc="Line width (0.05*scale_factor) and hatching density; the "
+                                   "radii are absolute."))
+_component("gear_cut", "Gear (section)", "Zahnrad (Schnitt)", "Machine elements",
+           "Gear cross-section: hatched body above and below the shaft; (cx, cy) = centre; "
+           "angle 0 = axis horizontal.",
+           params=dict(_GEAR, b=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                     doc="Gear width along the axis in sketch units."),
+                       angle_deg=dict(doc="Rotation in degrees; 0 = axis along x.")))
+_component("gear_side", "Gear (side view)", "Zahnrad (Seitenansicht)", "Machine elements",
+           "Gear seen along its axis: tooth polygon and bore; (cx, cy) = centre.",
+           params=dict(_GEAR, n_teeth=dict(kind="int", role="count", min=3,
+                                           doc="Number of teeth."),
+                       angle_deg=dict(doc="Rotation of the gear in degrees.")))
+
+# --- Dimensions & annotation ------------------------------------------------------------
+_component("coordinate_system", "Coordinate system", "Koordinatensystem",
+           "Dimensions & annotation",
+           "Two axis arrows (and optional third axis dot/cross) at origin (cx, cy); angle 0 = ax1 "
+           "right, ax2 up. Beam convention: angle -90 with ax1='$z$', ax2='$x$', ax3='$y$'.",
+           params=dict(ax1=dict(kind="text", role="annotation", group="Annotation",
+                                doc="Label of the first axis (points along angle_deg)."),
+                       ax2=dict(kind="text", role="annotation", group="Annotation",
+                                doc="Label of the second axis (angle_deg + 90)."),
+                       ax3=dict(kind="text", role="annotation", group="Annotation",
+                                doc="Label of the third axis (out of/into the plane); '' hides it."),
+                       last_axis_out_of_image=dict(kind="bool",
+                                                   doc="True: third axis out of the plane (dot); "
+                                                       "False: into the plane (cross)."),
+                       **{f"offset_ax{i}_{c}": dict(kind="float", role="offset", group="Annotation",
+                                                    doc=f"Shift of the axis-{i} label in {c} "
+                                                        f"(sketch units, unrotated frame).")
+                          for i in (1, 2, 3) for c in ("x", "y")},
+                       abs_length_ax1=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                           none_means="3*scale_factor",
+                                           doc="Absolute length of axis 1 in sketch units; "
+                                               "None = 3*scale_factor."),
+                       abs_length_ax2=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                           none_means="3*scale_factor",
+                                           doc="Absolute length of axis 2 in sketch units; "
+                                               "None = 3*scale_factor.")))
+_HELPER = dict(kind="float", role="length", doc="")
+_component("dimension_arrow", "Dimension", "Bemaßung", "Dimensions & annotation",
+           "Double-headed dimension arrow centred at (cx, cy); angle 0 = horizontal with label "
+           "above, 180 = label below.",
+           params=dict(length=dict(doc="Measured length in sketch units."),
+                       angle_deg=dict(doc="Rotation in degrees, CCW; 0 = horizontal, label "
+                                          "above; 180 = label below; 90 = vertical, label left."),
+                       helper_line_1_length=dict(_HELPER, doc="Helper line at the start, in "
+                                                              "sketch units (0 = none)."),
+                       helper_line_2_length=dict(_HELPER, doc="Helper line at the end, in "
+                                                              "sketch units (0 = none)."),
+                       **_annot("Placed beside the arrow line.")))
+_component("dimension_thickness", "Thickness dimension", "Dickenbemaßung",
+           "Dimensions & annotation",
+           "Two inward arrows measuring a thickness, centred at (cx, cy); angle 0 = horizontal, "
+           "label right.",
+           params=dict(thickness=dict(kind="float", role="length", min=0,
+                                      doc="Measured distance in sketch units."),
+                       angle_deg=dict(doc="Rotation in degrees, CCW; 0 = horizontal, label "
+                                          "right; 90 = vertical, label above."),
+                       **_annot("Placed beyond the second arrow.")))
+_component("dimension_arrow_pp", "Dimension (two points)", "Bemaßung (Punkt-Punkt)",
+           "Dimensions & annotation",
+           "Dimension arrow from A to B; label on the left of A->B (above if A is left of B).",
+           anchors=_TWO, rotation=(),
+           params=dict(helper_line_1_length=dict(_HELPER, doc="Helper line at A in sketch units "
+                                                              "(0 = none)."),
+                       helper_line_2_length=dict(_HELPER, doc="Helper line at B in sketch units "
+                                                              "(0 = none)."),
+                       **_annot("Placed beside the arrow line.")))
+_component("dimension_thickness_pp", "Thickness dimension (two points)",
+           "Dickenbemaßung (Punkt-Punkt)", "Dimensions & annotation",
+           "Inward arrows measuring the distance A-B; label beyond B.",
+           anchors=_TWO, rotation=(), params=_annot("Placed beyond B."))
+_component("angle_arc", "Angle arc", "Winkelbogen", "Dimensions & annotation",
+           "Circular arc from theta1 to theta2 around the vertex (cx, cy) with arrow head(s) and "
+           "label.",
+           rotation=("theta1", "theta2"),
+           params=dict(radius=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   doc="Arc radius in sketch units."),
+                       theta1=dict(kind="float", role="angle", step=15,
+                                   doc="Start angle in degrees (0 = +x, CCW)."),
+                       theta2=dict(kind="float", role="angle", step=15,
+                                   doc="End angle in degrees (0 = +x, CCW)."),
+                       arrow=dict(kind="choice", choices=("end", "start", "both", "none"),
+                                  doc="Arrow head at 'end' (theta2), 'start', 'both' or 'none'."),
+                       **_annot("Placed outside the arc at mid-angle.")))
+_component("right_angle_marker", "Right-angle marker", "Rechter Winkel",
+           "Dimensions & annotation",
+           "Quarter arc with dot (or small square) between two perpendicular directions at the "
+           "vertex (cx, cy).",
+           params=dict(angle_deg=dict(doc="Direction of the first leg in degrees; the marker "
+                                          "spans angle_deg .. angle_deg + 90."),
+                       style=dict(kind="choice", choices=("arc_dot", "square"),
+                                  doc="'arc_dot' (quarter arc with dot) or 'square'.")))
+_component("leader_line", "Leader line", "Zeigelinie", "Dimensions & annotation",
+           "Thin pointer line from a feature (x0, y0) to a label position (x1, y1).",
+           anchors=(("x0", "y0"), ("x1", "y1")), rotation=(),
+           params=dict(x0=dict(doc="x of the feature point (sketch units)."),
+                       y0=dict(doc="y of the feature point (sketch units)."),
+                       x1=dict(doc="x of the label end (sketch units)."),
+                       y1=dict(doc="y of the label end (sketch units)."),
+                       style=dict(kind="choice", choices=("straight", "squiggle", "bezier"),
+                                  doc="'straight', 'squiggle' (wavy) or 'bezier' (curved)."),
+                       scale_factor=dict(doc="Line width 0.03*scale_factor and squiggle size."),
+                       amplitude=dict(kind="float", min=0, step=0.1,
+                                      doc="Squiggle amplitude in units of scale_factor."),
+                       waves=dict(kind="float", min=0, step=0.5,
+                                  doc="Number of sine waves of the squiggle."),
+                       curvature=dict(kind="float", step=0.05,
+                                      doc="Bezier bulge as a fraction of the length (positive = "
+                                          "left of the direction).")))
+
+# --- Springs & dampers ------------------------------------------------------------------
+_component("spring", "Spring", "Feder", "Springs & dampers",
+           "Linear spring (zigzag or helix) from A to B with straight leads.",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Size of width, leads and line width; the length "
+                                             "follows A and B."),
+                       coils=dict(kind="int", role="count", min=1,
+                                  doc="Number of full oscillations (a zigzag coil has 2 apexes)."),
+                       width=dict(kind="float", min=0, step=0.1,
+                                  doc="Peak-to-peak width in units of scale_factor."),
+                       lead=dict(kind="float", min=0, step=0.1,
+                                 doc="Length of the straight end pieces in units of "
+                                     "scale_factor (clamped to a quarter of the length)."),
+                       style=dict(kind="choice", choices=("zigzag", "helix"),
+                                  doc="'zigzag' (usual symbol) or 'helix' (sinusoidal)."),
+                       linewidth=dict(kind="float", min=0, min_exclusive=True, group="Style",
+                                      none_means="0.05 * scale_factor",
+                                      doc="Absolute line width in sketch units; None = "
+                                          "0.05*scale_factor."),
+                       layer=dict(kind="int", role="layer", group="Advanced",
+                                  doc="Drawing layer (z-order; higher is on top)."),
+                       **_annot("Placed beside the spring at mid-length.")))
+_component("torsion_spring", "Torsion spring", "Drehfeder", "Springs & dampers",
+           "Spiral around (cx, cy), e.g. around a hinge.",
+           params=dict(turns=dict(kind="float", min=0, min_exclusive=True, step=0.5,
+                                  doc="Number of turns."),
+                       r0=dict(kind="float", min=0, step=0.05,
+                               doc="Start radius in units of scale_factor."),
+                       dr=dict(kind="float", min=0, step=0.05,
+                               doc="Radius growth per turn in units of scale_factor."),
+                       angle_deg=dict(doc="Direction of the inner start of the spiral in "
+                                          "degrees (90 = up)."),
+                       **_annot("Placed to the lower right.")))
+
+# --- Elements added in 1.2 ------------------------------------------------------------------
+_BEAM_H = dict(kind="float", role="length", min=0, min_exclusive=True,
+               none_means="0.8 * scale_factor",
+               doc="Height of the beam it sits on, in sketch units; None = 0.8*scale_factor.")
+_JOINT_SF = dict(doc="Use the scale_factor of the beam (beam half height 0.4*scale_factor).")
+
+_component("damper", "Damper", "Dämpfer", "Springs & dampers",
+           "Viscous damper from A to B: rod with piston in a cylinder open towards A.",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Size of the symbol (width, line width, label); "
+                                             "the length follows A and B."),
+                       width=dict(kind="float", min=0, min_exclusive=True, step=0.1,
+                                  doc="Cylinder width in units of scale_factor."),
+                       **_annot("Placed beside the cylinder.")))
+_component("mass", "Mass (block)", "Masse", "Members",
+           "Rigid block centred at (cx, cy), optionally with centre-of-mass marker and label.",
+           params=dict(width=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                  none_means="3 * scale_factor",
+                                  doc="Block width in sketch units; None = 3*scale_factor."),
+                       height=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="2 * scale_factor",
+                                   doc="Block height in sketch units; None = 2*scale_factor."),
+                       angle_deg=dict(doc="Rotation in degrees, CCW (e.g. on an incline)."),
+                       com_marker=dict(kind="bool", doc="Draw a centre-of-mass marker at the "
+                                                        "centre."),
+                       **_annot("Placed at the centre (right of the marker).")))
+_component("center_of_mass", "Centre of mass", "Schwerpunkt", "Dimensions & annotation",
+           "Quartered circle (two black quarters) marking a centre of mass at (cx, cy).",
+           rotation=(), params=_annot("Placed to the upper right."))
+_component("point", "Point", "Punkt", "Dimensions & annotation",
+           "Small dot (radius 0.15*scale_factor) marking a point, with optional label.",
+           rotation=(),
+           params=dict(filled=dict(kind="bool", group="Style",
+                                   doc="True: black dot; False: open circle."),
+                       **_annot("Placed to the upper right.")))
+_component("rope", "Rope", "Seil", "Members",
+           "Thin straight rope/cable from A to B (line width 0.05*scale_factor).",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Line width 0.05*scale_factor and label size."),
+                       **_annot("Placed at mid-length, left of A->B.")))
+_component("pulley", "Pulley", "Rolle", "Machine elements",
+           "Disc with axle hinge at (cx, cy), optionally mounted to a hatched ceiling/wall.",
+           params=dict(radius=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="1.5 * scale_factor",
+                                   doc="Disc radius in sketch units; None = 1.5*scale_factor."),
+                       angle_deg=dict(doc="Direction of the mount from the axle in degrees "
+                                          "(90 = ceiling above)."),
+                       axle=dict(kind="bool", doc="Draw the axle as a small hinge circle."),
+                       mount=dict(kind="bool", doc="Draw a bar from the axle to a hatched "
+                                                   "ceiling/wall in direction angle_deg."),
+                       **_annot("Placed to the upper right of the disc.")))
+_component("pendulum_support", "Pendulum support", "Pendelstütze", "Supports",
+           "Two-force member: slim bar from A to B with hinges at both ends, optionally "
+           "grounded at A or B.",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Use the beam's scale_factor (bar thickness "
+                                             "0.4*scale_factor, hinge radius 0.4*scale_factor)."),
+                       ground=dict(kind="choice", choices=("none", "a", "b"),
+                                   doc="Hatched ground behind the hinge at 'a', 'b' or 'none'."),
+                       **_annot("Placed at mid-length, left of A->B.")))
+_component("shear_hinge", "Shear-force hinge", "Querkraftgelenk", "Joints",
+           "Q = 0 joint: two strokes across the beam axis at (cx, cy); masks the beam between "
+           "them.",
+           params=dict(angle_deg=dict(doc="Direction of the beam axis in degrees."),
+                       scale_factor=_JOINT_SF, beam_height=_BEAM_H,
+                       **_annot("Placed above the joint.")))
+_component("normal_force_hinge", "Normal-force hinge", "Normalkraftgelenk", "Joints",
+           "N = 0 joint: the left beam part ends at (cx, cy) inside a sleeve of the right part.",
+           params=dict(angle_deg=dict(doc="Direction of the beam axis in degrees (0 = sleeve "
+                                          "opens to the left)."),
+                       scale_factor=_JOINT_SF, beam_height=_BEAM_H,
+                       **_annot("Placed above the sleeve.")))
+_component("parallel_guide", "Parallel guide", "Parallelführung", "Supports",
+           "Beam end plate on two rollers along a hatched wall: free along the wall, resists "
+           "force along the beam and moment; angle 0 = wall on the left.",
+           params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = wall on the left of "
+                                          "(cx, cy), beam to the right."),
+                       scale_factor=_JOINT_SF, **_annot("Placed above the wall.")))
+_component("spring_support", "Spring support", "Federlager", "Supports",
+           "Linear spring from (cx, cy) to a hatched ground; angle 0 = spring below the point.",
+           params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = spring below (cx, cy)."),
+                       spring_length=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                          step=0.5, doc="Spring length in units of "
+                                                        "scale_factor."),
+                       coils=dict(kind="int", role="count", min=1, doc="Number of zigzag coils."),
+                       **_annot("Placed beside the spring.")))
+_component("torsion_spring_support", "Torsion-spring support", "Drehfederlager", "Supports",
+           "Beam end hinged at (cx, cy) with a spiral spring to a hatched wall (elastic "
+           "clamping); angle 0 = wall on the left.",
+           params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = wall on the left, beam "
+                                          "to the right."),
+                       turns=dict(kind="float", min=0.5, step=0.5,
+                                  doc="Number of turns of the spiral."),
+                       scale_factor=_JOINT_SF, **_annot("Placed above the spiral.")))
+_component("rigid_corner", "Rigid corner", "Biegesteife Ecke", "Joints",
+           "Black triangle in the inner corner where two members meet rigidly at (cx, cy).",
+           params=dict(angle_deg=dict(doc="Direction of the first member in degrees."),
+                       corner_angle=dict(kind="float", role="angle", min=1, max=179, step=15,
+                                         doc="Angle to the second member in degrees (CCW)."),
+                       scale_factor=_JOINT_SF, beam_height=_BEAM_H,
+                       size=dict(kind="float", min=0, min_exclusive=True, step=0.1,
+                                 doc="Leg length of the triangle in units of scale_factor.")))
+_LBL = dict(kind="text", role="annotation", group="Annotation")
+_component("cut_forces", "Internal forces at a cut", "Schnittgrößen",
+           "Internal forces & stresses",
+           "N, Q, M arrows at a cut face (positive by the German convention, z down); "
+           "(cx, cy) = centre of the face, angle = beam axis.",
+           params=dict(angle_deg=dict(doc="Direction of the beam axis x in degrees."),
+                       scale_factor=dict(doc="Arrow size (arrows 3*scale_factor long); use the "
+                                             "beam's scale_factor."),
+                       face=dict(kind="choice", choices=("positive", "negative"),
+                                 doc="'positive': material on the left, face normal +x; "
+                                     "'negative': material on the right."),
+                       n_label=dict(_LBL, doc="Normal force label; '' = no N arrow."),
+                       q_label=dict(_LBL, doc="Shear force label; '' = no Q arrow."),
+                       m_label=dict(_LBL, doc="Bending moment label; '' = no M arrow."),
+                       z_down=dict(kind="bool", doc="True: z points down (German convention); "
+                                                    "False: z up."),
+                       cut_line=dict(kind="bool", group="Style",
+                                     doc="Draw the cut face as a dashed line.")))
+_STRESS = ("tension", "compression", "none")
+_component("stress_element", "Plane stress element", "Spannungselement",
+           "Internal forces & stresses",
+           "Square element with sigma_x, sigma_y (normal) and tau_xy (shear) arrows, rotatable.",
+           params=dict(size=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                 none_means="2.5 * scale_factor",
+                                 doc="Edge length in sketch units; None = 2.5*scale_factor."),
+                       angle_deg=dict(doc="Rotation of the element in degrees."),
+                       scale_factor=dict(doc="Arrow size, line width and label size."),
+                       sigma_x=dict(kind="choice", choices=_STRESS,
+                                    doc="Normal stress in x: 'tension', 'compression' or 'none'."),
+                       sigma_y=dict(kind="choice", choices=_STRESS,
+                                    doc="Normal stress in y: 'tension', 'compression' or 'none'."),
+                       tau=dict(kind="choice", choices=("positive", "negative", "none"),
+                                doc="Shear stress: 'positive', 'negative' or 'none'."),
+                       label_sigma_x=dict(_LBL, doc="Label of sigma_x; '' = none."),
+                       label_sigma_y=dict(_LBL, doc="Label of sigma_y; '' = none."),
+                       label_tau=dict(_LBL, doc="Label of tau_xy; '' = none.")))
+_DIM = dict(kind="float", role="length", min=0, min_exclusive=True)
+_component("cross_section", "Cross-section", "Querschnitt", "Cross-sections",
+           "Rectangle, circle, tube, box, I, T, U or L section centred on its bounding box, "
+           "optional hatching, centroid and centroid axes.",
+           params=dict(shape=dict(kind="choice", role="shape",
+                                  choices=("rectangle", "circle", "tube", "box", "I", "T", "U", "L"),
+                                  doc="Section shape."),
+                       b=dict(_DIM, none_means="2 * scale_factor",
+                              doc="Width (circle/tube: outer diameter) in sketch units; None = "
+                                  "2*scale_factor."),
+                       h=dict(_DIM, none_means="3 * scale_factor",
+                              doc="Height in sketch units (unused for circle/tube); None = "
+                                  "3*scale_factor."),
+                       t=dict(_DIM, none_means="0.3 * scale_factor",
+                              doc="Web/wall thickness in sketch units; None = 0.3*scale_factor."),
+                       tf=dict(_DIM, none_means="t",
+                               doc="Flange thickness in sketch units; None = t."),
+                       angle_deg=dict(doc="Rotation in degrees, CCW."),
+                       scale_factor=dict(doc="Line width, hatching spacing and label size; the "
+                                             "dimensions are absolute."),
+                       hatching=dict(doc="Add 45-degree section hatching."),
+                       centroid=dict(kind="bool", doc="Mark the centroid with a dot and label."),
+                       centroid_label=dict(_LBL, doc="Label of the centroid; '' = none."),
+                       centroid_axes=dict(kind="bool", group="Style",
+                                          doc="Draw dash-dot axes through the centroid.")))
+_component("center_line", "Centre line", "Mittellinie", "Dimensions & annotation",
+           "Thin long-dash-dot line from A to B (symmetry axis, beam axis).",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Line width 0.02*scale_factor (dash lengths follow "
+                                             "the line width)."),
+                       overhang=dict(kind="float", step=0.5,
+                                     doc="Extension beyond A and B in units of scale_factor.")))
+_component("break_line", "Break line", "Bruchlinie", "Dimensions & annotation",
+           "Straight line from A to B with a Z-kink in the middle (member continues).",
+           anchors=_TWO, rotation=(),
+           params=dict(scale_factor=dict(doc="Size of the kink and line width.")))
+_component("curved_beam", "Curved beam (arch)", "Bogenträger", "Members",
+           "Beam along a circular arc around (cx, cy) from theta1 to theta2.",
+           rotation=("theta1", "theta2"),
+           params=dict(radius=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="5 * scale_factor",
+                                   doc="Radius of the beam axis in sketch units; None = "
+                                       "5*scale_factor."),
+                       theta1=dict(kind="float", role="angle", step=15,
+                                   doc="Start angle in degrees (0 = +x, CCW)."),
+                       theta2=dict(kind="float", role="angle", step=15,
+                                   doc="End angle in degrees."),
+                       scale_factor=dict(doc=_SF_MEMBER),
+                       height=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="0.8 * scale_factor",
+                                   doc="Beam height in sketch units; None = 0.8*scale_factor."),
+                       fibre=dict(kind="choice", choices=("none", "inner", "outer"), group="Style",
+                                  doc="Dashed reference fibre: 'none', 'inner' or 'outer'."),
+                       **_annot("Placed outside at the middle of the arc.")))
+_component("deflected_beam", "Deflected beam", "Verformter Balken", "Members",
+           "Beam from A to B whose axis is displaced by amplitude*f(t) to the right of A->B "
+           "(buckled column, bending line).",
+           anchors=_TWO, rotation=(),
+           params=dict(deflection=dict(kind="expr", role="shape",
+                                       doc="Shape f(t), t = 0 at A .. 1 at B: expression in t "
+                                           "(e.g. 'sin(pi*t)'), number or list of values."),
+                       amplitude=dict(kind="float", role="length", none_means="1.5 * scale_factor",
+                                      doc="Scale of f in sketch units (positive = right of A->B); "
+                                          "None = 1.5*scale_factor."),
+                       scale_factor=dict(doc=_SF_MEMBER),
+                       height=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                   none_means="0.8 * scale_factor",
+                                   doc="Beam height in sketch units; None = 0.8*scale_factor."),
+                       centerline=dict(kind="bool", group="Style",
+                                       doc="Draw the deflected axis dashed (bending line)."),
+                       undeformed=dict(kind="bool", group="Style",
+                                       doc="Draw the undeformed beam dashed behind it.")))
+
+
+# =============================================================================
+# Primitives
+# =============================================================================
+
+_P_LW = dict(name="lw", kind="float", arg="linewidth", min=0, group="Style", role="style", step=0.5,
+             doc="Line width in sketch units (elements use 0.05*scale_factor).")
+_P_L = dict(name="l", kind="int", arg="layer", group="Advanced", role="layer",
+            doc="Layer (z-order); higher is drawn on top. Elements use 3..10.")
+_P_EC = dict(name="edgecolor", kind="color", group="Style", role="color",
+             doc="Line colour (CSS name or '#rrggbb').")
+_P_FC = dict(name="facecolor", kind="color", group="Style", role="color",
+             doc="Fill colour (CSS name, '#rrggbb', 'none' = no fill).")
+_P_LS = dict(name="linestyle", kind="linestyle", group="Style", role="style",
+             doc="'solid', 'dashed', 'dotted', 'dashdot' or a dash list [on, off, ...] in units "
+                 "of the line width.")
+
+
+def _primitive(name, label_en, label_de, summary, make, params, anchors=(), rotation=(),
+               stored_type=None):
+    sig = inspect.signature(make).parameters
+    specs = []
+    for info in params:
+        info = dict(info)
+        arg = info.get("arg") or info["name"]
+        if "default" not in info:
+            if arg not in sig:
+                raise RuntimeError(f"registry: primitive {name}: no default for {info['name']}")
+            p = sig[arg]
+            info["default"] = None if p.default is inspect.Parameter.empty else p.default
+            info.setdefault("required", p.default is inspect.Parameter.empty)
+        specs.append(ParamSpec(**info))
+    _SPECS[name] = ElementSpec(name=name, kind="primitive", label_en=label_en, label_de=label_de,
+                               category="Primitives", summary=summary, params=tuple(specs),
+                               anchors=tuple(anchors), rotation=tuple(rotation), make=make,
+                               make_name=make.__name__, stored_type=stored_type or name)
+    _ORDER.append(name)
+
+
+def _xy(name, doc, role):
+    return dict(name=name, kind="float", role=role, doc=doc)
+
+
+_primitive("line", "Line", "Linie", "Straight line from (x0, y0) to (x1, y1); stored as "
+           "x=[x0, x1], y=[y0, y1].", _base.make_line,
+           [_xy("x0", "x of the start point (sketch units).", "x"),
+            _xy("y0", "y of the start point (sketch units).", "y"),
+            _xy("x1", "x of the end point (sketch units).", "x"),
+            _xy("y1", "y of the end point (sketch units).", "y"),
+            _P_LW, _P_L, _P_EC, _P_LS],
+           anchors=(("x0", "y0"), ("x1", "y1")))
+_primitive("circle", "Circle", "Kreis", "Circle (filled white by default) with centre (x, y).",
+           _base.make_circle,
+           [_xy("x", "x of the centre (sketch units).", "x"),
+            _xy("y", "y of the centre (sketch units).", "y"),
+            dict(name="r", kind="float", role="length", min=0, doc="Radius in sketch units."),
+            _P_LW, _P_L, _P_FC, _P_EC, _P_LS],
+           anchors=(("x", "y"),))
+_primitive("arc", "Arc", "Bogen", "Elliptical arc outline around (x, y) from theta1 to theta2 "
+           "(CCW, degrees).", _base.make_arc,
+           [_xy("x", "x of the centre (sketch units).", "x"),
+            _xy("y", "y of the centre (sketch units).", "y"),
+            dict(name="width", kind="float", role="length", min=0,
+                 doc="Full width of the ellipse (2 * radius) in sketch units."),
+            dict(name="height", kind="float", role="length", min=0,
+                 doc="Full height of the ellipse (2 * radius) in sketch units."),
+            dict(name="theta1", kind="float", role="angle", step=15,
+                 doc="Start angle in degrees (relative to the ellipse axis, CCW)."),
+            dict(name="theta2", kind="float", role="angle", step=15,
+                 doc="End angle in degrees (relative to the ellipse axis, CCW)."),
+            dict(name="angle", kind="float", role="angle", step=15,
+                 doc="Rotation of the ellipse in degrees."),
+            _P_LW, _P_L, _P_EC, _P_LS],
+           anchors=(("x", "y"),), rotation=("theta1", "theta2"))
+_POINTS = dict(name="points", kind="points", role="shape", doc="Corner points [[x, y], ...] in "
+                                                                "sketch units.")
+_primitive("polygon", "Polygon", "Polygon", "Closed filled polygon through 'points'.",
+           _base.make_polygon, [_POINTS, _P_LW, _P_L, _P_FC, _P_EC, _P_LS])
+_primitive("rectangle", "Rectangle", "Rechteck", "Axis-parallel rectangle with corners "
+           "(x0, y0), (x1, y1); creates a 'polygon' primitive.", _base.make_rectangle,
+           [_xy("x0", "x of the first corner (sketch units).", "x"),
+            _xy("y0", "y of the first corner (sketch units).", "y"),
+            _xy("x1", "x of the opposite corner (sketch units).", "x"),
+            _xy("y1", "y of the opposite corner (sketch units).", "y"),
+            _P_LW, _P_L, _P_FC, _P_EC, _P_LS],
+           anchors=(("x0", "y0"), ("x1", "y1")), stored_type="polygon")
+_primitive("polyline", "Polyline", "Linienzug", "Open polyline through 'points' (no fill).",
+           _base.make_polyline,
+           [dict(_POINTS, doc="Points [[x, y], ...] in sketch units."), _P_LW, _P_L, _P_EC, _P_LS])
+_primitive("ellipse", "Ellipse", "Ellipse", "Filled ellipse with centre (x, y), semi-axes rx, ry, "
+           "rotated by 'angle'.", _base.make_ellipse,
+           [dict(_xy("x", "x of the centre (sketch units).", "x"), arg="cx"),
+            dict(_xy("y", "y of the centre (sketch units).", "y"), arg="cy"),
+            dict(name="rx", kind="float", role="length", min=0,
+                 doc="Semi-axis along the (unrotated) x direction in sketch units."),
+            dict(name="ry", kind="float", role="length", min=0,
+                 doc="Semi-axis along the (unrotated) y direction in sketch units."),
+            dict(name="angle", kind="float", role="angle", arg="angle_deg", step=15,
+                 doc="Rotation in degrees, CCW."),
+            _P_LW, _P_L, _P_FC, _P_EC, _P_LS],
+           anchors=(("x", "y"),), rotation=("angle",))
+_primitive("text", "Text", "Text", "Text at (x, y); '$...$' parts are typeset as LaTeX math.",
+           _base.make_text,
+           [_xy("x", "x of the anchor point (sketch units).", "x"),
+            _xy("y", "y of the anchor point (sketch units).", "y"),
+            dict(name="text", kind="text", role="annotation", group="Annotation",
+                 doc="The text; LaTeX math in $...$ (e.g. '$F_1$')."),
+            dict(name="fontsize", kind="float", role="fontsize", group="Annotation", min=0,
+                 min_exclusive=True, doc="Text height in sketch units (forces use "
+                                         "1*scale_factor, typical 20..30)."),
+            dict(_P_L, doc="Layer (z-order); texts of elements use 10."),
+            dict(name="color", kind="color", role="color", group="Style",
+                 doc="Text colour (CSS name or '#rrggbb')."),
+            dict(name="ha", kind="choice", choices=("left", "center", "right"), group="Annotation",
+                 doc="Horizontal alignment at the anchor."),
+            dict(name="va", kind="choice", choices=("top", "center", "bottom", "baseline"),
+                 group="Annotation", doc="Vertical alignment at the anchor."),
+            dict(name="rotation", kind="float", role="angle", group="Annotation", step=15,
+                 doc="Rotation in degrees, CCW."),
+            dict(name="render_mode", kind="choice", optional=True, group="Advanced",
+                 none_means="editor default",
+                 choices=("auto", "mpl_latex", "mpl_mathtext", "typst", "qt"),
+                 doc="Text engine; None = editor default ('auto': LaTeX if '$' in the text).")],
+           anchors=(("x", "y"),), rotation=("rotation",))
+
+
+# =============================================================================
+# Lookup
+# =============================================================================
+
+def element_names(kind=None, category=None):
+    """Names of all registered elements, in library order (by category).
+
+    Args:
+        kind: None (all), "component" or "primitive".
+        category: Restrict to one of :data:`CATEGORIES` (default all).
+
+    Returns:
+        List of names (``c_type`` values and primitive names).
+
+    Example:
+        >>> "beam" in element_names("component")
+        True
+    """
+    names = [n for n in _ORDER if (kind is None or _SPECS[n].kind == kind)
+             and (category is None or _SPECS[n].category == category)]
+    order = {c: i for i, c in enumerate(CATEGORIES)}
+    return sorted(names, key=lambda n: (order.get(_SPECS[n].category, 99), _ORDER.index(n)))
+
+
+def get_spec(name):
+    """Return the :class:`ElementSpec` of an element or primitive.
+
+    Args:
+        name: ``c_type`` (e.g. "pinned_support") or primitive name ("line",
+            "rectangle", ...). German/English labels are accepted too.
+
+    Returns:
+        The ElementSpec.
+
+    Raises:
+        UnknownElementError: (a KeyError) naming the closest valid names.
+
+    Example:
+        >>> get_spec("Festlager").name
+        'pinned_support'
+    """
+    spec = _SPECS.get(name)
+    if spec is not None:
+        return spec
+    if isinstance(name, str):
+        low = name.strip().lower()
+        for s in _SPECS.values():
+            if low in (s.label_en.lower(), s.label_de.lower(), s.make_name, s.add_name):
+                return s
+    close = _closest(name, list(_SPECS), 3)
+    hint = f" Did you mean {', '.join(repr(c) for c in close)}?" if close else ""
+    raise UnknownElementError(f"unknown element type {name!r}.{hint} Known: "
+                              f"{', '.join(element_names())}")
+
+
+def is_component_type(c_type):
+    """True if ``c_type`` is a registered component.
+
+    Example:
+        >>> is_component_type("force"), is_component_type("line")
+        (True, False)
+    """
+    spec = _SPECS.get(c_type)
+    return spec is not None and spec.kind == "component"
+
+
+def object_kind(obj):
+    """Classify a stored object dict.
+
+    Returns:
+        ``"component"`` (group with a known c_type), ``"unknown_component"``
+        (group with an unknown c_type - kept as a plain group), ``"group"``,
+        ``"primitive"`` or ``"unknown"``.
+
+    Example:
+        >>> object_kind(create("hinge"))
+        'component'
+    """
+    t = obj.get("type")
+    if t == "group":
+        if "c_type" in obj:
+            return "component" if is_component_type(obj["c_type"]) else "unknown_component"
+        return "group"
+    if t in PRIMITIVE_TYPES:
+        return "primitive"
+    return "unknown"
+
+
+def spec_for(obj):
+    """The ElementSpec describing a stored object, or None (plain/unknown group).
+
+    A polygon is described by the ``polygon`` spec (even if it was created as
+    a rectangle).
+
+    Example:
+        >>> spec_for(_base.make_line(0, 0, 1, 1)).name
+        'line'
+    """
+    kind = object_kind(obj)
+    if kind == "component":
+        return _SPECS[obj["c_type"]]
+    if kind == "primitive":
+        return _SPECS[obj["type"]]
+    return None
+
+
+def catalogue(names=None, kind=None, compact=True, summary_only=False):
+    """JSON-serialisable description of the elements, compact enough for an LLM.
+
+    Args:
+        names: Only these elements (default all).
+        kind: None, "component" or "primitive".
+        compact: Omit editor-only fields (role, group, label, step).
+        summary_only: Only name, labels, category and summary per element
+            (an index; ask again with ``names`` for the parameters).
+
+    Returns:
+        ``{"conventions": str, "categories": [...], "elements": [...]}``;
+        each element as in :meth:`ElementSpec.to_dict`.
+
+    Example:
+        >>> cat = catalogue(names=["force"])
+        >>> cat["elements"][0]["params"][0]["name"]
+        'cx'
+    """
+    if names is None:
+        names = element_names(kind)
+    else:
+        names = [get_spec(n).name for n in names]
+    if summary_only:
+        elements = [{k: v for k, v in get_spec(n).to_dict(compact).items()
+                     if k in ("name", "kind", "label_en", "label_de", "category", "summary")}
+                    for n in names]
+    else:
+        elements = [get_spec(n).to_dict(compact) for n in names]
+    return {
+        "conventions": (
+            "Sketch units, y up, angles in degrees CCW. Typical scale S = 30: beams 6*S long, "
+            "symbols with scale_factor 0.4*S..1*S, labels fontsize 20. Components are created "
+            "with their parameters (coordinates in sketch units; scale_factor scales the symbol, "
+            "not the coordinates). Primitives use their stored keys (lw = line width, l = layer). "
+            "'expr' parameters take a number, a list of values over t = 0..1 or an expression "
+            "string in t such as '1 - t' or 'sin(pi*t)'."),
+        "categories": [c for c in CATEGORIES if any(get_spec(n).category == c for n in names)],
+        "elements": elements,
+    }
+
+
+# =============================================================================
+# Validation and parameter access
+# =============================================================================
+
+def validate_params(c_type, params, partial=False):
+    """Validate parameters of an element or primitive, reporting ALL problems at once.
+
+    Args:
+        c_type: Element or primitive name.
+        params: Dict of parameter values (callables are accepted for ``expr``
+            parameters and converted to their JSON form).
+        partial: If True, only the given keys are checked and returned
+            (missing required parameters are not an error).
+
+    Returns:
+        The normalised dict: with ``partial=False`` every parameter (defaults
+        filled in), otherwise only the given ones. Integers stay integers for
+        float parameters; tuples become lists; ``expr`` values become JSON.
+
+    Raises:
+        ValueError: One message listing every unknown name (with the closest
+            valid name), wrong type, out-of-range value and missing required
+            parameter.
+        UnknownElementError: For an unknown ``c_type``.
+
+    Example:
+        >>> validate_params("force", {"cx": 1, "angle_deg": 90})["scale_factor"]
+        1.0
+        >>> validate_params("force", {"cX": 1, "scale_factor": 0})
+        Traceback (most recent call last):
+        ...
+        ValueError: force: 2 invalid parameters:
+          - unknown parameter 'cX' for force (did you mean 'cx'?); valid parameters: ...
+    """
+    spec = get_spec(c_type)
+    if not isinstance(params, dict):
+        raise ValueError(f"{spec.name}: parameters must be a dict, got {type(params).__name__}")
+    problems, out = [], {}
+    names = set(spec.param_names)
+    for key, value in params.items():
+        if key not in names:
+            problems.append(_unknown_param_msg(spec, key))
+            continue
+        norm, problem = spec.param(key).check(value)
+        if problem:
+            problems.append(problem)
+        else:
+            out[key] = norm
+    if not partial:
+        missing = [p.name for p in spec.params if p.required and p.name not in params]
+        for m in missing:
+            problems.append(f"{m}: required parameter is missing ({spec.param(m).doc})")
+    if problems:
+        short = [p if not p.startswith("unknown parameter") else
+                 p.split("; valid parameters")[0] + "; valid parameters: ..." for p in problems]
+        detail = "\n  - ".join(problems if len(problems) == 1 else short)
+        raise ValueError(f"{spec.name}: {len(problems)} invalid parameter"
+                         f"{'s' if len(problems) > 1 else ''}:\n  - {detail}")
+    if partial:
+        return out
+    full = spec.defaults()
+    full.update(out)
+    return full
+
+
+def _component_params(obj):
+    """Full, known c_params of a component (missing ones filled with defaults)."""
+    spec = _SPECS[obj["c_type"]]
+    params = spec.defaults()
+    for k, v in (obj.get("c_params") or {}).items():
+        if k in params:
+            params[k] = v
+    return params
+
+
+def get_params(obj):
+    """Parameters of any component or primitive as a plain dict (a copy).
+
+    Components: the ``c_params`` completed with defaults. Primitives: the
+    stored keys (``lw``, ``l``, ``edgecolor`` ...), a line as ``x0, y0, x1, y1``.
+    Plain groups and unknown components: ``{}``.
+
+    Example:
+        >>> get_params(_base.make_line(0, 0, 3, 4))["x1"]
+        3.0
+    """
+    kind = object_kind(obj)
+    if kind == "component":
+        return copy.deepcopy(_component_params(obj))
+    if kind != "primitive":
+        return {}
+    spec = _SPECS[obj["type"]]
+    out = {}
+    for p in spec.params:
+        if obj["type"] == "line" and p.name in ("x0", "y0", "x1", "y1"):
+            key, idx = p.name[0], int(p.name[1])
+            out[p.name] = obj[key][idx]
+        else:
+            out[p.name] = copy.deepcopy(obj.get(p.name, p.default))
+    return out
+
+
+def default_name(c_type, params):
+    """The automatic display name ``add_<c_type>`` gives for these parameters.
+
+    Example:
+        >>> default_name("hinge", {"cx": 1, "cy": 2})
+        'Gelenk (1, 2, 1.0)'
+    """
+    spec = get_spec(c_type)
+    if spec.kind != "component":
+        return ""
+    full = spec.defaults()
+    full.update({k: v for k, v in params.items() if k in full})
+    tmp = {"objects": []}
+    return spec.add(tmp, **full)["name"]
+
+
+def create(c_type, name="", **params):
+    """Create a new object dict (not added to any sketch).
+
+    Args:
+        c_type: Element name (component) or primitive name; "rectangle"
+            creates a polygon.
+        name: Display name; "" = automatic for components, none for primitives.
+        **params: Parameters (validated; missing ones take their defaults).
+
+    Returns:
+        A component group ``{"type": "group", "name", "objects", "c_type",
+        "c_params"}`` with complete ``c_params``, or a primitive dict.
+
+    Raises:
+        ValueError: Listing all invalid parameters.
+        UnknownElementError: For an unknown type.
+
+    Example:
+        >>> create("beam", ax=0, ay=0, bx=300, by=0, scale_factor=13.5)["name"]
+        'Balken (0, 0, 300, 0, 13.5)'
+    """
+    spec = get_spec(c_type)
+    full = validate_params(spec.name, params)
+    if spec.kind == "component":
+        tmp = {"objects": []}
+        return spec.add(tmp, name=name or "", **full)
+    kwargs = {(p.arg or p.name): full[p.name] for p in spec.params}
+    obj = spec.make(**kwargs)
+    if name:
+        obj["name"] = name
+    return obj
+
+
+def regenerate(obj):
+    """Rebuild the primitives of a component from its ``c_params`` (in place).
+
+    Missing parameters are filled with defaults (and stored); unknown keys in
+    ``c_params`` are kept but ignored; ``expr`` values are converted to JSON.
+    Plain groups and primitives are returned unchanged.
+
+    Args:
+        obj: A component group dict.
+
+    Returns:
+        The same dict (for chaining).
+
+    Raises:
+        ValueError: If the stored parameters are invalid for the element.
+
+    Example:
+        >>> g = create("hinge"); g["objects"] = []
+        >>> len(regenerate(g)["objects"])
+        1
+    """
+    if object_kind(obj) != "component":
+        return obj
+    spec = _SPECS[obj["c_type"]]
+    params = _component_params(obj)
+    obj["objects"] = spec.make(**params)
+    stored = dict(obj.get("c_params") or {})
+    for p in spec.params:
+        stored[p.name] = to_serialisable(params[p.name]) if p.kind == "expr" else params[p.name]
+    obj["c_params"] = stored
+    return obj
+
+
+def set_params(obj, changes):
+    """Return a copy of ``obj`` with some parameters changed (validated, regenerated).
+
+    Works for components (``c_params``) and primitives (stored keys; a line
+    accepts ``x0, y0, x1, y1``). If a component still carries its automatic
+    name, the name is updated to match the new parameters.
+
+    Args:
+        obj: Component group or primitive dict (not modified).
+        changes: Dict of new values (partial).
+
+    Returns:
+        A new object dict.
+
+    Raises:
+        ValueError: Listing all invalid parameters, or for plain groups
+            ("plain groups have no parameters").
+
+    Example:
+        >>> f = create("force", cx=0, cy=0)
+        >>> set_params(f, {"angle_deg": 90})["c_params"]["angle_deg"]
+        90
+    """
+    kind = object_kind(obj)
+    if kind == "component":
+        spec = _SPECS[obj["c_type"]]
+        norm = validate_params(spec.name, changes, partial=True)
+        old = _component_params(obj)
+        new = dict(old)
+        new.update(norm)
+        validate_params(spec.name, {k: v for k, v in new.items()})
+        auto = obj.get("name", "") in ("", default_name(spec.name, old))
+        tmp = {"objects": []}
+        out = spec.add(tmp, name="" if auto else obj.get("name", ""), **new)
+        result = {k: v for k, v in obj.items() if k not in ("objects", "c_params", "name")}
+        result.update(name=out["name"], objects=out["objects"])
+        extra = {k: v for k, v in (obj.get("c_params") or {}).items() if k not in new}
+        result["c_params"] = dict(out["c_params"], **extra)
+        return result
+    if kind == "primitive":
+        spec = _SPECS[obj["type"]]
+        norm = validate_params(spec.name, changes, partial=True)
+        result = copy.deepcopy(obj)
+        for key, value in norm.items():
+            if obj["type"] == "line" and key in ("x0", "y0", "x1", "y1"):
+                result[key[0]][int(key[1])] = float(value)
+            else:
+                result[key] = value
+        return result
+    if kind == "unknown_component":
+        raise ValueError(f"component type {obj.get('c_type')!r} is unknown to this version; it is "
+                         f"kept as a plain group and has no editable parameters")
+    raise ValueError("plain groups have no parameters; use rename, move or rotate, or edit the "
+                     "objects inside the group")
+
+
+# =============================================================================
+# Geometry operations on components
+# =============================================================================
+
+def anchor_points(obj):
+    """Anchor points of a component or primitive as a list of (x, y).
+
+    Polygons and polylines return their points. Plain groups return [].
+
+    Example:
+        >>> anchor_points(create("beam", ax=0, ay=0, bx=10, by=0))
+        [(0, 0), (10, 0)]
+    """
+    spec = spec_for(obj)
+    if spec is None:
+        return []
+    params = get_params(obj)
+    if spec.name in ("polygon", "polyline"):
+        return [tuple(p) for p in params["points"]]
+    return [(params[a], params[b]) for a, b in spec.anchors]
+
+
+def translate_component(obj, dx, dy):
+    """Return a copy of a component moved by (dx, dy) through its anchor parameters.
+
+    Example:
+        >>> translate_component(create("hinge", cx=1, cy=1), 2, 0)["c_params"]["cx"]
+        3
+    """
+    spec = _SPECS[obj["c_type"]]
+    params = _component_params(obj)
+    changes = {}
+    for a, b in spec.anchors:
+        changes[a] = params[a] + dx
+        changes[b] = params[b] + dy
+    return set_params(obj, changes)
+
+
+def rotate_component(obj, angle_deg, cx, cy):
+    """Return a copy of a component rotated by ``angle_deg`` (CCW) about (cx, cy).
+
+    Every anchor point is rotated about the pivot and the rotation
+    parameters (e.g. ``angle_deg``, or ``theta1``/``theta2`` of an angle arc)
+    are increased by the angle; labels stay upright.
+
+    Example:
+        >>> f = rotate_component(create("force", cx=10, cy=0), 90, 0, 0)
+        >>> round(f["c_params"]["cy"], 6), f["c_params"]["angle_deg"]
+        (10.0, 90.0)
+    """
+    spec = _SPECS[obj["c_type"]]
+    params = _component_params(obj)
+    ca, sa = math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg))
+    changes = {}
+    for a, b in spec.anchors:
+        x, y = params[a] - cx, params[b] - cy
+        changes[a] = cx + x * ca - y * sa
+        changes[b] = cy + x * sa + y * ca
+    for r in spec.rotation:
+        changes[r] = (params[r] or 0.0) + angle_deg
+    return set_params(obj, changes)

@@ -1,0 +1,137 @@
+{
+"annot": [
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.6,
+"type": "line",
+"x": [
+-1.56142466891e-15,
+1.56142466891e-15
+],
+"y": [
+-25.5,
+25.5
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.6,
+"points": [
+[
+4.95981953655e-16,
+8.1
+],
+[
+2.1,
+14.1
+],
+[
+-2.1,
+14.1
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.6,
+"points": [
+[
+-4.95981953655e-16,
+-8.1
+],
+[
+2.1,
+-14.1
+],
+[
+-2.1,
+-14.1
+]
+],
+"type": "polygon"
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 5.0,
+"text": "$t$",
+"type": "text",
+"va": "center",
+"x": 1.0,
+"y": 30.5
+}
+],
+"default": [
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+-2.0,
+2.0
+],
+"y": [
+0.0,
+0.0
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.05,
+"points": [
+[
+0.55,
+0.0
+],
+[
+1.05,
+-0.175
+],
+[
+1.05,
+0.175
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.05,
+"points": [
+[
+-0.55,
+0.0
+],
+[
+-1.05,
+-0.175
+],
+[
+-1.05,
+0.175
+]
+],
+"type": "polygon"
+}
+]
+}

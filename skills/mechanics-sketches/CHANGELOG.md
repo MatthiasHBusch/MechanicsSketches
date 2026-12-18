@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.5.0] - unreleased
+
+### Added
+- 20 elements: `damper`, `mass`, `center_of_mass`, `point`, `rope`, `pulley`,
+  `pendulum_support`, `shear_hinge` (Querkraftgelenk), `normal_force_hinge`
+  (Normalkraftgelenk), `parallel_guide`, `spring_support`, `torsion_spring_support`,
+  `rigid_corner`, `cut_forces` (N/Q/M at a cut), `stress_element`, `cross_section`
+  (rectangle/circle/tube/box/I/T/U/L with centroid), `center_line`, `break_line`,
+  `curved_beam`, `deflected_beam`
+- `color` and `linewidth_scale` on every element; label parameters on supports,
+  hinge, beam and truss; `hatching` on pinned/roller supports
+- `beam`: `height`, `facecolor`, `linestyle`, `fibre`; `truss`: `linestyle`;
+  `arrow`: `heads`, `head_scale`, `linestyle`; `moment`: `sense`
+- `distributed_load` / `shear_distributed_load`: `n_arrows`; `distribution` also as
+  number, list or formula string (`"-0.5*(1-t)"`) - stored editable in the file
+- `registry` module: every element and parameter with kind, default, unit, choices
+  and limits (`catalogue()` for agents), `create`, `validate_params`, `set_params`
+- `SketchDocument`: ids, atomic operations (Python and JSON), undo/redo, revisions,
+  change events, `.msketch` files (format 2) with repair of old files
+- `to_python` / `from_python` / `run_script`: lossless sketch <-> script round trip
+- `examples/gallery.py`: all elements on one sheet
+
+### Fixed
+- `linestyle="--"`, `":"`, `"-."` were drawn solid (now normalised to the names)
+- `force` / `force_pull`: `arrow_length` was not stored, so editing reset it
+- `shear_distributed_load` crashed for an all-zero distribution
+- `add_text` returns the object and stores a name; `render()` accepts the
+  `figsize` argument written by old editor exports
+- `translate()` / `rotate()` of a component now update its parameters (regenerating
+  or editing it no longer undoes the move); elliptical arcs rotate correctly;
+  `scale()` of a component returns a plain group (its parameters no longer fit)
+- `moment` docs: the default sense is clockwise (the drawing was always clockwise)
+
 ## [1.4.0] - 2026-09-08
 
 ### Added

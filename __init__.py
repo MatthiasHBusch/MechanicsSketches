@@ -42,3 +42,8 @@ from .elements import *
 from .renderer import mpl_render           # matplotlib renderer (original)
 from .qt_renderer import render            # Qt renderer (new)
 from .qt_renderer import RenderError       # Error type for catching render failures
+
+# Editing layer (pure Python, used by the editor, the code panel and the MCP server)
+from . import registry                     # element/parameter catalogue
+from .document import SketchDocument       # ids, operations, undo/redo, file I/O
+from .codegen import to_python, from_python, run_script

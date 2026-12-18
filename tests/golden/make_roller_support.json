@@ -1,0 +1,401 @@
+{
+"default": [
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+0.0,
+-1.0
+],
+"y": [
+0.0,
+-1.35
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+0.0,
+1.0
+],
+"y": [
+0.0,
+-1.35
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+-1.0,
+1.0
+],
+"y": [
+-1.35,
+-1.35
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 7,
+"linestyle": "solid",
+"lw": 0.05,
+"r": 0.4,
+"type": "circle",
+"x": 0.0,
+"y": 0.0
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+-1.25,
+1.25
+],
+"y": [
+-1.5,
+-1.5
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.025,
+"type": "line",
+"x": [
+-0.65,
+-1.25
+],
+"y": [
+-1.5,
+-2.1
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.025,
+"type": "line",
+"x": [
+-0.05,
+-0.65
+],
+"y": [
+-1.5,
+-2.1
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.025,
+"type": "line",
+"x": [
+0.55,
+-0.05
+],
+"y": [
+-1.5,
+-2.1
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.025,
+"type": "line",
+"x": [
+1.15,
+0.55
+],
+"y": [
+-1.5,
+-2.1
+]
+}
+],
+"odd_angle": [
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-4.0,
+-5.39600625411
+],
+"y": [
+7.0,
+-15.6373980735
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-4.0,
+17.2480990804
+],
+"y": [
+7.0,
+-0.932144128102
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-5.39600625411,
+17.2480990804
+],
+"y": [
+-15.6373980735,
+-0.932144128102
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 7,
+"linestyle": "solid",
+"lw": 0.675,
+"r": 5.4,
+"type": "circle",
+"x": -4.0,
+"y": 7.0
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-7.12362537502,
+21.1815062931
+],
+"y": [
+-19.1738627168,
+-0.792295285016
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.3375,
+"type": "line",
+"x": [
+-0.330393774667,
+-2.7120491914
+],
+"y": [
+-14.7622865332,
+-25.9670943171
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.3375,
+"type": "line",
+"x": [
+6.46283782569,
+4.08118240895
+],
+"y": [
+-10.3507103495,
+-21.5555181335
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.3375,
+"type": "line",
+"x": [
+13.256069426,
+10.8744140093
+],
+"y": [
+-5.93913416591,
+-17.1439419499
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.3375,
+"type": "line",
+"x": [
+20.0493010264,
+17.6676456097
+],
+"y": [
+-1.52755798229,
+-12.7323657663
+]
+}
+],
+"rot_scaled": [
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 1.5,
+"type": "line",
+"x": [
+300.0,
+330.0
+],
+"y": [
+0.0,
+40.5
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 1.5,
+"type": "line",
+"x": [
+300.0,
+270.0
+],
+"y": [
+0.0,
+40.5
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 1.5,
+"type": "line",
+"x": [
+330.0,
+270.0
+],
+"y": [
+40.5,
+40.5
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 7,
+"linestyle": "solid",
+"lw": 1.5,
+"r": 12.0,
+"type": "circle",
+"x": 300.0,
+"y": 0.0
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 1.5,
+"type": "line",
+"x": [
+337.5,
+262.5
+],
+"y": [
+45.0,
+45.0
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.75,
+"type": "line",
+"x": [
+319.5,
+337.5
+],
+"y": [
+45.0,
+63.0
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.75,
+"type": "line",
+"x": [
+301.5,
+319.5
+],
+"y": [
+45.0,
+63.0
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.75,
+"type": "line",
+"x": [
+283.5,
+301.5
+],
+"y": [
+45.0,
+63.0
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.75,
+"type": "line",
+"x": [
+265.5,
+283.5
+],
+"y": [
+45.0,
+63.0
+]
+}
+]
+}
