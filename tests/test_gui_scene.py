@@ -3,8 +3,9 @@
 
 * every operation kind, undo and redo;
 * an undo/redo chain of 60 mixed steps with the scene compared after each;
-* a randomised stress test (fixed seed, 2500 steps) through the editor core,
-  with invariants checked after every step.
+* a randomised stress test (seeds 1 and 2, 1500 steps each) through the editor
+  core, with invariants checked after every step and the scene compared with a
+  fresh build every 20 steps.
 """
 import math
 import random
