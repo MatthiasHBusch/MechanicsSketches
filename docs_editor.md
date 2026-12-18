@@ -53,7 +53,10 @@ Click an element in the **Library** (or use the Insert menu, or the toolbar butt
 circle, polyline and text), then click in the canvas:
 
 - **Point elements** (supports, forces, moments, hinges, ...): one click places the element at that point.
-  Circles, ellipses, arcs and angle arcs: drag to set their size.
+  Circles, ellipses, arcs and angle arcs: drag to set their size. **Distributed loads** (and ground hatching):
+  drag from one end of the span to the other - left to right puts the load above the line, pointing down
+  onto it; a click places a span of four symbol sizes. Put loads on the beam's axis: their arrows stop just
+  above the beam by themselves.
 - **Two-point elements** (beams, rods, springs, dimensions, lines, ...): drag from start to end, or click the
   start and then the end.
 - **Polylines and polygons**: click every point; double-click or Enter finishes, Backspace removes the last

@@ -152,6 +152,8 @@ GERMAN = {
     "Free parameters of the sketch (name and value):": "Freie Parameter der Skizze (Name und Wert):",
     "Add": "Hinzufügen", "Remove": "Entfernen", "Value": "Wert",
     "Click to place %s. Esc: back to Select.": "Klicken, um %s zu platzieren. Esc: zurück zu Auswählen.",
+    "Drag along the span to place %s (or click). Esc: back to Select.":
+        "Entlang der Spannweite ziehen, um %s zu platzieren (oder klicken). Esc: zurück zu Auswählen.",
     "Click start point and end point (or drag) of %s. Shift: 15° steps.":
         "Anfangs- und Endpunkt von %s klicken (oder ziehen). Umschalt: 15°-Schritte.",
     "Click the points of %s; double-click or Enter finishes, Backspace removes the last point.":
