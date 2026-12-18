@@ -202,7 +202,17 @@ def draw_id_labels(painter, mapper, labelled, font=None, device_rect=None):
     fm = QFontMetricsF(font)
     painter.save()
     painter.setFont(font)
-    placed = []
+    cell = 64.0
+    placed = {}             # grid cell -> tags in it: comparing every tag with every placed one
+                            # froze the window for 5 s with 3000 objects
+
+    def cells(b):
+        for i in range(int(math.floor(b.left() / cell)), int(math.floor(b.right() / cell)) + 1):
+            for j in range(int(math.floor(b.top() / cell)), int(math.floor(b.bottom() / cell)) + 1):
+                yield (i, j)
+
+    def taken(b):
+        return any(b.intersects(o) for c in cells(b) for o in placed.get(c, ()))
     for k, (oid, r) in enumerate(labelled):
         if r is None:
             continue
@@ -220,13 +230,14 @@ def draw_id_labels(painter, mapper, labelled, font=None, device_rect=None):
             y = min(max(y, device_rect.top()), device_rect.bottom() - h)
         box = QRectF(x, y, w, h)
         for step in range(16):                     # slide along the top edge, then down
-            if not any(box.intersects(b) for b in placed):
+            if not taken(box):
                 break
             if step < 8 and box.right() + w + 1 <= max(d.right(), box.right() + 1):
                 box.translate(w + 1, 0)
             else:
                 box.translate(0, h + 1)
-        placed.append(box)
+        for c in cells(box):
+            placed.setdefault(c, []).append(box)
         painter.setPen(_cosmetic(color, 1))
         painter.setBrush(QBrush(QColor(255, 255, 255, 225)))
         painter.drawRect(box)

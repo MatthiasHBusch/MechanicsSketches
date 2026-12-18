@@ -214,3 +214,17 @@ def test_main_thread_invoker():
     stop = threading.Event()
     threading.Timer(0.2, stop.set).start()
     inv.serve(stop, poll=0.02)                               # returns when stop is set
+
+
+def test_picture_with_ids_of_a_large_sketch_is_quick():
+    """show_ids compared every tag with every placed tag: 5 s (window frozen) for 3000 objects."""
+    import time
+    from MechanicsSketches.document import SketchDocument
+    doc = SketchDocument()
+    doc.apply([{"op": "add", "type": "hinge", "params": {"cx": (i % 50) * 12.0, "cy": (i // 50) * 12.0}}
+               for i in range(2000)])
+    h = HeadlessHost(doc)
+    t0 = time.monotonic()
+    pic = h.picture(what="sketch", width=2000, show_ids=True)
+    assert time.monotonic() - t0 < 3.0
+    assert pic["width"] == 2000 and len(pic["png"]) > 1000
