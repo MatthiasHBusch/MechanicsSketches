@@ -1,0 +1,200 @@
+"""Typesetting of text labels as SVG (LaTeX, matplotlib mathtext, Typst) with a cache.
+
+Used by :class:`~MechanicsSketches.gui.items.GText`. The output of these
+functions IS the look of every label in every exported sketch, so their
+behaviour is kept exactly as in library version 1.1 except for the fallbacks:
+
+* ``mpl_latex`` needs a LaTeX installation. If LaTeX fails (not installed, or
+  the label is not valid LaTeX) the label is typeset with matplotlib's own
+  mathtext in the Computer Modern font set (:func:`render_math_fallback`),
+  so ``$F$`` never comes out as literal dollar signs.
+* Typst gets colours as ``#rrggbb`` (it rejects CSS names like "black").
+
+Typesetting is slow (a LaTeX run per label), and the editor rebuilds a
+component's items on every parameter change, so results are cached by
+(engine, text, font size, colour).
+"""
+
+import logging
+import re
+from collections import OrderedDict
+from io import BytesIO
+
+from PyQt5.QtCore import QByteArray
+from PyQt5.QtSvg import QSvgRenderer
+
+log = logging.getLogger(__name__)
+
+# Font priority for Qt native text rendering
+MATH_FONTS = ["CMU Serif", "Computer Modern", "Latin Modern Roman", "STIX Two Text", "Times New Roman"]
+_cached_math_font = None
+
+_CACHE_SIZE = 4000
+_svg_cache = OrderedDict()   # key -> (QSvgRenderer, width, height) or None (failed)
+
+
+def _matplotlib():
+    try:
+        import matplotlib
+        from matplotlib.figure import Figure
+        return matplotlib, Figure
+    except ImportError:
+        return None, None
+
+
+def render_mpl_svg(text, fontsize, color="black", use_latex=True, fontset=None):
+    """Typeset ``text`` with matplotlib (LaTeX or mathtext) into SVG.
+
+    Args:
+        text: The label, ``$...$`` for math.
+        fontsize: Font size in points passed to matplotlib (only the aspect of
+            the result matters; the caller scales it to the target height).
+        color: Text colour.
+        use_latex: True: ``text.usetex`` (needs LaTeX); False: mathtext.
+        fontset: Optional ``mathtext.fontset`` (e.g. "cm"); None keeps the
+            matplotlib default.
+
+    Returns:
+        ``(svg_bytes, width, height)`` or None if typesetting failed.
+    """
+    matplotlib, Figure = _matplotlib()
+    if matplotlib is None:
+        return None
+    try:
+        rc = {"text.usetex": bool(use_latex)}
+        if fontset:
+            rc["mathtext.fontset"] = fontset
+        with matplotlib.rc_context(rc):
+            # A bare Figure (no pyplot): no GUI backend, no global figure list.
+            fig = Figure(facecolor="none", edgecolor="none")
+            fig.text(0, 0, text, color=color, fontsize=fontsize)
+            buf = BytesIO()
+            fig.savefig(buf, format="svg", transparent=True, bbox_inches="tight", pad_inches=0.05)
+        svg_data = buf.getvalue()
+        # viewBoxF keeps float precision (defaultSize() truncates and can clip text)
+        renderer = QSvgRenderer(QByteArray(svg_data))
+        if not renderer.isValid():
+            return None
+        box = renderer.viewBoxF()
+        return svg_data, box.width(), box.height()
+    except Exception as exc:  # noqa: BLE001 - any failure means "use the fallback"
+        log.info("matplotlib could not typeset %r (usetex=%s): %s", text, use_latex, exc)
+        return None
+
+
+def _hex_color(color):
+    from PyQt5.QtGui import QColor
+    c = QColor(str(color))
+    return c.name() if c.isValid() else "#000000"
+
+
+def render_typst(text, fontsize, color="black"):
+    """Typeset ``text`` with the ``typst`` command line tool into SVG.
+
+    Returns:
+        ``(svg_bytes, width, height)`` or None (typst missing or failed).
+    """
+    import os
+    import subprocess
+    import tempfile
+    typ_path = svg_path = None
+    try:
+        # typst rejects CSS colour names in rgb(): pass #rrggbb; no page fill
+        typ_content = (f'#set page(width: auto, height: auto, margin: 2pt, fill: none)\n'
+                       f'#set text(size: {fontsize}pt, fill: rgb("{_hex_color(color)}"))\n{text}')
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".typ", delete=False,
+                                         encoding="utf-8") as f:
+            f.write(typ_content)
+            typ_path = f.name
+        svg_path = typ_path[:-4] + ".svg"
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        result = subprocess.run(["typst", "compile", "--format", "svg", typ_path, svg_path],
+                                capture_output=True, text=True, timeout=10, creationflags=flags)
+        if result.returncode != 0:
+            log.info("typst failed for %r: %s", text, result.stderr.strip())
+            return None
+        with open(svg_path, "rb") as f:
+            svg_data = f.read()
+        # Typst draws glyphs as <symbol>s referenced by <use>; Qt's SVG Tiny
+        # renderer ignores <symbol>, so the glyphs become plain groups.
+        svg_data = re.sub(rb"<symbol\b([^>]*?)\s*overflow=\"visible\"", rb"<g\1", svg_data)
+        svg_data = svg_data.replace(b"<symbol", b"<g").replace(b"</symbol>", b"</g>")
+        renderer = QSvgRenderer(QByteArray(svg_data))
+        if not renderer.isValid():
+            return None
+        box = renderer.viewBoxF()
+        return svg_data, box.width(), box.height()
+    except FileNotFoundError:
+        log.info("typst is not installed")
+        return None
+    except Exception as exc:  # noqa: BLE001
+        log.info("typst could not typeset %r: %s", text, exc)
+        return None
+    finally:
+        for p in (typ_path, svg_path):
+            if p:
+                try:
+                    os.unlink(p)
+                except OSError:
+                    pass
+
+
+def get_math_font():
+    """The best available serif font for Qt-rendered text (cached)."""
+    global _cached_math_font
+    if _cached_math_font is not None:
+        return _cached_math_font
+    from PyQt5.QtGui import QFontDatabase
+    available = QFontDatabase().families()
+    for font_name in MATH_FONTS:
+        if font_name in available:
+            _cached_math_font = font_name
+            return font_name
+    _cached_math_font = ""
+    return ""
+
+
+def _typeset(mode, text, fontsize, color):
+    if mode == "mpl_latex":
+        result = render_mpl_svg(text, fontsize, color, use_latex=True)
+        if result is None:
+            # no working LaTeX: matplotlib's own mathtext in Computer Modern
+            result = render_mpl_svg(text, fontsize, color, use_latex=False, fontset="cm")
+        return result
+    if mode == "mpl_mathtext":
+        return render_mpl_svg(text, fontsize, color, use_latex=False)
+    if mode == "typst":
+        return render_typst(text, fontsize, color)
+    return None
+
+
+def typeset_svg(mode, text, fontsize, color):
+    """Cached typesetting for a label.
+
+    Args:
+        mode: "mpl_latex", "mpl_mathtext" or "typst".
+        text, fontsize, color: As stored in the text object.
+
+    Returns:
+        ``(QSvgRenderer, width, height)`` - the renderer may be shared by
+        several items - or None if the engine failed (the caller then draws
+        the text with Qt).
+    """
+    key = (mode, str(text), float(fontsize), str(color))
+    if key in _svg_cache:
+        _svg_cache.move_to_end(key)
+        return _svg_cache[key]
+    result = _typeset(mode, text, fontsize, color)
+    entry = None
+    if result:
+        svg_data, w, h = result
+        entry = (QSvgRenderer(QByteArray(svg_data)), w, h)
+    _svg_cache[key] = entry
+    while len(_svg_cache) > _CACHE_SIZE:
+        _svg_cache.popitem(last=False)
+    return entry
+
+
+def clear_cache():
+    """Forget all typeset labels (e.g. after installing LaTeX)."""
+    _svg_cache.clear()
