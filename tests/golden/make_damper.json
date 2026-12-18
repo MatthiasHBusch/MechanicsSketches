@@ -1,0 +1,172 @@
+{
+"default": [
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+0.0,
+4.40872847693e-15
+],
+"y": [
+0.0,
+-72.0
+]
+},
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-6.075,
+6.075
+],
+"y": [
+-72.0,
+-72.0
+]
+},
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+8.1,
+-45.0
+],
+[
+8.1,
+-105.0
+],
+[
+-8.1,
+-105.0
+],
+[
+-8.1,
+-45.0
+]
+],
+"type": "polyline"
+},
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+6.42939569552e-15,
+9.18485099361e-15
+],
+"y": [
+-105.0,
+-150.0
+]
+},
+{
+"color": "black",
+"fontsize": 13.5,
+"ha": "left",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$d$",
+"type": "text",
+"va": "center",
+"x": 12.15,
+"y": -75.0
+}
+],
+"short_rot": [
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+0.0,
+18.8
+],
+"y": [
+0.0,
+14.1
+]
+},
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+23.66,
+13.94
+],
+"y": [
+7.62,
+20.58
+]
+},
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.675,
+"points": [
+[
+1.925,
+14.1
+],
+[
+25.925,
+32.1
+],
+[
+38.075,
+15.9
+],
+[
+14.075,
+-2.1
+]
+],
+"type": "polyline"
+},
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+32.0,
+40.0
+],
+"y": [
+24.0,
+30.0
+]
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "right",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$k$",
+"type": "text",
+"va": "bottom",
+"x": 11.495,
+"y": 26.34
+}
+]
+}

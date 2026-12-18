@@ -2,16 +2,19 @@
 
 A Python library for creating and rendering technical sketches for engineering mechanics — beams, supports, forces, moments, dimensions, and more.
 
-![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue) ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
 ## Features
 
 - **Programmatic API** — Build sketches from primitives (lines, circles, polygons, arcs, text) and pre-built mechanical components
 - **Qt-based renderer** — High-quality PDF, PNG, and SVG output with automatic headless mode
 - **Matplotlib fallback** — Alternative rendering via matplotlib with LaTeX support *(deprecated — text scaling issues)*
-- **Graphical editor** — Interactive PyQt5 editor with drawing tools, component library, and property editing *(beta)*
+- **Graphical editor** — Element library and property forms generated from the registry, undo/redo, snapping,
+  a live Python view of the sketch that can be edited and applied; see [docs_editor.md](docs_editor.md)
+- **Agents in the editor (MCP)** — An MCP server lets an AI agent see the sketch (pictures included), point things
+  out to the user and edit it as labelled undo steps, within the level the user allows; see [docs_mcp.md](docs_mcp.md)
 - **Transformations** — Translate, rotate, and scale any primitive or group (non-destructive)
-- **JSON serialization** — Save and load sketches as JSON files
+- **Files** — Sketches are JSON (`.msketch`, older `.json` files load too)
 - **Editing layer** — `registry` (every element and parameter with kind, default, unit),
   `SketchDocument` (stable ids, atomic operations, undo/redo, change events, `.msketch` files)
   and `to_python` / `from_python` / `run_script` (lossless sketch ⇄ script round trip);
@@ -20,11 +23,45 @@ A Python library for creating and rendering technical sketches for engineering m
 
 ## Installation
 
+**Windows, editor included:** download `MechanicsSketches-Setup-<version>.exe` from the
+[releases page](https://github.com/MatthiasHBusch/MechanicsSketches/releases) and run it. It installs for the current
+user without administrator rights, brings its own Python, and registers `.msketch` files. Neither Python nor LaTeX has
+to be installed. What the Setup contains and how it is built: [installer/README.md](installer/README.md).
+
+**As a Python library:** the repository folder is the package. Clone it into a folder that is on your `PYTHONPATH`,
+or install it:
+
 ```bash
-pip install matplotlib PyQt5
+pip install "MechanicsSketches[all] @ git+https://github.com/MatthiasHBusch/MechanicsSketches"
 ```
 
-For LaTeX text rendering, install a LaTeX distribution (e.g., TeX Live or MiKTeX).
+The extras are `editor` (PyQt5, needed for the default renderer and the editor), `mcp` (the MCP server) and `all`.
+Labels written as `$...$` are typeset with LaTeX when a LaTeX distribution (TeX Live, MiKTeX) is installed, otherwise
+with matplotlib's built-in math text.
+
+## Editor
+
+```bash
+python -m MechanicsSketches.app [file.msketch]
+```
+
+Everything the editor does goes through the same `SketchDocument` operations that scripts and agents use, so every
+change is an undo step and the Code panel always shows the sketch as a Python script you can edit and apply.
+Manual: [docs_editor.md](docs_editor.md).
+
+## Agents (MCP)
+
+The MCP server is a separate process that an MCP client starts; it finds the running editor on the same computer.
+
+```bash
+claude mcp add mechanics-sketches -- python -m MechanicsSketches.mcp_server
+```
+
+The editor's Agent panel has copy buttons with the exact command for your installation (also as JSON for Claude
+Desktop) and the switch for what agents may do: `off`, `look`, `steer` (select, zoom, mark, leave notes) or `edit`
+(change the sketch, run scripts against it, save and export). Agent edits are labelled undo steps and are shown in
+the panel's activity list. Without a running editor the server can still list the elements, render a script to a
+picture and start the editor. Details and security notes: [docs_mcp.md](docs_mcp.md).
 
 ## Quick Start
 
@@ -208,6 +245,7 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_visual_benchmarks.py -v
 | Pressure symbol (Druck) | `add_pressure()` | n radial arrows around a central label; (cx, cy) = centre. |
 | **Internal forces & stresses** | | |
 | Internal forces at a cut (Schnittgrößen) | `add_cut_forces()` | N, Q, M arrows at a cut face (positive by the German convention, z down); (cx, cy) = centre of the face, angle = beam axis. |
+| Internal-force diagram (Schnittgrößenverlauf) | `add_internal_force_diagram()` | One field of an N, Q, M (or w, sigma, tau) diagram over the axis A->B: hatched, with circled signs and value labels; positive values on the right of A->B (below a member drawn left to right). Fields side by side give jumps. |
 | Plane stress element (Spannungselement) | `add_stress_element()` | Square element with sigma_x, sigma_y (normal) and tau_xy (shear) arrows, rotatable. |
 | **Springs & dampers** | | |
 | Spring (Feder) | `add_spring()` | Linear spring (zigzag or helix) from A to B with straight leads. |
@@ -238,7 +276,8 @@ All elements take `color` and `linewidth_scale`; most take the label parameters
 `annotation`, `fontsize_scale`, `fontsize`, `offsetx`, `offsety`, `rotate_annotation`.
 The complete, always-current list with every parameter, unit and default comes from
 the registry: `from MechanicsSketches import registry; registry.catalogue()`.
-`python examples/gallery.py gallery.png` renders all of them on one sheet.
+`python examples/gallery.py gallery.png` renders all of them on one sheet;
+`python examples/gallery_context.py context.png` shows the newer ones in small realistic scenes.
 
 ## OpenClaw Integration
 
@@ -263,9 +302,19 @@ MechanicsSketches/
 ├── codegen.py        # Sketch <-> Python script, run_script
 ├── qt_renderer.py    # Qt-based renderer (default)
 ├── renderer.py       # Matplotlib renderer (fallback)
-├── editor.py         # PyQt5 graphical editor
+├── gui/              # The editor: scene items (= the Qt renderer), window, panels, tools
+├── editor.py         # Old import names of the editor (compatibility)
+├── app.py            # Start of the editor: python -m MechanicsSketches.app
+├── agent_api.py      # Contract between editor window and agent bridge
+├── agent_bridge.py   # Editor side of the agent connection (levels, activity)
+├── mcp_server.py     # MCP server (stdio): python -m MechanicsSketches.mcp_server
+├── mcp_render.py     # Rendering without a window, for the MCP server
+├── platform_util.py  # Data folder, named mutexes
 ├── docs.md           # Full API documentation
 ├── docs_document_api.md  # Editing layer (registry, SketchDocument, codegen)
+├── docs_editor.md    # Manual of the editor
+├── docs_mcp.md       # Agents: connecting, levels, tools, security
+├── installer/        # Windows Setup (embedded Python, Inno Setup)
 ├── examples/
 │   ├── best_practices.py   # 10 golden template sketches
 │   └── gallery.py          # All elements on one sheet
@@ -279,8 +328,16 @@ MechanicsSketches/
 
 ## Documentation
 
-See [docs.md](docs.md) for the complete API reference, including all function signatures, parameters, orientation conventions, and additional examples.
+- [docs.md](docs.md) — the complete API reference: all function signatures, parameters, orientation conventions, examples
+- [docs_editor.md](docs_editor.md) — manual of the editor
+- [docs_mcp.md](docs_mcp.md) — agents in the editor (MCP)
+- [docs_document_api.md](docs_document_api.md) — the editing layer for developers
+- [installer/README.md](installer/README.md) — the Windows Setup
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+The source code of this project is licensed under the [MIT License](LICENSE).
+
+The Windows Setup bundles PyQt5 (GPL v3) and Qt (LGPL v3) and is therefore distributed as a whole under the terms
+of the GPL v3; the notices and the sources of the bundled components are listed in the installation
+(`THIRD_PARTY_NOTICES.txt`) and attached to each release.

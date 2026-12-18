@@ -12,6 +12,9 @@ Usage:
 
 Example:
     python examples/gallery.py gallery.png --dpi 150
+
+The second sheet, ``gallery_context.py``, shows the elements new or changed in
+1.5 in small exercise scenes.
 """
 import argparse
 import os
@@ -91,6 +94,9 @@ EXAMPLES = {
                         facecolor="#e8e8e8", annotation="$R$"),
     "deflected_beam": dict(ax=-4 * S, ay=0, bx=4 * S, by=0, amplitude=1 * S, centerline=True,
                            undeformed=True, facecolor="#e8e8e8"),
+    "internal_force_diagram": dict(ax=-3.5 * S, ay=1 * S, bx=3.5 * S, by=1 * S, values="1 - 2*t",
+                                   scale=1.2 * S, annotation="$Q$", label_start="$A$",
+                                   label_end="$-B$"),
     # primitives
     "line": dict(x0=-3 * S, y0=-2 * S, x1=3 * S, y1=2 * S, lw=0.05 * SF),
     "circle": dict(x=0, y=0, r=2 * S, lw=0.05 * SF),

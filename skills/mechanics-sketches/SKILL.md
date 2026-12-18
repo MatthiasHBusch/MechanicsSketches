@@ -88,7 +88,7 @@ Every element is an `add_<name>(sketch, ...)` / `make_<name>(...)` pair. Point e
 - **Members**: `add_beam`, `add_truss`, `add_mass`, `add_rope`, `add_curved_beam`, `add_deflected_beam`
 - **Joints**: `add_hinge`, `add_shear_hinge`, `add_normal_force_hinge`, `add_rigid_corner`
 - **Loads**: `add_arrow`, `add_force`, `add_force_pull`, `add_force_normal`, `add_moment`, `add_moment_arrow`, `add_moment_arrow_pull`, `add_distributed_load`, `add_shear_distributed_load`, `add_pressure`
-- **Internal forces & stresses**: `add_cut_forces`, `add_stress_element`
+- **Internal forces & stresses**: `add_cut_forces`, `add_stress_element`, `add_internal_force_diagram`
 - **Springs & dampers**: `add_spring`, `add_torsion_spring`, `add_damper`
 - **Machine elements**: `add_gear_cut`, `add_gear_side`, `add_pulley`
 - **Cross-sections**: `add_cross_section`
@@ -148,12 +148,22 @@ Supported formats: `.pdf`, `.png`, `.jpg`, `.svg`
 5. The `render()` function requires a filename — it does not display interactively
 6. Do **not** use `mpl_render()` — it is deprecated due to text scaling issues. Always use `render()`.
 7. Prefer the dedicated elements over hand-built primitives: `cut_forces` for N/Q/M at a cut,
-   `stress_element`, `cross_section` (with `centroid=True`), `deflected_beam` for bending lines
+   `internal_force_diagram` for N/Q/M diagrams (one call per field, e.g.
+   `add_internal_force_diagram(sk, 0, -3*S, 8*S, -3*S, values="4*t*(1-t)", scale=1.2*S,
+   scale_factor=0.45*S, annotation="$M$", label_extremum=r"$\frac{q_0 l^2}{8}$")`; positive
+   values below a left-to-right axis; `fill="arrows"` for a stress distribution, `"solid"`
+   for shear flow on a wall), `stress_element`, `cross_section` (with `centroid=True`), `deflected_beam` for bending lines
    or buckled columns, `center_line` for symmetry axes, `point` / `center_of_mass` for marked points,
    `add_beam(..., facecolor="lightgray", height=...)` for filled beams of a given height.
 8. Draw `shear_hinge`, `normal_force_hinge` and `rigid_corner` after the beams they sit on.
+   For a frame corner draw both members from the corner point outwards; `rigid_corner`
+   closes the joint.
 9. To turn a sketch back into code: `to_python(sketch)`; `python examples/gallery.py out.png`
-   shows every element.
+   shows every element, `python examples/gallery_context.py out.png` the 1.5 elements in
+   small exercise scenes (good templates).
+10. Zero directions differ by element family (supports below the point, walls on the left,
+   pushing loads from above, arrows along +x): see the conventions table in
+   `references/api_reference.md`.
 
 ## External Endpoints
 

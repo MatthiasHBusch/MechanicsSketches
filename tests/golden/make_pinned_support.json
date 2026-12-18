@@ -117,6 +117,208 @@
 ]
 }
 ],
+"label15": [
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+0.0,
+-13.5
+],
+"y": [
+0.0,
+-20.25
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+0.0,
+13.5
+],
+"y": [
+0.0,
+-20.25
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 7,
+"linestyle": "solid",
+"lw": 0.675,
+"r": 5.4,
+"type": "circle",
+"x": 0.0,
+"y": 0.0
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+-16.875,
+16.875
+],
+"y": [
+-20.25,
+-20.25
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.3375,
+"type": "line",
+"x": [
+-8.775,
+-16.875
+],
+"y": [
+-20.25,
+-28.35
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.3375,
+"type": "line",
+"x": [
+-0.675,
+-8.775
+],
+"y": [
+-20.25,
+-28.35
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.3375,
+"type": "line",
+"x": [
+7.425,
+-0.675
+],
+"y": [
+-20.25,
+-28.35
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.3375,
+"type": "line",
+"x": [
+15.525,
+7.425
+],
+"y": [
+-20.25,
+-28.35
+]
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "right",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$A$",
+"type": "text",
+"va": "center",
+"x": -14.175,
+"y": -12.15
+}
+],
+"label15_rot": [
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+0.0,
+21.8163429511
+],
+"y": [
+0.0,
+10.7870144266
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+0.0,
+-1.56634295109
+],
+"y": [
+0.0,
+24.2870144266
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 7,
+"linestyle": "solid",
+"lw": 0.675,
+"r": 5.4,
+"type": "circle",
+"x": 0.0,
+"y": 0.0
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.675,
+"type": "line",
+"x": [
+24.7391786889,
+-4.48917868886
+],
+"y": [
+9.09951442663,
+25.9745144266
+]
+},
+{
+"color": "black",
+"fontsize": 13.5,
+"ha": "left",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$A$",
+"type": "text",
+"va": "top",
+"x": 18.3509100986,
+"y": 3.43470865598
+}
+],
 "odd_angle": [
 {
 "edgecolor": "black",

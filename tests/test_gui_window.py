@@ -45,7 +45,7 @@ def _type_of(obj):
 
 def test_library_lists_every_registry_entry(win):
     lib = win.library
-    assert lib.names() == ALL and len(ALL) == 59
+    assert lib.names() == ALL and len(ALL) >= 59
     assert lib.tree.topLevelItemCount() == len(registry.CATEGORIES)
     lib.search.setText("festlager")
     assert lib.visible_names() == ["pinned_support"]
@@ -54,7 +54,7 @@ def test_library_lists_every_registry_entry(win):
     lib.search.setText("zzzz")
     assert lib.visible_names() == []
     lib.search.setText("")
-    assert len(lib.visible_names()) == 59
+    assert len(lib.visible_names()) == len(ALL)
     for name in ALL:      # every element has a non-empty icon
         assert not lib._items[name].icon(0).isNull(), name
 

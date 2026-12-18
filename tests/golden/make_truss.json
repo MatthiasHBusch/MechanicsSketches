@@ -16,6 +16,36 @@
 ]
 }
 ],
+"label15": [
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "dashed",
+"lw": 2.4,
+"type": "line",
+"x": [
+0.0,
+180.0
+],
+"y": [
+0.0,
+-60.0
+]
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$S_1$",
+"type": "text",
+"va": "bottom",
+"x": 92.6563132345,
+"y": -22.0310602964
+}
+],
 "scaled": [
 {
 "edgecolor": "black",
