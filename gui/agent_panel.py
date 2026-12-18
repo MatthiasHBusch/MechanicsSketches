@@ -163,7 +163,7 @@ class AgentPanel(QScrollArea):
         self.unavailable = unavailable
         self.core.notesChanged.connect(self._refresh_notes)
         self.core.marksChanged.connect(self._refresh_marks)
-        self.core.documentChanged.connect(lambda _e: self._refresh_undo())
+        self.core.documentChanged.connect(self._on_document_changed)
         self.core.documentReplaced.connect(self._refresh_undo)
         if bridge is not None:
             try:
@@ -188,6 +188,9 @@ class AgentPanel(QScrollArea):
         self._refresh_activity()
         self._refresh_notes()
         self._refresh_marks()
+        self._refresh_undo()
+
+    def _on_document_changed(self, _event):
         self._refresh_undo()
 
     def _bridge_event(self, kind):

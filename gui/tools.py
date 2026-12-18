@@ -233,7 +233,8 @@ class SelectTool(Tool):
         self._press = {"p": p, "dev": ev.localPos(), "shift": shift, "ctrl": ctrl}
         if self._state is not None:
             self.cancel()
-        h = None if (shift or ctrl) else self._handle_at(p)
+        # handles win over Shift (Shift then means 15-degree steps), not over Ctrl
+        h = None if ctrl else self._handle_at(p)
         if h is not None:
             if h[0] == "rotate":
                 ids = self.core.top_level(self.core.selection)

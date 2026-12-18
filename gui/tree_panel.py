@@ -58,9 +58,12 @@ class ObjectTree(QTreeWidget):
         self.itemChanged.connect(self._renamed)
         self.itemExpanded.connect(lambda it: self._collapsed.discard(it.data(0, Qt.UserRole)))
         self.itemCollapsed.connect(lambda it: self._collapsed.add(it.data(0, Qt.UserRole)))
-        core.documentChanged.connect(lambda _e: self.rebuild())
+        core.documentChanged.connect(self._on_document_changed)
         core.documentReplaced.connect(self._replaced)
         core.selectionChanged.connect(self.sync_selection)
+        self.rebuild()
+
+    def _on_document_changed(self, _event):
         self.rebuild()
 
     def _replaced(self):

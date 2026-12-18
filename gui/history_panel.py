@@ -29,8 +29,11 @@ class HistoryPanel(QWidget):
         lay.addWidget(self.list, 1)
         self._updating = False
         self.list.itemClicked.connect(self._clicked)
-        core.documentChanged.connect(lambda _e: self.rebuild())
+        core.documentChanged.connect(self._on_document_changed)
         core.documentReplaced.connect(self.rebuild)
+        self.rebuild()
+
+    def _on_document_changed(self, _event):
         self.rebuild()
 
     def rebuild(self):

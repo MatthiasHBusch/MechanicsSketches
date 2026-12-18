@@ -90,8 +90,11 @@ class PropertyPanel(QScrollArea):
         self._collapsed = {"Advanced": True}
         self._build_empty()
         self.core.selectionChanged.connect(self.refresh)
-        self.core.documentChanged.connect(lambda _e: self.refresh())
+        self.core.documentChanged.connect(self._on_document_changed)
         self.core.documentReplaced.connect(self.refresh)
+
+    def _on_document_changed(self, _event):
+        self.refresh()
 
     # ------------------------------------------------------------- building
     def _new_root(self):
@@ -257,13 +260,23 @@ class PropertyPanel(QScrollArea):
 
     @staticmethod
     def _guess(p, objs):
+        """Value offered when the user switches an optional parameter from "auto" to a value."""
         def g():
             if p.kind in ("float", "int"):
                 params = registry.get_params(objs[0]) if objs else {}
                 sf = params.get("scale_factor")
-                if isinstance(sf, (int, float)) and p.role in ("length", "fontsize", ""):
-                    return sf
-                return 1 if p.kind == "int" else 10.0
+                if p.role == "count" or p.kind == "int":
+                    v = 5
+                elif isinstance(sf, (int, float)) and p.role in ("length", "fontsize", ""):
+                    v = sf
+                else:
+                    v = 10.0
+                if p.min is not None:
+                    low = p.min + (1 if p.kind == "int" else 0.1) if p.min_exclusive else p.min
+                    v = max(v, low)
+                if p.max is not None:
+                    v = min(v, p.max)
+                return int(v) if p.kind == "int" else float(v)
             if p.kind == "expr":
                 return "1"
             return p.default

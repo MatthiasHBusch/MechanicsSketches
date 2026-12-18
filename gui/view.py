@@ -79,7 +79,10 @@ class SketchView(QGraphicsView):
         self.centerOn(0, 0)
         core.selectionChanged.connect(self.viewport().update)
         core.marksChanged.connect(self.viewport().update)
-        core.documentChanged.connect(lambda _e: self.viewport().update())
+        core.documentChanged.connect(self._on_document_changed)
+
+    def _on_document_changed(self, _event):
+        self.viewport().update()
 
     # ------------------------------------------------------------- geometry
     @property

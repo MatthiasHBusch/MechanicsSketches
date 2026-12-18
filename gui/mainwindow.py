@@ -246,11 +246,11 @@ class MainWindow(QMainWindow, HostBase):
             self.addDockWidget(area, d)
             return d
         self.library = LibraryPanel(self.settings)
-        self.library.elementChosen.connect(lambda n: self.set_tool("place:" + n))
+        self.library.elementChosen.connect(self._element_chosen)
         self.library.elementActivated.connect(self.place_in_view)
         self.dock_library = dock("Library", "DockLibrary", self.library, Qt.LeftDockWidgetArea)
         self.tree = ObjectTree(self.core)
-        self.tree.contextMenuRequested.connect(lambda gp: self._context_menu(gp))
+        self.tree.contextMenuRequested.connect(self._context_menu)
         self.dock_tree = dock("Objects", "DockTree", self.tree, Qt.LeftDockWidgetArea)
         self.properties = PropertyPanel(self)
         self.properties.sketchSettingsRequested.connect(self.sketch_settings_dialog)
@@ -361,7 +361,7 @@ class MainWindow(QMainWindow, HostBase):
         sb.addPermanentWidget(self.zoom_label)
         self._msg_timer = QTimer(self)
         self._msg_timer.setSingleShot(True)
-        self._msg_timer.timeout.connect(lambda: self._set_msg(self._sticky, False))
+        self._msg_timer.timeout.connect(self._restore_sticky)
 
     def _restore_layout(self):
         g, s = self.settings.get("window_geometry"), self.settings.get("window_state")
@@ -395,6 +395,9 @@ class MainWindow(QMainWindow, HostBase):
     def _set_msg(self, text, error):
         self.msg_label.setText(text)
         self.msg_label.setStyleSheet("color: #c00000;" if error else "")
+
+    def _restore_sticky(self):
+        self._set_msg(self._sticky, False)
 
     def show_status(self, text, error=False, sticky=False):
         """Show a message in the status bar (sticky: stays until replaced)."""
@@ -476,6 +479,9 @@ class MainWindow(QMainWindow, HostBase):
                     act.setChecked(False)
             self.library.select_tool(el)
         self.view.viewport().update()
+
+    def _element_chosen(self, name):
+        self.set_tool("place:" + name)
 
     def place_at(self, element, x, y):
         """Place an element at (x, y) with default parameters (drop, double-click)."""

@@ -37,6 +37,14 @@ def _plural(n, word="object"):
     return f"{n} {word}{'s' if n != 1 else ''}"
 
 
+def _what(document, ids):
+    """Undo-label text for objects: the element name of one ("Force"), else "3 objects"."""
+    if len(ids) == 1 and document.has(ids[0]):
+        spec = registry.spec_for(document.get(ids[0]))
+        return spec.label_en if spec is not None else "group"
+    return _plural(len(ids))
+
+
 class EditorCore(QObject):
     """Document, scene, selection, marks and notes of one editor.
 
@@ -301,12 +309,12 @@ class EditorCore(QObject):
     def delete(self, ids=None):
         """Delete objects (default: the selection)."""
         ids = self.top_level(self._ids(ids))
-        self.document.remove(ids, label=f"Delete {_plural(len(ids))}")
+        self.document.remove(ids, label=f"Delete {_what(self.document, ids)}")
 
     def duplicate(self, ids=None, dx=0.0, dy=0.0):
         """Duplicate objects (offset by dx, dy) and select the copies."""
         ids = self.top_level(self._ids(ids))
-        new = self.document.duplicate(ids, dx, dy, label=f"Duplicate {_plural(len(ids))}")
+        new = self.document.duplicate(ids, dx, dy, label=f"Duplicate {_what(self.document, ids)}")
         self.set_selection(new)
         return new
 
@@ -315,7 +323,7 @@ class EditorCore(QObject):
         ids = self.top_level(self._ids(ids))
         if not (dx or dy):
             return
-        self.document.move(ids, dx, dy, label=label or f"Move {_plural(len(ids))}")
+        self.document.move(ids, dx, dy, label=label or f"Move {_what(self.document, ids)}")
 
     def rotation_pivot(self, ids):
         """Pivot used for rotating ``ids``: the anchor of a single one-anchor
@@ -335,7 +343,7 @@ class EditorCore(QObject):
         ids = self.top_level(self._ids(ids))
         cx, cy = pivot if pivot is not None else self.rotation_pivot(ids)
         self.document.rotate(ids, angle_deg, cx, cy,
-                             label=f"Rotate {_plural(len(ids))} by {angle_deg:g}°")
+                             label=f"Rotate {_what(self.document, ids)} by {angle_deg:g}°")
 
     def group(self, ids=None, name="Group"):
         """Group objects of the same parent; selects and returns the group id."""
