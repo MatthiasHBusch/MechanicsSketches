@@ -82,6 +82,23 @@ FORMAT_VERSION = 2
 AUTHORS = ("user", "agent", "script")
 _UNDO_LIMIT = 500
 _ID_RE = re.compile(r"^e(\d+)$")
+#: Deepest nesting of groups a file may have (deeper files are refused: the
+#: recursive drawing, bounds and code generation would exceed Python's stack).
+MAX_NESTING = 100
+
+
+def _nesting(objects):
+    """Depth of the deepest group nesting in ``objects`` (0: no groups); iterative."""
+    deepest = 0
+    stack = [(objects, 1)]
+    while stack:
+        objs, depth = stack.pop()
+        for o in objs:
+            if isinstance(o, dict) and isinstance(o.get("objects"), list):
+                deepest = max(deepest, depth)
+                if depth <= MAX_NESTING:
+                    stack.append((o["objects"], depth + 1))
+    return deepest
 
 
 # =============================================================================
@@ -495,12 +512,18 @@ class SketchDocument:
         Example:
             >>> doc = SketchDocument.load("beam.msketch")  # doctest: +SKIP
         """
-        with open(path, encoding="utf-8") as f:
+        # utf-8-sig: a file saved by an editor or PowerShell may start with a byte order mark
+        with open(path, encoding="utf-8-sig") as f:
             try:
                 data = json.load(f)
             except json.JSONDecodeError as exc:
                 raise DocumentError(f"{path}: not a sketch file (invalid JSON at line "
                                     f"{exc.lineno}: {exc.msg})") from None
+            except RecursionError:
+                raise DocumentError(f"{path}: not a sketch file (nested too deeply)") from None
+            except UnicodeDecodeError as exc:
+                raise DocumentError(f"{path}: not a sketch file (not UTF-8 text: {exc.reason})") \
+                    from None
         if not isinstance(data, dict) or not isinstance(data.get("objects", []), list):
             raise DocumentError(f"{path}: not a sketch file (expected an object with an "
                                 f"'objects' list)")
@@ -530,6 +553,10 @@ class SketchDocument:
             sketch["parameters"] = {}
         if not isinstance(sketch.get("objects"), list):
             sketch["objects"] = []
+        depth = _nesting(sketch["objects"])
+        if depth > MAX_NESTING:
+            raise DocumentError(f"groups are nested {depth} levels deep; at most {MAX_NESTING} are "
+                                f"supported")
         sketch["objects"] = self._repair_list(sketch["objects"], "objects")
         used = set()
         max_n = 0
@@ -584,8 +611,49 @@ class SketchDocument:
                                             f"{obj.get('c_type')!r} kept as a plain group")
                 if kind != "component":
                     obj["objects"] = self._repair_list(obj["objects"], f"{label}.objects")
+            elif not self._repair_primitive(obj, f"{where}[{i}]"):
+                continue
             out.append(obj)
         return out
+
+    def _repair_primitive(self, obj, label):
+        """Check a loaded primitive (line, circle, text, ...); False if it must be dropped.
+
+        A primitive whose geometry cannot be read (missing or non-numeric
+        coordinates) would break drawing, bounds and export, so it is dropped.
+        Optional numbers that are not finite numbers (``"lw": "thick"``) are
+        replaced by their defaults. Other values (colour names the checks do
+        not know, e.g. matplotlib's ``'k'``) are kept as they are. Types this
+        version does not know are kept unchanged.
+        """
+        spec = _registry.spec_for(obj)
+        if spec is None or spec.kind != "primitive":
+            return True
+        kind = obj.get("type")
+        try:
+            params = _registry.get_params(obj)
+        except Exception as exc:  # noqa: BLE001 - any malformed data
+            self.load_report.append(f"{label}: dropped a {kind} whose data cannot be read "
+                                    f"({type(exc).__name__}: {exc})")
+            return False
+        fixed = []
+        for p in spec.params:
+            value = params.get(p.name)
+            _v, problem = p.check(value)
+            if problem is None:
+                continue
+            if p.required:
+                self.load_report.append(f"{label}: dropped a {kind}: {problem}")
+                return False
+            numeric = p.kind in ("float", "int")
+            broken = (not isinstance(value, (int, float)) or isinstance(value, bool)
+                      or not math.isfinite(value)) if numeric else False
+            if broken and p.name in obj:
+                obj[p.name] = p.default
+                fixed.append(f"{problem} - replaced by the default {p.default!r}")
+        if fixed:
+            self.load_report.append(f"{label} ({kind}): " + "; ".join(fixed))
+        return True
 
     def _repair_component(self, obj, label):
         spec = _registry.get_spec(obj["c_type"])
@@ -606,6 +674,25 @@ class SketchDocument:
         if missing:
             self.load_report.append(f"{label}: filled {len(missing)} missing parameter(s) with "
                                     f"defaults: {', '.join(missing)}")
+        # Values the element cannot be drawn with (a text where a number belongs, NaN, a
+        # negative size) break drawing, the code panel and every later change of the object.
+        bad_required = []
+        for p in spec.params:
+            if p.name not in params:
+                continue
+            _v, problem = p.check(params[p.name])
+            if problem is None:
+                continue
+            if p.required:
+                bad_required.append(problem)
+                continue
+            params[p.name] = copy.deepcopy(p.default)
+            need_regen = True
+            self.load_report.append(f"{label}: {problem} - replaced by the default {p.default!r}")
+        if bad_required:
+            self.load_report.append(f"{label}: {'; '.join(bad_required)} - the stored drawing is "
+                                    f"kept; correct it in the properties")
+            return
         if need_regen:
             try:
                 _registry.regenerate(obj)

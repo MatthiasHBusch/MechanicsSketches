@@ -788,8 +788,9 @@ class MainWindow(QMainWindow, HostBase):
             return self.import_python(path, ask=False)
         try:
             doc = SketchDocument.load(path)
-        except (OSError, DocumentError, ValueError) as exc:
-            self.dialogs.error(tr("Cannot open file"), f"{path}\n\n{exc}")
+        except (OSError, DocumentError, ValueError, RecursionError) as exc:
+            text = str(exc) if path in str(exc) else f"{path}\n\n{exc}"
+            self.dialogs.error(tr("Cannot open file"), text)
             self.settings.remove_recent(path)
             return False
         self._replace_document(doc)

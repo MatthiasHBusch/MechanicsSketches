@@ -150,7 +150,11 @@ def _component_code(obj, target, indent):
         if p.name in anchors or p.required or not _is_default(v, p.default):
             args.append(f"{p.name}={format_value(v)}")
     name = obj.get("name", "")
-    if name and name != _registry.default_name(spec.name, params):
+    try:
+        default = _registry.default_name(spec.name, params)
+    except Exception:  # noqa: BLE001 - parameters the element cannot draw with: keep the name
+        default = None
+    if name and name != default:
         args.append(f"name={format_value(name)}")
     lines = [_call(spec.add_name, args, indent)]
     unknown = [k for k in (obj.get("c_params") or {}) if k not in spec.param_names]

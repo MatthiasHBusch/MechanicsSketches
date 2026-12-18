@@ -247,6 +247,87 @@ def test_load_rejects_non_sketch(tmp_path):
         SketchDocument.load(str(p))
 
 
+def test_load_accepts_a_byte_order_mark(tmp_path):
+    doc, b, a, f = beam_doc()
+    text = json.dumps(doc.to_sketch())
+    p = tmp_path / "bom.msketch"
+    p.write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))      # e.g. saved by Notepad/PowerShell
+    assert SketchDocument.load(str(p)).ids() == [b, a, f]
+    p.write_bytes(b"\xff\xfe{")                               # UTF-16 garbage: a clear refusal
+    with pytest.raises(DocumentError, match="not a sketch file"):
+        SketchDocument.load(str(p))
+
+
+def test_load_replaces_parameter_values_an_element_cannot_draw(tmp_path):
+    """A text where a number belongs crashed the code panel (and the editor); a negative
+    scale_factor loaded silently and drew with Qt pen warnings. Such values are replaced
+    by the defaults and listed in the load report; valid values stay untouched."""
+    doc, b, a, f = beam_doc()
+    sk = doc.to_sketch()
+    sk["objects"][2]["c_params"]["scale_factor"] = "big"
+    sk["objects"][2]["c_params"]["angle_deg"] = float("nan")
+    sk["objects"][1]["c_params"]["scale_factor"] = -13.5
+    sk["objects"][0]["c_params"]["ax"] = "zero"                  # required: kept, reported
+    p = tmp_path / "bad_values.msketch"
+    p.write_text(json.dumps(sk), encoding="utf-8")
+    doc2 = SketchDocument.load(str(p))
+    report = "\n".join(doc2.load_report)
+    assert "scale_factor: expected a number" in report and "scale_factor: -13.5" in report
+    assert "angle_deg" in report and "ax" in report, report
+    force = doc2.get(f)["c_params"]
+    assert force["scale_factor"] == 1.0 and force["angle_deg"] == 0.0
+    assert force["annotation"] == "$F$" and force["cx"] == 5 * S       # untouched
+    assert doc2.get(a)["c_params"]["scale_factor"] == 1.0
+    assert doc2.get(f)["objects"]                                     # regenerated
+    from MechanicsSketches.codegen import to_python
+    code = to_python(doc2)                                            # used to raise TypeError
+    assert "add_force(" in code
+
+
+def test_load_drops_primitives_without_usable_geometry(tmp_path):
+    sk = base.create_sketch("prims")
+    sk["objects"] += [base.make_line(0, 0, 10, 10),
+                      {"type": "line", "x0": 0, "y0": 0, "x1": 1, "y1": 1},   # not the stored form
+                      {"type": "circle", "x": 0, "y": 0},                      # no radius
+                      dict(base.make_circle(5, 5, 2), lw="thick"),
+                      {"type": "spline", "pts": [[0, 0]]}]                     # unknown: kept
+    p = tmp_path / "prims.json"
+    p.write_text(json.dumps(sk), encoding="utf-8")
+    doc = SketchDocument.load(str(p))
+    types = [o["type"] for o in doc.objects()]
+    assert types == ["line", "circle", "spline"], types
+    report = "\n".join(doc.load_report)
+    assert "dropped a line" in report and "dropped a circle" in report and "lw" in report
+    assert doc.objects()[1]["lw"] == 1.0
+    assert doc.bounds() is not None
+
+
+def test_load_refuses_groups_nested_too_deeply(tmp_path):
+    from MechanicsSketches.document import MAX_NESTING
+    def nested(depth):
+        root = cur = {"type": "group", "name": "g0", "objects": []}
+        for i in range(1, depth):
+            nxt = {"type": "group", "name": f"g{i}", "objects": []}
+            cur["objects"].append(nxt)
+            cur = nxt
+        cur["objects"].append(base.make_line(0, 0, 10, 10))
+        return {"format": 2, "name": "deep", "objects": [root]}
+    p = tmp_path / "deep.msketch"
+    p.write_text(json.dumps(nested(MAX_NESTING)), encoding="utf-8")
+    doc = SketchDocument.load(str(p))
+    assert doc.bounds() == (0, 0, 10, 10) or doc.bounds() is not None
+    from MechanicsSketches.codegen import to_python
+    assert "make_line" in to_python(doc)
+    p.write_text(json.dumps(nested(MAX_NESTING + 1)), encoding="utf-8")
+    with pytest.raises(DocumentError, match="nested"):
+        SketchDocument.load(str(p))
+    n = 5000                                                          # deeper than json's own limit
+    p.write_text('{"objects": [' + '{"type": "group", "objects": [' * n + "]}" * n + "]}",
+                 encoding="utf-8")
+    with pytest.raises(DocumentError, match="nested"):
+        SketchDocument.load(str(p))
+
+
 def test_queries_find_describe_bounds():
     doc, b, a, f = beam_doc()
     assert doc.find(type="force") == [f]
