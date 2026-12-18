@@ -16,6 +16,11 @@ from MechanicsSketches.agent_api import LEVELS, level_allows
 from MechanicsSketches.agent_bridge import COMMANDS, create_bridge
 from MechanicsSketches.document import SketchDocument
 
+# In the editor, Qt is loaded on the GUI thread long before an agent runs a script. Here the host runs on the
+# connection threads, and running a script loads the Qt renderer (codegen neutralises its render()); load it now
+# on the main thread, as the editor would, so that no QApplication is created on a connection thread.
+import MechanicsSketches.qt_renderer  # noqa: E402,F401
+
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):

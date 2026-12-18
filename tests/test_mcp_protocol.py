@@ -183,6 +183,17 @@ def test_working_with_an_editor(tmp_path):
         home.close()
 
 
+def test_docs_name_every_tool_and_level():
+    text = mcp_server.help_page("agents")
+    assert "not part of this installation" not in text
+    for name in TOOLS:
+        assert f"| `{name}` |" in text, name
+    for level in LEVELS:
+        assert f"**{level}**" in text, level
+    for topic in mcp_server.HELP_TOPICS:
+        assert mcp_server.help_page(topic).startswith("#"), topic
+
+
 def test_answers_are_capped():
     big = {"done": True, "rows": [{"i": i, "text": "x" * 50} for i in range(5000)], "code": "y" * 80_000}
     text = mcp_server.render(big)

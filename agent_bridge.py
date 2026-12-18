@@ -748,11 +748,16 @@ class Bridge(AgentBridge):
                                  show_marks=bool(args.get("show_marks", True)))
         png = pic["png"]
         where = {"view": "the view", "sketch": "the whole sketch", "rect": "a rectangle"}[what]
+        r = pic.get("rect") or {}
+        try:
+            covers = (f"x {r['x0']:.6g} to {r['x1']:.6g}, y {r['y0']:.6g} to {r['y1']:.6g}")
+        except (KeyError, TypeError, ValueError):
+            covers = str(r)
         return {"done": True, "png_base64": base64.b64encode(bytes(png)).decode("ascii"),
                 "width": pic.get("width"), "height": pic.get("height"), "rect": pic.get("rect"),
                 "revision": doc.revision,
                 "message": (f"Picture of {where}: {pic.get('width')} x {pic.get('height')} px covering "
-                            f"{pic.get('rect')} in sketch units (y up)."),
+                            f"{covers} in sketch units (y up)."),
                 "_summary": f"picture of {where}" + (f" ({len(ids)} objects)" if ids else "")}
 
     # -- steer -------------------------------------------------------------------------------

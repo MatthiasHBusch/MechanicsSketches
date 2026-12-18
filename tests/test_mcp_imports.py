@@ -60,6 +60,22 @@ def test_renderers_still_reachable(tmp_path):
     assert r.stdout.strip() == "ok"
 
 
+def test_scripts_cannot_render_even_with_lazy_renderers(tmp_path):
+    """codegen neutralises render() also through `from MechanicsSketches.qt_renderer import render` in a fresh
+    process, where the renderers are not loaded yet (its probe of the package's render loads them first)."""
+    code = ("import os\n"
+            "from MechanicsSketches import codegen\n"
+            "src = ('from MechanicsSketches.qt_renderer import render\\n'\n"
+            "       'import MechanicsSketches as ms\\n'\n"
+            "       'sketch = create_sketch(\"a\")\\nadd_hinge(sketch, 0, 0)\\n'\n"
+            "       'render(sketch, \"a.pdf\")\\nms.render(sketch, \"b.pdf\")\\nmpl_render(sketch, filename=\"c.png\")\\n')\n"
+            "codegen.from_python(src)\n"
+            "print(sorted(f for f in os.listdir('.') if f[0] in 'abc'))\n")
+    r = run_python(code, tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().splitlines()[-1] == "[]"
+
+
 def test_unknown_attribute_still_raises(tmp_path):
     r = run_python("import MechanicsSketches as ms\n"
                    "try:\n    ms.no_such_name\nexcept AttributeError as e:\n    print('AttributeError', e)\n",
