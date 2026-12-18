@@ -167,9 +167,10 @@ add_force(sketch, cx, cy, angle_deg=0, scale_factor=1.0,
 
 add_moment(sketch, cx, cy, angle_deg=0, scale_factor=1.0, name="",
            annotation="", fontsize_scale=1.0, fontsize=None, offsetx=0, offsety=0,
-           rotate_annotation=0, sense="cw")
+           rotate_annotation=0, sense="cw", radius=2.0)
 # Curved moment arrow, arc on the right at angle_deg=0.
 # sense="cw" (default, clockwise) or "ccw" (counterclockwise).
+# radius: arc radius in units of scale_factor (1.5: in tight frames, 3: around a hinge).
 
 add_arrow(sketch, cx, cy, length=1.0, angle_deg=0.0, scale_factor=1.0, name="", <label params>,
           heads="end", head_scale=1.0, linestyle="solid")
@@ -177,15 +178,16 @@ add_arrow(sketch, cx, cy, length=1.0, angle_deg=0.0, scale_factor=1.0, name="", 
 
 add_moment_arrow(sketch, cx, cy, angle_deg=0, scale_factor=1.0,
                  annotation="", fontsize_scale=1.0, fontsize=None, offsetx=0, offsety=0,
-                 rotate_annotation=False, tip_at_surface=False, name="")
+                 rotate_annotation=False, tip_at_surface=False, name="", arrow_length=3.0)
 # Straight moment arrow with double arrowhead (>>). angle_deg=0 → downward (same as force).
+# arrow_length: total length in units of scale_factor (at least 1.6, room for both heads).
 # Two stacked arrowheads at the tip distinguish it from a single-headed force arrow.
 # tip_at_surface=True: arrow tip exactly at (cx, cy), no gap.
 # tip_at_surface=False (default): small gap between tip and (cx, cy).
 
 add_moment_arrow_pull(sketch, cx, cy, angle_deg=0, scale_factor=1.0,
                       annotation="", fontsize_scale=1.0, fontsize=None,
-                      offsetx=0, offsety=0, rotate_annotation=False, name="")
+                      offsetx=0, offsety=0, rotate_annotation=False, name="", arrow_length=3.0)
 # Pulling moment arrow (double arrowhead) anchored at the structural contact point.
 # Unlike moment_arrow, (cx, cy) is the far end of the shaft (the structure side);
 # the double arrowhead points AWAY from the structure in direction angle_deg.
@@ -195,8 +197,10 @@ add_distributed_load(sketch, cx, cy, length, angle_deg=0, scale_factor=1.0,
                      distribution=lambda t: 0.5, annotation="",
                      fontsize_scale=1.0, fontsize=None, offsetx=0, offsety=0,
                      rotate_annotation=False, show_distribution_line=True,
-                     tip_at_surface=False, name="")
+                     tip_at_surface=False, name="", n_arrows=None, label_start="", label_end="")
 # Distributed load (multiple arrows + connecting line).
+# label_start / label_end: values at the two ends (e.g. "$q_0$", "$q_1$" of a trapezoid),
+# placed beyond the end arrows; annotation stays the name in the middle.
 # n_arrows=None: auto-computed; an int fixes the number of arrows.
 # distribution, t ∈ [0,1]: a number (-0.5 = constant), a list of values
 # ([0, -1] = linear), a formula string ("-0.5*(1-t)", "sin(pi*t)") or a
@@ -363,8 +367,11 @@ add_normal_force_hinge(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0,
 # N = 0 joint: the left beam part ends at (cx, cy) inside a sleeve of the right part.
 
 add_rigid_corner(sketch, cx=0.0, cy=0.0, angle_deg=0.0, corner_angle=90.0, scale_factor=1.0,
-                 beam_height=None, size=0.9, color="black", linewidth_scale=1.0, name="")
+                 beam_height=None, size=0.9, joint=True, color="black", linewidth_scale=1.0,
+                 name="")
 # Black triangle in the inner corner where two members meet rigidly at (cx, cy).
+# joint=True closes the joint of two beams drawn from (cx, cy) outwards (no notch at the
+# outer corner, no end lines inside); joint=False for members running on through the corner.
 ```
 
 #### Internal forces & stresses
@@ -372,24 +379,44 @@ add_rigid_corner(sketch, cx=0.0, cy=0.0, angle_deg=0.0, corner_angle=90.0, scale
 ```python
 add_cut_forces(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, face="positive",
                n_label="$N$", q_label="$Q$", m_label="$M$", z_down=True, cut_line=False,
-               color="black", linewidth_scale=1.0, name="")
+               fontsize_scale=1, fontsize=None, color="black", linewidth_scale=1.0, name="")
 # N, Q, M arrows at a cut face (positive by the German convention, z down); (cx, cy) =
 # centre of the face, angle = beam axis.
 
 add_stress_element(sketch, cx=0.0, cy=0.0, size=None, angle_deg=0.0, scale_factor=1.0,
                    sigma_x="tension", sigma_y="tension", tau="positive",
                    label_sigma_x=r"$\sigma_x$", label_sigma_y=r"$\sigma_y$",
-                   label_tau=r"$\tau_{xy}$", facecolor="white", color="black",
-                   linewidth_scale=1.0, name="")
+                   label_tau=r"$\tau_{xy}$", label_sigma_x_neg="", label_sigma_y_neg="",
+                   label_tau_neg="", facecolor="white", fontsize_scale=1, fontsize=None,
+                   color="black", linewidth_scale=1.0, name="")
 # Square element with sigma_x, sigma_y (normal) and tau_xy (shear) arrows, rotatable.
+# *_neg labels: own labels on the negative faces (left, bottom), e.g. sigma_x on the left
+# and sigma_x + d sigma_x on the right; empty = no label there.
+
+add_internal_force_diagram(sketch, ax, ay, bx, by, values="4*t*(1-t)", scale=None,
+                           scale_factor=1.0, side="right", fill="hatch", spacing=0.5,
+                           facecolor="lightgray", signs=True, baseline="line",
+                           label_start="", label_end="", label_extremum="", <label params>,
+                           color="black", linewidth_scale=1.0, name="")
+# Internal-force diagram (Schnittgroessenverlauf N, Q, M, also sigma or tau along a wall)
+# over the axis A -> B. values: expression in t like distribution (number, list =
+# piecewise linear, formula string, callable); ordinate = scale * value (default
+# 2*scale_factor per unit). side="right": positive values right of A -> B, i.e. BELOW a
+# left-to-right axis (German convention, z down); "left" draws them above.
+# fill: "hatch" (lines perpendicular to the axis), "solid", "arrows" (stress
+# distribution), "none". signs: circled +/- in every area large enough. baseline: "line",
+# "arrow" (axis with arrowhead beyond B), "none". label_start/label_end/label_extremum:
+# values at the end ordinates and at the largest |value|; annotation: diagram name before A.
+# One field per call: draw several side by side for jumps (they share end points).
 ```
 
 #### Springs & dampers
 
 ```python
-add_damper(sketch, ax, ay, bx, by, scale_factor=1.0, width=1.2, <label params>,
+add_damper(sketch, ax, ay, bx, by, scale_factor=1.0, width=1.2, cylinder=0.4, <label params>,
            color="black", linewidth_scale=1.0, name="")
 # Viscous damper from A to B: rod with piston in a cylinder open towards A.
+# cylinder: cylinder length as a fraction of A-B (at least 1.2 x width, at most 0.8).
 ```
 
 #### Machine elements
@@ -423,13 +450,15 @@ add_point(sketch, cx=0.0, cy=0.0, scale_factor=1.0, filled=True, <label params>,
           color="black", linewidth_scale=1.0, name="")
 # Small dot (radius 0.15*scale_factor) marking a point, with optional label.
 
-add_center_line(sketch, ax, ay, bx, by, scale_factor=1.0, overhang=0.0, linestyle=[12, 3, 2, 3],
-                color="black", linewidth_scale=1.0, name="")
-# Thin long-dash-dot line from A to B (symmetry axis, beam axis).
+add_center_line(sketch, ax, ay, bx, by, scale_factor=1.0, overhang=0.0,
+                linestyle=(20, 4, 2.5, 4), color="black", linewidth_scale=1.0, name="")
+# Thin long-dash-dot line from A to B (symmetry axis, beam axis), half the standard width.
 
-add_break_line(sketch, ax, ay, bx, by, scale_factor=1.0, color="black", linewidth_scale=1.0,
-               name="")
-# Straight line from A to B with a Z-kink in the middle (member continues).
+add_break_line(sketch, ax, ay, bx, by, scale_factor=1.0, size=0.12, double=False, gap=0.6,
+               color="black", linewidth_scale=1.0, name="")
+# Line from A to B with a Z-kink in the middle; the kink is the fraction size of A-B (so it
+# does not depend on scale_factor). Draw it ACROSS a member: double=True gives two parallel
+# break lines gap*scale_factor apart with the member masked between them (shortened member).
 ```
 
 Notes:
@@ -456,10 +485,33 @@ from MechanicsSketches.qt_renderer import render
 render(sketch, filename="output.pdf", dpi=300, margin=0.05)
 # Formats: .pdf, .png, .jpg, .svg
 
-# Matplotlib renderer (fallback)
+# Matplotlib renderer (fallback, deprecated)
 from MechanicsSketches.renderer import mpl_render
-mpl_render(sketch, figsize=(5, 5), filename="output.pdf", dpi=300)
+mpl_render(sketch, figsize=(5, 5), filename="output.pdf", dpi=300, usetex=None)
+# usetex=None: LaTeX if a latex executable is on the PATH, else matplotlib mathtext
+# (with a warning if LaTeX fails). The settings apply only inside mpl_render; since 1.5
+# importing the package no longer switches text.usetex on for the user's own figures.
 ```
+
+---
+
+## Conventions: what angle_deg = 0 means
+
+| angle_deg = 0 | elements |
+|---|---|
+| symbol below the point (support under a beam) | pinned_support, roller_support, spring_support, ground_hatching |
+| wall on the left, member to the right | fixed_support, sleeve_support, parallel_guide, torsion_spring_support, wall_hatching |
+| arrow from above, tip at/near the point (push) | force, moment_arrow, distributed_load, shear_distributed_load (loads on top of the beam) |
+| arrow from the point downwards (pull) | force_pull, moment_arrow_pull |
+| along +x | arrow, coordinate_system (ax1), dimension_arrow (label above), dimension_thickness, cut_forces (beam axis, positive face), shear_hinge, normal_force_hinge, rigid_corner (first member), stress_element, mass, cross_section |
+| A -> B elements (no angle) | beam, truss, rope, spring, damper, pendulum_support, deflected_beam, center_line, break_line, internal_force_diagram: "right of A -> B" is below a left-to-right axis |
+
+Labels: in 1.5 the labels of new elements and of the label parameters new in 1.5
+(supports, hinge, beam, truss, distributed_load ends) sit beside the symbol and
+align away from it (`ha`/`va` follow the side), so they keep clear of the strokes
+at any absolute `fontsize` and do not jump when the element is rotated. Labels of
+elements that already had them in 1.4 keep their old positions (existing scripts
+look the same).
 
 ---
 

@@ -27,6 +27,8 @@
    - [Mechanical Elements](#mechanical-elements-api)
    - [Common Element Parameters](#common-element-parameters)
    - [New Elements (1.5)](#new-elements-15)
+   - [Internal-Force Diagrams](#internal-force-diagrams)
+   - [Conventions: angle_deg = 0 and labels](#conventions-angle_deg--0-and-labels)
 7. [Examples](#examples)
 8. [JSON Format](#json-format)
 9. [Editing Layer: registry, SketchDocument, codegen](#editing-layer-registry-sketchdocument-codegen)
@@ -52,7 +54,7 @@ pip install matplotlib PyQt5
 
 ### LaTeX Rendering (Optional)
 
-For high-quality text rendering with LaTeX, ensure you have a LaTeX distribution installed (e.g., TeX Live, MiKTeX). The renderer uses `text.usetex: True` by default.
+For high-quality text rendering with LaTeX, ensure you have a LaTeX distribution installed (e.g., TeX Live, MiKTeX). `mpl_render` uses LaTeX when a `latex` executable is on the PATH and falls back to matplotlib's mathtext otherwise (see [renderer.py](#rendererpy)); the Qt renderer `render` typesets labels itself.
 
 ---
 
@@ -366,34 +368,43 @@ def render(sketch, filename=None, dpi=300, margin=0.05):
 
 ### renderer.py
 
-Matplotlib-based rendering engine (fallback). Use `mpl_render()` to access this renderer.
+Matplotlib-based rendering engine (fallback, deprecated: line widths and font sizes are
+in points and depend on `figsize`). Use `mpl_render()` to access this renderer.
 
 #### Configuration
 
-The renderer uses the following matplotlib settings:
+Since 1.5 the text settings apply only inside `mpl_render` (a `matplotlib.rc_context`);
+importing the package no longer switches `text.usetex` on for your own figures.
 
 ```python
-plt.rcParams.update({
-    "text.usetex": True,
-    "font.family": "serif",
-    "font.serif": ["Computer Modern Roman"],
-})
+LATEX_RC = {"text.usetex": True, "font.family": "serif",
+            "font.serif": ["Computer Modern Roman"]}          # as before 1.5
+MATHTEXT_RC = {"text.usetex": False, "mathtext.fontset": "cm",
+               "font.family": "serif", "font.serif": ["DejaVu Serif"]}   # without LaTeX
 ```
+
+The serif font family is still set globally at import (the editor's label
+typesetting relies on it); only `text.usetex` moved into the context.
 
 #### Main Function
 
 ```python
-def mpl_render(sketch, figsize=(5,5), filename=None, dpi=300):
+def mpl_render(sketch, figsize=(5,5), filename=None, dpi=300, usetex=None):
     """
     Renders a hierarchical sketch (objects + groups) using matplotlib.
-    
+
     Args:
         sketch: The sketch dictionary to render
         figsize: Figure size in inches (width, height)
         filename: Output filename (PDF, PNG, SVG, etc.). If None, displays interactively.
         dpi: Resolution for raster output
+        usetex: None (default) = LaTeX if `latex` is on the PATH, otherwise mathtext;
+            if LaTeX fails, warn and render again with mathtext. True / False force one.
     """
 ```
+
+`renderer.latex_available()` tells whether LaTeX will be used; `renderer.text_rc(usetex)`
+returns the settings dictionary.
 
 The renderer handles all primitive types:
 - **Lines / Polylines** → `ax.plot()`
@@ -601,7 +612,7 @@ add_moment(sketch, cx=3*S, cy=0, angle_deg=0, scale_factor=S,
            annotation=r"$M$", fontsize_scale=1.0)
 
 # Moment arrow (double-headed straight arrow) at (7*S, 0)
-# angle_deg=0: pointing rightward (+x)
+# angle_deg=0: pointing downward onto the point, like a force
 # Useful for moment vectors in 3D free body diagrams
 add_moment_arrow(sketch, cx=7*S, cy=0, angle_deg=0, scale_factor=S,
                  annotation=r"$M_x$", fontsize_scale=1.0)
@@ -740,7 +751,13 @@ add_beam(sketch, 0, -6*S, 10*S, -6*S, scale_factor=S, fibre="bottom")
 
 add_pinned_support(sketch, 0, 0, scale_factor=S, hatching=False, annotation=r"$A$")
 add_moment(sketch, 5*S, 0, scale_factor=S, sense="ccw", annotation=r"$M_0$")
+add_moment(sketch, 5*S, 0, scale_factor=S, radius=3.0)          # arc radius (default 2)
+add_moment_arrow(sketch, 7*S, 0, scale_factor=S, arrow_length=5.0)   # default 3
 add_arrow(sketch, 0, 0, length=3*S, heads="both", linestyle="dashed")
+
+# Trapezoidal load with the end values as labels (annotation stays the name)
+add_distributed_load(sketch, 5*S, 0.4*S, 10*S, scale_factor=0.5*S,
+                     distribution="-(0.3 + 0.4*t)", label_start=r"$q_0$", label_end=r"$q_1$")
 
 # Distribution: number, list (piecewise linear), formula string or callable
 add_distributed_load(sketch, 5*S, 0.4*S, 10*S, scale_factor=0.5*S, distribution=-0.5)
@@ -780,14 +797,22 @@ add_deflected_beam(sketch, 0, 0, 8*S, 0, scale_factor=S, deflection="sin(pi*t)",
 # Joints (draw them AFTER the beams; they mask the beam locally)
 add_shear_hinge(sketch, 4*S, 0, scale_factor=S)          # Querkraftgelenk (Q = 0)
 add_normal_force_hinge(sketch, 4*S, 0, scale_factor=S)   # Normalkraftgelenk (N = 0)
-add_rigid_corner(sketch, 0, 4*S, angle_deg=-90, scale_factor=S)   # biegesteife Ecke
+# biegesteife Ecke: both members drawn from the corner outwards, the corner closes the joint
+add_beam(sketch, 0, 0, 0, 4*S, scale_factor=S)
+add_beam(sketch, 0, 4*S, 6*S, 4*S, scale_factor=S)
+add_rigid_corner(sketch, 0, 4*S, angle_deg=-90, scale_factor=S)
 
 # Internal forces and stresses
 add_cut_forces(sketch, 4*S, 0, scale_factor=0.6*S, face="positive")   # N, Q, M at a cut
 add_stress_element(sketch, 0, 0, size=2.4*S, scale_factor=0.5*S, tau="negative")
+add_stress_element(sketch, 0, 0, size=2.4*S, scale_factor=0.5*S,       # with increments
+                   label_sigma_x=r"$\sigma_x+\mathrm{d}\sigma_x$", label_sigma_x_neg=r"$\sigma_x$")
+add_internal_force_diagram(sketch, 0, -3*S, 8*S, -3*S, values="4*t*(1-t)", scale=1.2*S,
+                           scale_factor=0.45*S, annotation=r"$M$")   # see below
 
 # Springs & dampers, machine elements
-add_damper(sketch, 0, 2.5*S, 0, -2.5*S, scale_factor=0.45*S, annotation=r"$d$")
+add_damper(sketch, 0, 2.5*S, 0, -2.5*S, scale_factor=0.45*S, annotation=r"$d$",
+           cylinder=0.4)                       # cylinder length as a fraction of A-B
 add_pulley(sketch, 0, 0, radius=1.5*S, scale_factor=0.45*S, mount=True)
 
 # Cross-sections (rectangle, circle, tube, box, I, T, U, L) with centroid
@@ -799,12 +824,81 @@ add_point(sketch, 0, 0, scale_factor=0.45*S, annotation=r"$P$")
 add_center_of_mass(sketch, 0, 0, scale_factor=0.45*S, annotation=r"$S$")
 add_center_line(sketch, -4*S, 0, 4*S, 0, scale_factor=0.45*S, overhang=0.5*S)
 add_break_line(sketch, 0, -1.5*S, 0, 1.5*S, scale_factor=0.45*S)
+# shortened member: two break lines across a vertical beam, member masked between them
+add_break_line(sketch, -0.9*S, 0, 0.9*S, 0, scale_factor=0.45*S, double=True)
 ```
 
 `python examples/gallery.py gallery.png` renders every element of the library
 (old and new) on one sheet; `--only cut_forces,stress_element` restricts it.
+`python examples/gallery_context.py context.png` shows the elements new or
+changed in 1.5 in twelve small exercise scenes (beam with Q and M diagrams, a
+cut with both faces, frame corner, oscillator, stress distribution beside a
+cross-section, shear flow, buckled column, arch, shaft) - good templates.
 The exact parameter list of any element, with units and defaults, is
-`registry.catalogue(["cut_forces"])`.
+`registry.catalogue(["cut_forces"])`. Every parameter also has a form label in
+English and German (`registry.get_spec("force").param("angle_deg").label_for("de")`
+gives the German form label).
+
+### Internal-Force Diagrams
+
+`add_internal_force_diagram(sketch, ax, ay, bx, by, values=..., scale=...)` draws
+one field of an N, Q or M diagram over the axis A -> B (also a stress or shear
+flow distribution along a wall).
+
+- `values`: like `distribution` - a number, a list (piecewise linear, e.g.
+  `[0, 1, 0]`), a formula in `t` (0 at A, 1 at B; `"4*t*(1-t)"`) or a callable.
+- Ordinate = `scale * value`; `scale=None` means `2*scale_factor` per unit value.
+- `side="right"` (default): positive values to the right of A -> B, i.e. **below a
+  left-to-right axis** (German convention, z down); `"left"` draws them above.
+- `fill`: `"hatch"` (default, lines perpendicular to the axis, `spacing` in units of
+  scale_factor), `"solid"` (`facecolor`), `"arrows"` (stress distribution: arrows
+  from the axis to the curve), `"none"`.
+- `signs=True`: a circled + or - (always upright) in every area large enough.
+- `baseline`: `"line"`, `"arrow"` (axis with arrowhead beyond B) or `"none"`.
+- `label_start`, `label_end`, `label_extremum`: values at the end ordinates and
+  at the largest absolute value, placed outside the area; `annotation` is the
+  diagram name, before A.
+
+One call draws one field. For a jump, draw two fields side by side: their end
+ordinates meet at the common point and show the jump.
+
+```python
+L = 8*S
+add_internal_force_diagram(sketch, 0, -2*S, L, -2*S, values="1 - 2*t", scale=S,
+                           scale_factor=0.45*S, annotation=r"$Q$",
+                           label_start=r"$\frac{q_0 l}{2}$", label_end=r"$-\frac{q_0 l}{2}$")
+add_internal_force_diagram(sketch, 0, -5*S, L, -5*S, values="4*t*(1-t)", scale=1.2*S,
+                           scale_factor=0.45*S, annotation=r"$M$",
+                           label_extremum=r"$\frac{q_0 l^2}{8}$")
+# stress distribution beside a cross-section (axis = cut face, top to bottom)
+add_internal_force_diagram(sketch, 10*S, 2*S, 10*S, -2*S, values="2*t - 1", scale=1.5*S,
+                           scale_factor=0.45*S, side="left", fill="arrows")
+```
+
+### Conventions: angle_deg = 0 and labels
+
+The zero direction of `angle_deg` differs by element family; positive angles
+always rotate counterclockwise. These conventions are kept for compatibility:
+
+| angle_deg = 0 | elements |
+|---|---|
+| symbol below the point (support under a beam) | pinned_support, roller_support, spring_support, ground_hatching |
+| wall on the left, member to the right | fixed_support, sleeve_support, parallel_guide, torsion_spring_support, wall_hatching |
+| arrow from above, tip at/near the point (push) | force, moment_arrow, distributed_load, shear_distributed_load |
+| arrow from the point downwards (pull) | force_pull, moment_arrow_pull |
+| along +x | arrow, coordinate_system (ax1), dimension_arrow (label above), dimension_thickness, cut_forces (beam axis, positive face), shear_hinge, normal_force_hinge, rigid_corner (first member), stress_element, mass, cross_section |
+| A -> B (no angle) | beam, truss, rope, spring, damper, pendulum_support, deflected_beam, center_line, break_line, internal_force_diagram |
+
+`moment` starts its arc on the right of the point; `angle_arc` measures
+`theta1`/`theta2` from +x.
+
+Labels of the elements new in 1.5, and of the label parameters new in 1.5 on
+supports, hinge, beam, truss and the end values of `distributed_load`, sit
+beside the symbol and are aligned away from it, so they keep clear of the strokes
+at any absolute `fontsize` and do not jump when the element is rotated. Labels
+that existed in 1.4 (forces, moments, loads, dimensions, springs, ...) keep their
+positions so that existing scripts look the same; their offset is relative to
+`scale_factor`, so large absolute `fontsize` values may need `offsetx`/`offsety`.
 
 ---
 

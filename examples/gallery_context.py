@@ -63,7 +63,7 @@ def jumps(sk, ox, oy):
                                scale_factor=SF, annotation="$Q$", label_start="$F$", fontsize=FS)
     add_internal_force_diagram(sk, x0 + 0.5 * L, yq, x0 + L, yq, values=0, scale=0.7 * S,
                                scale_factor=SF, baseline="arrow", fontsize=FS)
-    ym = oy - 4 * S
+    ym = oy - 4.6 * S
     add_internal_force_diagram(sk, x0, ym, x0 + 0.5 * L, ym, values=[-1, 0], scale=1.2 * S,
                                scale_factor=SF, annotation="$M$", label_start=r"$-\frac{Fl}{2}$",
                                fontsize=FS)
