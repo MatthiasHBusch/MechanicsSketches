@@ -204,7 +204,20 @@ class AgentBridge:
     """The editor's side of the connection to MCP server processes.
 
     Created once per editor process with the host; the editor's Agent panel is
-    built on these members only. Implemented in ``agent_bridge.py``.
+    built on these members only. Implemented in ``agent_bridge.py``, which
+    offers the one entry point the editor uses::
+
+        from MechanicsSketches.agent_bridge import create_bridge
+        bridge = create_bridge(host)      # host: an EditorHost
+        bridge.start()                    # after the window exists
+        ...
+        bridge.stop()                     # in closeEvent
+
+    The editor must keep working when that import fails (module missing in a
+    stripped copy): the Agent panel then says that agents are not available.
+    The bridge calls the host only on the GUI thread; with no Qt event loop
+    (tests, headless use) ``create_bridge(host, invoke=f)`` takes a function
+    ``f(callable) -> result`` that runs the call wherever the host lives.
     """
 
     def start(self) -> None:
