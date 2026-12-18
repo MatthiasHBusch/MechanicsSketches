@@ -433,6 +433,44 @@ def from_python(code, filename="<sketch script>"):
     return _json_ready(candidates[0], filename)
 
 
+def _signature(obj):
+    """What must agree for an id to be carried over: component type, group, primitive type."""
+    if not isinstance(obj, dict):
+        return None
+    kind = _registry.object_kind(obj)
+    if kind in ("component", "unknown_component"):
+        return ("component", obj.get("c_type"))
+    if obj.get("type") == "group":
+        return ("group",)
+    return ("primitive", obj.get("type"))
+
+
+def _carry_ids(new_objects, old_objects):
+    """Give id-less new objects the ids of the old objects they line up with.
+
+    The type sequences of both lists are aligned (difflib); objects in equal
+    runs inherit the old id, plain groups recursively. Objects that already
+    have an id are left alone. Works in place.
+    """
+    import difflib
+    a = [_signature(o) for o in old_objects]
+    b = [_signature(o) for o in new_objects]
+    used = {o.get("id") for o in new_objects if isinstance(o, dict) and "id" in o}
+    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag != "equal":
+            continue
+        for k in range(i2 - i1):
+            old, new = old_objects[i1 + k], new_objects[j1 + k]
+            oid = old.get("id")
+            if "id" in new or not oid or oid in used:
+                continue
+            new["id"] = oid
+            used.add(oid)
+            if new.get("type") == "group" and _registry.object_kind(new) != "component":
+                _carry_ids(new.get("objects", []), old.get("objects", []))
+
+
 def run_script(document, code, author="script", label="Run script", filename="<script>",
                expect_revision=None):
     """Run code against a document; on success its result replaces the content (one undo step).
@@ -444,12 +482,17 @@ def run_script(document, code, author="script", label="Run script", filename="<s
     and ``add_force(sketch, ...)`` can be mixed; after a ``doc`` operation
     re-read ``sketch["objects"]`` instead of keeping an old list reference).
     ``render``/``save_sketch`` calls are neutralised. If the script rebinds
-    ``sketch`` to another sketch dict, that one is used.
+    ``sketch`` to another sketch dict, that one is used; its objects without
+    ids take over the ids of the current objects they line up with (same
+    sequence of types), so running an edited :func:`to_python` script keeps
+    the ids of the objects it did not change.
 
     Ids of objects that survive (the dict carrying the id is still in the
     result) are preserved, unchanged objects keep their identity, components
     whose ``c_params`` were edited directly are regenerated, new objects get
-    new ids. On any error nothing changes.
+    new ids. Components the script created or changed must have valid
+    parameters (``registry.validate_params``), as for ``update`` operations.
+    On any error nothing changes.
 
     This is ordinary ``exec`` of trusted code, NOT a sandbox.
 
@@ -495,5 +538,59 @@ def run_script(document, code, author="script", label="Run script", filename="<s
         raise ScriptError(f"{filename}: after the script 'sketch' is not a sketch dict any more "
                           f"(got {type(result).__name__})")
     result = _json_ready(result, filename)
+    if ns.get("sketch") is not temp.sketch:
+        # The script built a new sketch (e.g. an edited to_python() script, which
+        # starts with create_sketch): its objects carry no ids. Objects that
+        # line up with the current ones (same order of types) take over their
+        # ids, so unchanged objects stay unchanged and selections survive.
+        _carry_ids(result["objects"], document.objects())
+    _check_components(result["objects"], document, filename, code)
     return document.apply([{"op": "replace", "sketch": result}], label=label, author=author,
                           expect_revision=expect_revision)
+
+
+def _check_components(objects, document, filename, code=""):
+    """Raise ScriptError if a component the script created or whose c_params it
+    changed has invalid parameters (as an ``update`` operation would refuse
+    them, e.g. a negative scale_factor). Components the script left as they
+    were are not checked: an old file may hold values the checks would refuse.
+    The error names the first source line that calls the element's add_/make_
+    function with the offending parameter, if there is one."""
+    problems = []
+
+    def walk(objs):
+        for o in objs:
+            if not isinstance(o, dict):
+                continue
+            if _registry.object_kind(o) == "component":
+                oid = o.get("id")
+                old = document.get(oid) if oid and document.has(oid) else None
+                if (old is None or old.get("c_type") != o.get("c_type")
+                        or old.get("c_params") != o.get("c_params")):
+                    try:
+                        _registry.validate_params(o["c_type"], o.get("c_params") or {}, partial=True)
+                    except ValueError as exc:
+                        problems.append((o, str(exc)))
+            elif o.get("type") == "group":
+                walk(o.get("objects") or [])
+
+    walk(objects)
+    if not problems:
+        return
+    obj, first = problems[0]
+    lineno, line = None, ""
+    try:
+        spec = _registry.get_spec(obj["c_type"])
+        names = [n for n in (spec.add_name, spec.make_name) if n]
+        bad = [p.name for p in spec.params if re.search(rf"\b{re.escape(p.name)}\b", first)]
+        for k, text in enumerate(code.splitlines(), 1):
+            if any(f"{n}(" in text for n in names) and any(f"{b}=" in text for b in bad):
+                lineno, line = k, text.strip()
+                break
+    except KeyError:
+        pass
+    texts = [f"{o.get('name') or o['c_type']}: {msg}" for o, msg in problems[:3]]
+    more = f"\n(and {len(problems) - 3} more)" if len(problems) > 3 else ""
+    where = f", line {lineno}" if lineno else ""
+    raise ScriptError(f"{filename}{where}: invalid parameters, nothing was changed:\n"
+                      + "\n".join(texts) + more, lineno=lineno, line=line, error="ValueError")

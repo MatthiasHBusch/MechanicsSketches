@@ -84,11 +84,10 @@ try:
     from PyQt5.QtPrintSupport import QPrinter
     from PyQt5.QtSvg import QSvgGenerator
     HAS_PYQT5 = True
-    
-    # Create QApplication immediately for headless mode
-    # This prevents crashes when editor.py is imported and creates QGraphicsScene
-    if QApplication.instance() is None:
-        _headless_app = QApplication(sys.argv)
+    # No QApplication is created at import: it would bind the whole process to
+    # the "offscreen" platform, and the editor (``python -m
+    # MechanicsSketches.app``) would never show a window. render() and the
+    # scene create one on demand (_ensure_qapp).
 except ImportError:
     pass
 
@@ -120,35 +119,28 @@ def _get_sketch_scene_class():
     """
     global _SketchScene
     if _SketchScene is None:
-        # Create QApplication BEFORE importing editor.py
-        # This prevents crashes on Windows where Qt needs an app instance
         _ensure_qapp()
-        from .editor import SketchScene
+        # The scene lives in the editor package; only the scene module (and
+        # the item classes) are imported, not the editor window.
+        from .gui.scene import SketchScene
         _SketchScene = SketchScene
     return _SketchScene
 
 
 def _ensure_qapp():
     """Ensure a QApplication exists (needed for headless rendering).
-    
-    For headless mode, we set the 'offscreen' platform plugin if no display
-    is available to prevent crashes on Windows.
+
+    Without an application, an offscreen one is created (and kept alive for
+    the rest of the process); see ``gui.qtutil.ensure_qapp``.
     """
-    app = QApplication.instance()
-    if app is None:
-        # For headless rendering, try offscreen platform first
-        # This prevents crashes on Windows when no display is available
-        if 'QT_QPA_PLATFORM' not in os.environ:
-            os.environ['QT_QPA_PLATFORM'] = 'offscreen'
-        
-        try:
-            app = QApplication(sys.argv)
-        except Exception as e:
-            raise RenderError(
-                f"Failed to create Qt application for headless rendering: {e}. "
-                f"Try setting QT_QPA_PLATFORM=offscreen environment variable."
-            ) from e
-    return app
+    try:
+        from .gui.qtutil import ensure_qapp
+        return ensure_qapp()
+    except Exception as e:
+        raise RenderError(
+            f"Failed to create Qt application for headless rendering: {e}. "
+            f"Try setting QT_QPA_PLATFORM=offscreen environment variable."
+        ) from e
 
 
 
@@ -221,6 +213,31 @@ def render_scene_to_pdf(scene, filename, margin=0.05):
     painter.end()
 
 
+def _save_with_pillow(image, filename):
+    """Fallback for formats this Qt cannot write (a Qt build without the JPEG
+    plugin): encode as PNG in memory and let Pillow (a matplotlib dependency)
+    write the file. Returns True on success."""
+    try:
+        from io import BytesIO
+        from PIL import Image
+        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+    except ImportError:
+        return False
+    data = QByteArray()
+    buf = QBuffer(data)
+    buf.open(QIODevice.WriteOnly)
+    ok = image.save(buf, "PNG")
+    buf.close()
+    if not ok:
+        return False
+    try:
+        with Image.open(BytesIO(bytes(data))) as im:
+            im.convert("RGB").save(filename, quality=95)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def render_scene_to_image(scene, filename, dpi=300, margin=0.05):
     """
     Render a QGraphicsScene to raster image (PNG, JPG).
@@ -263,7 +280,7 @@ def render_scene_to_image(scene, filename, dpi=300, margin=0.05):
     scene.render(painter, target_rect, bounds)
     painter.end()
     
-    if not image.save(filename):
+    if not image.save(filename) and not _save_with_pillow(image, filename):
         raise RenderError(
             f"Failed to save image to '{filename}'. "
             f"Check that the path is writable and the format is supported."
