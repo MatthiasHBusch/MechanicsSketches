@@ -1256,7 +1256,7 @@ def make_arrow(cx=0.0, cy=0.0, length=1.0, angle_deg=0.0, scale_factor=1.0, anno
 
 def add_arrow(sketch, cx=0.0, cy=0.0, length=1.0, angle_deg=0.0, scale_factor=1.0, name="", annotation="", fontsize_scale=1.0, fontsize=None, offsetx=0.0, offsety=0.0, rotate_annotation=0,
               heads="end", head_scale=1.0, linestyle="solid", color="black", linewidth_scale=1.0):
-    """Add a arrow (Pfeil) to ``sketch`` as an editable component.
+    """Add an arrow (Pfeil) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_arrow and stores every argument in ``c_params`` (``c_type="arrow"``), so the component can be regenerated and edited later. General straight arrow with filled head(s); (cx, cy) = tail; angle 0 = pointing right.
 
@@ -3079,7 +3079,7 @@ def make_angle_arc(cx, cy, radius, theta1, theta2, scale_factor=1.0, annotation=
 def add_angle_arc(sketch, cx, cy, radius, theta1, theta2, scale_factor=1.0, annotation="",
                   arrow="end", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0, name="",
                   color="black", linewidth_scale=1.0):
-    """Add a angle arc (Winkelbogen) to ``sketch`` as an editable component.
+    """Add an angle arc (Winkelbogen) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_angle_arc and stores every argument in ``c_params`` (``c_type="angle_arc"``), so the component can be regenerated and edited later. Circular arc from theta1 to theta2 around the vertex (cx, cy) with arrow head(s) and label.
 
@@ -4802,7 +4802,7 @@ def make_cut_forces(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, face="posit
 def add_cut_forces(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, face="positive",
                    n_label="$N$", q_label="$Q$", m_label="$M$", z_down=True, cut_line=False,
                    fontsize_scale=1, fontsize=None, color="black", linewidth_scale=1.0, name=""):
-    """Add a internal forces at a cut (Schnittgrößen) to ``sketch`` as an editable component.
+    """Add the internal forces at a cut (Schnittgrößen) to ``sketch`` as an editable component.
 
     Draws the same primitives as make_cut_forces and stores every argument in ``c_params`` (``c_type="cut_forces"``), so the component can be regenerated and edited later. N, Q, M arrows at a cut face (positive by the German convention, z down); (cx, cy) = centre of the face, angle = beam axis.
 

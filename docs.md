@@ -25,8 +25,11 @@
    - [Primitives](#primitives-api)
    - [Transformations](#transformations-api)
    - [Mechanical Elements](#mechanical-elements-api)
+   - [Common Element Parameters](#common-element-parameters)
+   - [New Elements (1.5)](#new-elements-15)
 7. [Examples](#examples)
 8. [JSON Format](#json-format)
+9. [Editing Layer: registry, SketchDocument, codegen](#editing-layer-registry-sketchdocument-codegen)
 
 ---
 
@@ -59,14 +62,16 @@ For high-quality text rendering with LaTeX, ensure you have a LaTeX distribution
 MechanicsSketches/
 ├── __init__.py          # Package initialization, exports all public APIs
 ├── base.py              # Core primitives, transformations, sketch structure
-├── elements.py          # Pre-built mechanical components (supports, forces, etc.)
+├── elements.py          # Pre-built mechanical components (make_* / add_*)
+├── expressions.py       # Safe formula strings for load distributions ("0.5 - t")
+├── registry.py          # Catalogue of every element/primitive and its parameters
+├── document.py          # SketchDocument: ids, operations, undo/redo, .msketch files
+├── codegen.py           # Sketch <-> Python script (to_python, from_python, run_script)
 ├── qt_renderer.py       # Qt-based rendering engine (default, supports PDF/PNG/SVG)
 ├── renderer.py          # Matplotlib-based rendering engine (fallback)
 ├── editor.py            # PyQt5 graphical editor
-├── MechanicsAgent/      # AI agent integration (experimental)
-│   ├── __init__.py
-│   └── agent.py
-└── run_mechanics_agent.py
+├── docs_document_api.md # Developer guide to the editing layer
+└── examples/gallery.py  # Renders every element on one sheet
 ```
 
 ---
@@ -713,6 +718,94 @@ add_leader_line(sketch, 0, 0, 3*S, 2.5*S, style="squiggle", scale_factor=S)
 add_to_sketch(sketch, make_text(3.4*S, 2.6*S, r"$P$", fontsize=30, ha="left"))
 ```
 
+### Common Element Parameters
+
+Every element accepts
+
+- `color="black"` – colour of lines, filled arrow heads and the label (CSS name or `"#rrggbb"`),
+- `linewidth_scale=1.0` – factor on all line widths (standard width is `0.05*scale_factor`).
+
+Most elements (all loads, dimensions, supports, hinge, beam, truss and most new
+elements) accept the label parameters `annotation`, `fontsize_scale`,
+`fontsize` (absolute label height in sketch units), `offsetx`, `offsety` and
+`rotate_annotation` (absolute label rotation in degrees).
+
+Further additions to existing elements:
+
+```python
+# Filled beam of a given height, dashed (hidden) beam, beam with dashed reference fibre
+add_beam(sketch, 0, 0, 10*S, 0, scale_factor=S, height=0.6*S, facecolor="lightgray")
+add_beam(sketch, 0, -3*S, 10*S, -3*S, scale_factor=S, linestyle="dashed")
+add_beam(sketch, 0, -6*S, 10*S, -6*S, scale_factor=S, fibre="bottom")
+
+add_pinned_support(sketch, 0, 0, scale_factor=S, hatching=False, annotation=r"$A$")
+add_moment(sketch, 5*S, 0, scale_factor=S, sense="ccw", annotation=r"$M_0$")
+add_arrow(sketch, 0, 0, length=3*S, heads="both", linestyle="dashed")
+
+# Distribution: number, list (piecewise linear), formula string or callable
+add_distributed_load(sketch, 5*S, 0.4*S, 10*S, scale_factor=0.5*S, distribution=-0.5)
+add_distributed_load(sketch, 5*S, 0.4*S, 10*S, scale_factor=0.5*S, distribution=[0, -1])
+add_distributed_load(sketch, 5*S, 0.4*S, 10*S, scale_factor=0.5*S,
+                     distribution="-0.5*sin(pi*t)", n_arrows=9)
+```
+
+Formula strings may use `t` (0..1 along the span), `+ - * / **`, the functions
+`sin cos tan asin acos atan atan2 sinh cosh tanh exp log log10 sqrt abs min max
+floor ceil sign` and the constants `pi e tau`. Unlike a `lambda`, a formula stays
+editable in the saved file and in the editor; a callable is stored sampled.
+
+### New Elements (1.5)
+
+All new elements follow the same conventions (`scale_factor` scales the
+symbol, coordinates stay as given; `angle_deg` rotates CCW). Optional sizes
+given as `None` default to a multiple of `scale_factor`.
+
+```python
+S = 30.0
+
+# Supports
+add_pendulum_support(sketch, 0, 2.5*S, 0, -2*S, scale_factor=0.45*S, ground="b")   # Pendelstütze
+add_parallel_guide(sketch, 0, 0, scale_factor=0.45*S)              # Parallelführung, wall left
+add_spring_support(sketch, 0, 0, scale_factor=0.45*S, annotation=r"$c$")   # Federlager below
+add_torsion_spring_support(sketch, 0, 0, scale_factor=0.45*S, annotation=r"$c_T$")
+
+# Members
+add_mass(sketch, 0, 0, width=3*S, height=2*S, facecolor="lightgray", com_marker=True,
+         annotation=r"$m$")
+add_rope(sketch, 0, 0, 3*S, 2*S, scale_factor=S)
+add_curved_beam(sketch, 0, 0, radius=3.5*S, theta1=10, theta2=170, scale_factor=S)
+add_deflected_beam(sketch, 0, 0, 8*S, 0, scale_factor=S, deflection="sin(pi*t)",
+                   amplitude=S, centerline=True, undeformed=True)   # bending line / buckling
+
+# Joints (draw them AFTER the beams; they mask the beam locally)
+add_shear_hinge(sketch, 4*S, 0, scale_factor=S)          # Querkraftgelenk (Q = 0)
+add_normal_force_hinge(sketch, 4*S, 0, scale_factor=S)   # Normalkraftgelenk (N = 0)
+add_rigid_corner(sketch, 0, 4*S, angle_deg=-90, scale_factor=S)   # biegesteife Ecke
+
+# Internal forces and stresses
+add_cut_forces(sketch, 4*S, 0, scale_factor=0.6*S, face="positive")   # N, Q, M at a cut
+add_stress_element(sketch, 0, 0, size=2.4*S, scale_factor=0.5*S, tau="negative")
+
+# Springs & dampers, machine elements
+add_damper(sketch, 0, 2.5*S, 0, -2.5*S, scale_factor=0.45*S, annotation=r"$d$")
+add_pulley(sketch, 0, 0, radius=1.5*S, scale_factor=0.45*S, mount=True)
+
+# Cross-sections (rectangle, circle, tube, box, I, T, U, L) with centroid
+add_cross_section(sketch, 0, 0, shape="I", b=2.4*S, h=3.6*S, t=0.3*S, tf=0.45*S,
+                  scale_factor=0.3*S, hatching=True, centroid=True, centroid_axes=True)
+
+# Annotation
+add_point(sketch, 0, 0, scale_factor=0.45*S, annotation=r"$P$")
+add_center_of_mass(sketch, 0, 0, scale_factor=0.45*S, annotation=r"$S$")
+add_center_line(sketch, -4*S, 0, 4*S, 0, scale_factor=0.45*S, overhang=0.5*S)
+add_break_line(sketch, 0, -1.5*S, 0, 1.5*S, scale_factor=0.45*S)
+```
+
+`python examples/gallery.py gallery.png` renders every element of the library
+(old and new) on one sheet; `--only cut_forces,stress_element` restricts it.
+The exact parameter list of any element, with units and defaults, is
+`registry.catalogue(["cut_forces"])`.
+
 ---
 
 ## Examples
@@ -819,11 +912,14 @@ Sketches are stored as JSON with the following structure:
 
 ```json
 {
+    "format": 2,
+    "next_id": 4,
     "name": "Sketch Name",
     "parameters": {},
     "objects": [
         {
             "type": "line",
+            "id": "e1",
             "x": [0.0, 5.0],
             "y": [0.0, 0.0],
             "lw": 1.0,
@@ -832,6 +928,7 @@ Sketches are stored as JSON with the following structure:
         },
         {
             "type": "circle",
+            "id": "e2",
             "x": 2.5,
             "y": 0.0,
             "r": 0.4,
@@ -842,6 +939,7 @@ Sketches are stored as JSON with the following structure:
         },
         {
             "type": "group",
+            "id": "e3",
             "name": "Festlager (0, 0, 0°)",
             "c_type": "pinned_support",
             "c_params": {
@@ -856,36 +954,24 @@ Sketches are stored as JSON with the following structure:
 }
 ```
 
+`format`, `next_id` and the `id`s are written by `SketchDocument.save` (format 2,
+extension `.msketch`); `save_sketch` writes the same structure without them
+(format 1). Both load everywhere: `SketchDocument.load` adds missing ids and
+repairs old files (missing parameters, matplotlib linestyle shorthands,
+unknown component types kept as plain groups) and lists the repairs in
+`doc.load_report`. The primitives inside a component carry no ids.
+
 ### Component Regeneration
 
-Components store their creation parameters in `c_type` and `c_params`. The editor uses these to regenerate components when parameters change:
+Components store their creation parameters in `c_type` and `c_params`. The
+registry rebuilds them from these parameters, validated, for any element:
 
 ```python
-COMPONENT_FACTORIES = {
-    "pinned_support": make_pinned_support,
-    "roller_support": make_roller_support,
-    "fixed_support": make_fixed_support,
-    "hinge": make_hinge,
-    "beam": make_beam,
-    "truss": make_truss,
-    "force": make_force,
-    "force_normal": make_force_normal,
-    "force_pull": make_force_pull,
-    "moment": make_moment,
-    "moment_arrow": make_moment_arrow,
-    "distributed_load": make_distributed_load,
-    "shear_distributed_load": make_shear_distributed_load,
-    "coordinate_system": make_coordinate_system,
-    "dimension_arrow": make_dimension_arrow,
-    "dimension_thickness": make_dimension_thickness,
-    "ground_hatching": make_ground_hatching,
-    "wall_hatching": make_wall_hatching,
-    "angle_arc": make_angle_arc,
-    "right_angle_marker": make_right_angle_marker,
-    "spring": make_spring,
-    "torsion_spring": make_torsion_spring,
-    "leader_line": make_leader_line,
-}
+from MechanicsSketches import registry
+
+obj = registry.create("force", cx=150, cy=0, scale_factor=30, annotation="$F$")
+obj2 = registry.set_params(obj, {"angle_deg": 90})   # validated, regenerated copy
+registry.regenerate(obj)                             # rebuild in place from c_params
 ```
 
 ---
@@ -902,4 +988,29 @@ Contributions are welcome! Please ensure any new components follow the existing 
 
 1. Create a `make_*` function that returns a list of primitives
 2. Create an `add_*` wrapper that adds the group to a sketch with `c_type` and `c_params`
-3. Register the component in `COMPONENT_FACTORIES` if it should be editable in the GUI
+3. Register it in `registry.py` with `_component(...)` (labels, category, summary,
+   anchors, rotation parameter, kind and doc with unit for every new parameter);
+   `tests/test_registry.py` fails until the registry matches the `make_*` signature
+4. Add an example to `examples/gallery.py` and render it
+
+## Editing Layer: registry, SketchDocument, codegen
+
+The editor, the code panel and agents (MCP) change sketches through one API.
+See [docs_document_api.md](docs_document_api.md) for the full guide.
+
+```python
+from MechanicsSketches import SketchDocument, to_python, from_python, run_script
+
+doc = SketchDocument(name="Kragarm")
+with doc.transaction("Aufbau"):                   # one undo step
+    beam = doc.add("beam", {"ax": 0, "ay": 0, "bx": 300, "by": 0, "scale_factor": 13.5})
+    doc.add("fixed_support", {"scale_factor": 13.5})
+    f = doc.add("force", {"cx": 300, "scale_factor": 13.5, "annotation": "$F$"})
+doc.update(f, {"angle_deg": 30})                  # validated, regenerated
+doc.apply([{"op": "move", "ids": [f], "dx": -50, "dy": 0}], author="agent")
+doc.undo(); doc.save("kragarm.msketch")
+
+print(to_python(doc))                             # readable script, ends with render(...)
+run_script(doc, "add_hinge(sketch, 150, 0, scale_factor=13.5)")   # one undo step
+```
+
