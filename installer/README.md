@@ -50,8 +50,9 @@ outside it (or build from a separate clone): the build writes about 1 GB. It sto
 folder that a Nextcloud/ownCloud client synchronises (it looks for the client's `.sync_*.db`), unless
 `--allow-synced-work-dir` is given.
 
-Time and size (December 2026, a desktop PC): about 4 minutes from a clean work folder (downloads about 150 MB), about
-3 minutes with the downloads cached; ISCC takes under a minute of that. Setup about 68 MB; installed about 290 MB.
+Time and size (December 2026, a desktop PC with a fast connection): under 3 minutes from a fresh clone and an empty
+work folder, the downloads (about 150 MB: Python 49 MB, the wheels, the two source archives) included; ISCC takes
+under a minute of that. Setup about 68 MB; installed about 290 MB (without the trimming it would be about 400 MB).
 
 The build stops loudly on: a hash that does not match, a wheel that holds more than the package, a dependency
 conflict (`pip check`), a binary whose imports no longer resolve after trimming, a Visual C++ runtime DLL that the
