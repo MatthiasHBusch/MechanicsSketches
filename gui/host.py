@@ -61,8 +61,7 @@ class HostBase(agent_api.EditorHost):
     def _check_clean(self, action):
         if self.core.document.dirty:
             raise ValueError(f"cannot {action}: the open sketch {self.core.document.name!r} has "
-                             f"unsaved changes. Ask the user to save or discard them, or call "
-                             f"save() first.")
+                             f"unsaved changes.")
 
     def open_file(self, path):
         if not isinstance(path, str) or not path:
@@ -87,8 +86,8 @@ class HostBase(agent_api.EditorHost):
         doc = self.core.document
         if path is None:
             if not doc.path:
-                raise ValueError("the sketch was never saved: call save(path) with a .msketch "
-                                 "file name")
+                raise ValueError("the sketch was never saved: give a path (a .msketch file) to "
+                                 "save it")
         else:
             if not isinstance(path, str) or not path:
                 raise ValueError("save: path must be a file name")
