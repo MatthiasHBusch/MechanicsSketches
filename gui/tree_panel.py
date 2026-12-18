@@ -10,7 +10,7 @@ The generated primitives of an element are not listed (they are not
 addressable); explode the element to edit them individually.
 """
 
-from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtCore import QItemSelection, QItemSelectionModel, Qt, pyqtSignal
 from PyQt5.QtWidgets import QAbstractItemView, QHeaderView, QTreeWidget, QTreeWidgetItem
 
 from .. import registry
@@ -104,21 +104,27 @@ class ObjectTree(QTreeWidget):
         return self._items.get(oid)
 
     def sync_selection(self):
+        # one selection change for all rows: setSelected per item cost 2 s for 3000 objects
         self._syncing = True
-        self.clearSelection()
-        first = None
-        for oid in self.core.selection:
-            it = self._items.get(oid)
-            if it is not None:
-                it.setSelected(True)
-                p = it.parent()
-                while p is not None:
-                    p.setExpanded(True)
-                    p = p.parent()
-                first = first or it
-        if first is not None:
-            self.scrollToItem(first)
-        self._syncing = False
+        try:
+            selection = QItemSelection()
+            first = None
+            for oid in self.core.selection:
+                it = self._items.get(oid)
+                if it is not None:
+                    index = self.indexFromItem(it)
+                    selection.select(index, index)
+                    p = it.parent()
+                    while p is not None:
+                        p.setExpanded(True)
+                        p = p.parent()
+                    first = first or it
+            self.selectionModel().select(selection, QItemSelectionModel.ClearAndSelect
+                                         | QItemSelectionModel.Rows)
+            if first is not None:
+                self.scrollToItem(first)
+        finally:
+            self._syncing = False
 
     def _selection_from_tree(self):
         if self._syncing:

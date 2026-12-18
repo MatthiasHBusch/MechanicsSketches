@@ -717,3 +717,24 @@ def test_agent_change_during_handle_drag_and_placement(win):
     click(v, 100, 100)
     assert _type_of(win.document.get(win.document.ids()[-1])) == "beam"
     assert_scene_matches(win.core.scene, win.document)
+
+
+def test_large_sketch_select_all_and_delete_stay_fast(win):
+    """With 1000 objects select all took 21 s and deleting them grew quadratically (3000: 47 s / 22 s)."""
+    import time
+    doc = win.document
+    doc.apply([{"op": "add", "type": "hinge" if i % 2 else "line",
+                "params": ({"cx": 10 * i, "cy": 0} if i % 2 else
+                           {"x0": 10 * i, "y0": 0, "x1": 10 * i + 5, "y1": 5})} for i in range(1000)])
+    process()
+    t0 = time.monotonic()
+    win.core.select_all()
+    process()
+    t_select = time.monotonic() - t0
+    assert len(win.tree.selectedItems()) == 1000
+    t0 = time.monotonic()
+    win.delete()
+    process()
+    t_delete = time.monotonic() - t0
+    assert doc.ids() == []
+    assert t_select < 5 and t_delete < 5, (t_select, t_delete)

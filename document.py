@@ -357,6 +357,72 @@ def _type_of(obj):
     return obj.get("type")
 
 
+_NAME_CACHE = {}
+_NAME_CACHE_SIZE = 20000
+
+
+def cached_default_name(c_type, params):
+    """``registry.default_name`` with a cache keyed by the parameters (None if the element
+    cannot be built with them).
+
+    default_name builds the whole element to learn its name; moving or
+    writing 1000 components (code panel, move) spent seconds in it.
+    """
+    try:
+        key = (c_type, json.dumps(params, sort_keys=True, default=repr))
+    except (TypeError, ValueError):
+        key = None
+    if key is not None and key in _NAME_CACHE:
+        return _NAME_CACHE[key]
+    try:
+        name = _registry.default_name(c_type, params)
+    except Exception:  # noqa: BLE001 - parameters the element cannot be built with
+        name = None
+    if key is not None:
+        if len(_NAME_CACHE) >= _NAME_CACHE_SIZE:
+            _NAME_CACHE.clear()
+        _NAME_CACHE[key] = name
+    return name
+
+
+def _translated(obj, dx, dy):
+    """``base.translate`` of one object; components without regenerating them.
+
+    Moving a component shifts its anchor parameters and every primitive it
+    is drawn with; that gives exactly what regenerating from the shifted
+    anchors gives (checked for every element), at a fraction of the cost
+    (base.translate regenerates each component and builds it twice more for
+    its automatic name: 6 s for moving 1000 objects).
+    """
+    kind = _registry.object_kind(obj)
+    if kind == "group" and isinstance(obj.get("objects"), list):
+        out = dict(obj)
+        out["objects"] = [_translated(o, dx, dy) for o in obj["objects"]]
+        return out
+    if kind != "component":
+        return _base.translate(obj, dx, dy)
+    spec = _registry.get_spec(obj["c_type"])
+    old = obj.get("c_params") or {}
+    anchors = [n for pair in spec.anchors for n in pair]
+    if not all(isinstance(old.get(n), (int, float)) and not isinstance(old.get(n), bool)
+               and math.isfinite(old.get(n)) for n in anchors) or not obj.get("objects"):
+        return _base.translate(obj, dx, dy)
+    new_params = dict(old)
+    for a, b in spec.anchors:
+        new_params[a] = old[a] + dx
+        new_params[b] = old[b] + dy
+    out = dict(obj)
+    out["c_params"] = new_params
+    out["objects"] = [_base.translate(o, dx, dy) for o in obj["objects"]]
+    name = obj.get("name", "")
+    if name in ("", cached_default_name(spec.name, old)):
+        auto = cached_default_name(spec.name, new_params)
+        if auto is None:                       # cannot be built: the slow path reports why
+            return _base.translate(obj, dx, dy)
+        out["name"] = auto
+    return out
+
+
 def _display(type_name):
     """The English display name of an element type for undo labels ("Pinned support"),
     as the editor's own steps name it; the type itself if it is unknown."""
@@ -388,10 +454,20 @@ class _Working:
         self.doc = doc
         if doc._adopt_untracked:
             doc._track_untracked()
-        self.objects = list(doc._sketch["objects"])
+        self._objects = list(doc._sketch["objects"])
+        self._paths = None          # id -> path, rebuilt after structural changes
         self.name = doc._sketch.get("name", "Sketch")
         self.parameters = doc._sketch.get("parameters", {})
         self.refs = {}
+
+    @property
+    def objects(self):
+        return self._objects
+
+    @objects.setter
+    def objects(self, value):
+        self._objects = value
+        self._paths = None
 
     # -- lookup ---------------------------------------------------------------
     def resolve(self, ident):
@@ -403,11 +479,17 @@ class _Working:
         return ident
 
     def path_of(self, ident):
+        # a dict built once per structure: a walk per id made moving n objects O(n^2)
         ident = self.resolve(ident)
-        for obj, _parent, path in _walk(self.objects):
-            if obj.get("id") == ident:
-                return path
-        raise UnknownIdError(self.doc._unknown_id_message(ident, self.objects))
+        if self._paths is None:
+            paths = {}
+            for obj, _parent, path in _walk(self._objects):
+                paths.setdefault(obj.get("id"), path)
+            self._paths = paths
+        path = self._paths.get(ident) if isinstance(ident, str) else None
+        if path is None:
+            raise UnknownIdError(self.doc._unknown_id_message(ident, self._objects))
+        return path
 
     def get_path(self, path):
         lst = self.objects
@@ -421,18 +503,25 @@ class _Working:
         return self.objects if not parent_path else self.get_path(parent_path)["objects"]
 
     # -- copy-on-write edits -----------------------------------------------------
-    def _replace_list(self, parent_path, new_list):
+    def _replace_list(self, parent_path, new_list, keeps_paths=False):
+        paths = self._paths if keeps_paths else None
         if not parent_path:
             self.objects = new_list
-            return
-        parent = dict(self.get_path(parent_path))
-        parent["objects"] = new_list
-        self.set_at(parent_path, parent)
+        else:
+            parent = dict(self.get_path(parent_path))
+            parent["objects"] = new_list
+            self.set_at(parent_path, parent, keeps_paths=True)
+        self._paths = paths
 
-    def set_at(self, path, new_obj):
+    def set_at(self, path, new_obj, keeps_paths=None):
         lst = list(self.list_at(path[:-1]))
+        old = lst[path[-1]]
         lst[path[-1]] = new_obj
-        self._replace_list(path[:-1], lst)
+        if keeps_paths is None:      # the same object, no addressable children: the paths stay valid
+            keeps_paths = (isinstance(old, dict) and isinstance(new_obj, dict)
+                           and old.get("id") == new_obj.get("id")
+                           and not _addressable_children(old) and not _addressable_children(new_obj))
+        self._replace_list(path[:-1], lst, keeps_paths)
 
     def remove_at(self, path):
         lst = list(self.list_at(path[:-1]))
@@ -496,6 +585,8 @@ class SketchDocument:
         self._saved_token = 0
         self._subscribers = []
         self._tx = None
+        self._index_key = None
+        self._index_map = {}
 
     # ------------------------------------------------------------------ loading
     @classmethod
@@ -798,6 +889,27 @@ class SketchDocument:
         shown = ", ".join(ids[:30]) + (" ..." if len(ids) > 30 else "")
         return f"no object with id {ident!r} (existing ids: {shown or 'none'})"
 
+    def _index(self):
+        """``{id: (obj, parent_id)}`` of the committed state, or None inside a transaction.
+
+        get/has/parent_of were a walk through the whole tree; the editor calls
+        them for every selected object, so selecting 3000 objects took 47 s.
+        Every change, undo and redo installs a new top-level list and a new
+        revision, which is the key of the cache.
+        """
+        if self._tx is not None or self._adopt_untracked:
+            return None
+        objects = self._sketch["objects"]
+        key = (id(objects), len(objects), self.revision)
+        if key != self._index_key:
+            index = {}
+            for obj, parent, _path in _walk(objects):
+                oid = obj.get("id")
+                if oid is not None and oid not in index:
+                    index[oid] = (obj, parent)
+            self._index_map, self._index_key = index, key
+        return self._index_map
+
     def get(self, ident):
         """The object dict with this id (live - treat as read-only).
 
@@ -809,13 +921,22 @@ class SketchDocument:
             >>> doc.get(i)["c_type"]
             'hinge'
         """
-        for obj, _p, _path in _walk(self._current_objects()):
-            if obj.get("id") == ident:
-                return obj
+        index = self._index()
+        if index is not None:
+            hit = index.get(ident) if isinstance(ident, str) else None
+            if hit is not None:
+                return hit[0]
+        else:
+            for obj, _p, _path in _walk(self._current_objects()):
+                if obj.get("id") == ident:
+                    return obj
         raise UnknownIdError(self._unknown_id_message(ident, self._current_objects()))
 
     def has(self, ident):
         """True if an object with this id exists."""
+        index = self._index()
+        if index is not None:
+            return isinstance(ident, str) and ident in index
         return any(o.get("id") == ident for o, _p, _path in _walk(self._current_objects()))
 
     def objects(self):
@@ -830,9 +951,15 @@ class SketchDocument:
 
     def parent_of(self, ident):
         """Id of the plain group containing the object, or None at top level."""
-        for obj, parent, _path in _walk(self._current_objects()):
-            if obj.get("id") == ident:
-                return parent
+        index = self._index()
+        if index is not None:
+            hit = index.get(ident) if isinstance(ident, str) else None
+            if hit is not None:
+                return hit[1]
+        else:
+            for obj, parent, _path in _walk(self._current_objects()):
+                if obj.get("id") == ident:
+                    return parent
         raise UnknownIdError(self._unknown_id_message(ident, self._current_objects()))
 
     def find(self, type=None, name=None, kind=None, nested=True, predicate=None):
@@ -1340,9 +1467,18 @@ class SketchDocument:
         return []
 
     def _op_remove(self, w, op):
+        # all paths first, then removal from the back: path_of after every removal (the
+        # structure changed) made deleting 3000 objects take 22 s
         ids = self._ids_arg(w, op)
+        removed = set()
         for i in ids:
-            w.remove_at(w.path_of(i))
+            path = w.path_of(i)
+            if any(path[:k] in removed for k in range(1, len(path) + 1)):
+                # already removed (twice in the list, or inside a group removed before)
+                raise UnknownIdError(self._unknown_id_message(w.resolve(i), w.objects))
+            removed.add(path)
+        for path in sorted(removed, reverse=True):
+            w.remove_at(path)
         return []
 
     def _op_move(self, w, op):
@@ -1350,7 +1486,7 @@ class SketchDocument:
         dx, dy = _num(op, "dx", 0.0), _num(op, "dy", 0.0)
         for i in ids:
             path = w.path_of(i)
-            w.set_at(path, _base.translate(w.get_path(path), dx, dy))
+            w.set_at(path, _translated(w.get_path(path), dx, dy))
         return []
 
     def _op_rotate(self, w, op):

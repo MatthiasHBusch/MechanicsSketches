@@ -202,6 +202,12 @@ def _call(func, args, indent, width=96):
 # to_python
 # =============================================================================
 
+def _default_name(c_type, params):
+    """registry.default_name, cached (see document.cached_default_name)."""
+    from .document import cached_default_name
+    return cached_default_name(c_type, params)
+
+
 def _component_code(obj, target, indent):
     spec = _registry.get_spec(obj["c_type"])
     params = _registry.get_params(obj)
@@ -212,11 +218,7 @@ def _component_code(obj, target, indent):
         if p.name in anchors or p.required or not _is_default(v, p.default):
             args.append(f"{p.name}={format_value(v)}")
     name = obj.get("name", "")
-    try:
-        default = _registry.default_name(spec.name, params)
-    except Exception:  # noqa: BLE001 - parameters the element cannot draw with: keep the name
-        default = None
-    if name and name != default:
+    if name and name != _default_name(spec.name, params):
         args.append(f"name={format_value(name)}")
     lines = [_call(spec.add_name, args, indent)]
     unknown = [k for k in (obj.get("c_params") or {}) if k not in spec.param_names]
@@ -300,7 +302,8 @@ class _Writer:
 
 def _sketch_of(document_or_sketch):
     if hasattr(document_or_sketch, "to_sketch"):
-        return document_or_sketch.to_sketch()
+        doc = document_or_sketch       # read only: no deep copy of the whole sketch
+        return {"name": doc.name, "parameters": doc.parameters, "objects": doc.objects()}
     if isinstance(document_or_sketch, dict) and isinstance(document_or_sketch.get("objects"), list):
         return document_or_sketch
     raise TypeError("to_python: expected a SketchDocument or a sketch dict")

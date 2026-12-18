@@ -365,3 +365,68 @@ def test_invalid_author_and_op_keys():
         doc.add("hinge", author="robot")
     with pytest.raises(OperationError, match="unknown key"):
         doc.apply({"op": "move", "ids": ["e1"], "dz": 1})
+
+
+def test_move_equals_regenerating_every_element():
+    """move translates components instead of regenerating them (speed); the result must be what
+    regenerating from the moved anchors gives, name included, for every element type."""
+    import copy as _copy
+    from test_registry import sample_params
+    doc = SketchDocument()
+    originals = {}
+    for c_type in registry.element_names(kind="component"):
+        spec = registry.get_spec(c_type)
+        params = dict(sample_params(spec), scale_factor=13.5)
+        if "annotation" in spec.param_names:
+            params["annotation"] = "$F$"
+        oid = doc.add(c_type, params)
+        originals[oid] = _copy.deepcopy(doc.get(oid))
+    g = doc.group(list(originals)[:3], name="G")
+    doc.move(doc.ids(), 37.25, -12.5)
+
+    def norm(o):
+        return json.loads(json.dumps(o), parse_float=lambda s: round(float(s), 6))
+    for oid, before in originals.items():
+        expected = registry.translate_component(before, 37.25, -12.5)
+        got = doc.get(oid)
+        assert norm(got["objects"]) == norm(expected["objects"]), before["c_type"]
+        assert norm(got["c_params"]) == norm(expected["c_params"]), before["c_type"]
+        assert got["name"] == expected["name"], before["c_type"]
+    assert doc.parent_of(list(originals)[0]) == g
+    doc.undo()
+    for oid, before in originals.items():
+        assert doc.get(oid)["c_params"] == before["c_params"] and doc.get(oid)["name"] == before["name"]
+
+
+def test_queries_and_batches_do_not_walk_the_tree_per_object(monkeypatch):
+    """get/has/parent_of walked the whole tree per call and remove re-walked after every removal:
+    selecting 3000 objects in the editor took 47 s, deleting them 22 s."""
+    from MechanicsSketches import document as docmod
+    doc = SketchDocument()
+    doc.apply([{"op": "add", "type": "hinge", "params": {"cx": i, "cy": 0}} for i in range(300)])
+    ids = doc.ids()
+    g = doc.group(ids[:10], name="G")
+    walks = []
+    real_walk = docmod._walk
+
+    def counting_walk(objects, parent=None, path=()):
+        if parent is None and not path:
+            walks.append(1)
+        return real_walk(objects, parent, path)
+    monkeypatch.setattr(docmod, "_walk", counting_walk)
+    for i in ids:
+        assert doc.has(i) and doc.get(i)["id"] == i
+        doc.parent_of(i)
+    assert len(walks) <= 2, len(walks)
+    del walks[:]
+    doc.move(doc.ids(), 5, 0)
+    doc.remove(doc.ids())
+    assert len(walks) <= 12, len(walks)          # a few per batch, not one per object
+    assert doc.ids() == []
+    doc.undo()
+    assert doc.parent_of(ids[0]) == g and len(doc.ids()) == 291
+    # removing a group and then one of its children is still refused (as before)
+    with pytest.raises(OperationError):
+        doc.remove([g, ids[0]])
+    doc.remove([ids[0], g])            # the child first, then its group: fine
+    assert not doc.has(g) and not doc.has(ids[0])
