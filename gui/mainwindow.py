@@ -13,6 +13,7 @@ settings (:mod:`.settings`).
 """
 
 import base64
+import html
 import logging
 import os
 
@@ -352,9 +353,11 @@ class MainWindow(QMainWindow, HostBase):
     def _make_statusbar(self):
         sb = self.statusBar()
         self.msg_label = QLabel()
+        self.msg_label.setTextFormat(Qt.PlainText)     # messages may contain "<code panel>" etc.
         self.msg_label.setMinimumWidth(200)
         sb.addWidget(self.msg_label, 1)
         self.agent_label = QLabel()
+        self.agent_label.setTextFormat(Qt.RichText)     # coloured dot; names are escaped
         self.coord_label = QLabel("x = 0   y = 0")
         self.coord_label.setMinimumWidth(170)
         self.zoom_label = QLabel()
@@ -443,12 +446,17 @@ class MainWindow(QMainWindow, HostBase):
         self.zoom_label.setText(f"{scale / self.unit_px() * 100:.0f} %")
 
     def _agents_changed(self, names):
+        esc = html.escape
         if names:
             self.agent_label.setText("<span style='color:#0a7a0a'>●</span> " +
-                                     tr("Agent: %s") % ", ".join(names))
+                                     esc(tr("Agent: %s") % ", ".join(str(n) for n in names)))
+        elif self.bridge is not None and self.bridge_error:
+            self.agent_label.setText("<span style='color:#c00000'>○</span> " +
+                                     esc(tr("Agents cannot connect")))
+            self.agent_label.setToolTip(self.bridge_error)
         elif self.bridge is not None:
             self.agent_label.setText("<span style='color:#999'>○</span> " +
-                                     tr("No agent connected."))
+                                     esc(tr("No agent connected.")))
         else:
             self.agent_label.setText("")
 

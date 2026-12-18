@@ -14,6 +14,8 @@ Without a bridge (module missing, or it failed to start) the panel says so;
 notes and marks still work.
 """
 
+import html
+
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor
 from PyQt5.QtWidgets import (QApplication, QButtonGroup, QGroupBox, QHBoxLayout, QHeaderView,
@@ -57,6 +59,7 @@ class AgentPanel(QScrollArea):
         lay = QVBoxLayout(root)
         lay.setContentsMargins(6, 6, 6, 6)
         self.status = QLabel()
+        self.status.setTextFormat(Qt.RichText)
         self.status.setWordWrap(True)
         lay.addWidget(self.status)
 
@@ -85,6 +88,7 @@ class AgentPanel(QScrollArea):
         box = QGroupBox(tr("Connected agents"))
         bl = QVBoxLayout(box)
         self.agents_label = QLabel()
+        self.agents_label.setTextFormat(Qt.RichText)
         self.agents_label.setWordWrap(True)
         bl.addWidget(self.agents_label)
         lay.addWidget(box)
@@ -186,9 +190,9 @@ class AgentPanel(QScrollArea):
         self.connect_box.setEnabled(available)
         self.clear_btn.setEnabled(available)
         if not available:
-            self.status.setText("<span style='color:#a00'>" + tr(
+            self.status.setText("<span style='color:#a00'>" + html.escape(tr(
                 "Agents are not available in this installation: %s") % (
-                self.unavailable or "the agent bridge is missing") + "</span>")
+                self.unavailable or "the agent bridge is missing")) + "</span>")
         self._refresh_level()
         self._refresh_agents()
         self._refresh_activity()
@@ -223,8 +227,9 @@ class AgentPanel(QScrollArea):
 
     def _refresh_agents(self):
         agents = self._safe(self.bridge.connected_agents if self.bridge else list, [])
+        esc = html.escape
         if agents:
-            lines = [f"<b>{a.get('name', '?')}</b> - since {a.get('since', '')}, "
+            lines = [f"<b>{esc(str(a.get('name', '?')))}</b> - since {esc(str(a.get('since', '')))}, "
                      f"{a.get('calls', 0)} calls" for a in agents]
             self.agents_label.setText("<br>".join(lines))
         else:
@@ -232,11 +237,11 @@ class AgentPanel(QScrollArea):
         if self.bridge is not None:
             err = self._bridge_error()
             if err:
-                self.status.setText("<span style='color:#a00'>" + tr(
-                    "Agents cannot connect: %s") % err + "</span>")
+                self.status.setText("<span style='color:#a00'>" + esc(tr(
+                    "Agents cannot connect: %s") % err) + "</span>")
             else:
-                self.status.setText(tr("Agent connected: %s") % ", ".join(
-                    a.get("name", "?") for a in agents) if agents else tr("No agent connected."))
+                self.status.setText(esc(tr("Agent connected: %s") % ", ".join(
+                    str(a.get("name", "?")) for a in agents)) if agents else tr("No agent connected."))
         self.agentsChanged.emit([a.get("name", "?") for a in agents])
 
     def _refresh_activity(self):

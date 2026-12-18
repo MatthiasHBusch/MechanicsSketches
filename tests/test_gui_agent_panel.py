@@ -32,6 +32,8 @@ def test_agents_activity_and_status_bar(win):
     b.connect_agent("claude-code")
     assert "claude-code" in p.agents_label.text() and "claude-code" in p.status.text()
     assert "claude-code" in win.agent_label.text()
+    b.connect_agent("<evil>")                  # names are shown as text, never as markup
+    assert "&lt;evil&gt;" in win.agent_label.text() and "&lt;evil&gt;" in p.agents_label.text()
     b.log("edit", "Agent: Balken", "done", 3)
     b.log("show", "refused: changing what the user sees", "refused")
     b.log("script", "failed", "error")
@@ -123,7 +125,7 @@ def test_bridge_start_failed():
         p = w.agent_panel
         assert "cannot connect" in p.status.text() and "pipe is in use" in p.status.text()
         assert p.level_box.isEnabled()            # the level can still be set and saved
-        assert "cannot connect" in p.status.text() or "unavailable" in w.agent_label.text()
+        assert "cannot connect" in w.agent_label.text() and "pipe" in w.agent_label.toolTip()
     finally:
         w.core.document._saved_token = w.core.document._token
         w.close()

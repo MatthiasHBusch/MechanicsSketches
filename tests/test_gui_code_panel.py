@@ -70,6 +70,8 @@ def test_broken_code_changes_nothing(win, bad, line, words):
     assert code.apply() is False
     assert (win.document.revision, win.document.ids()) == before
     assert code.error.isVisible() and words in code.error.text()
+    # shown as typed: "<code panel>" in the message is not swallowed as an HTML tag
+    assert code.error.textFormat() == Qt.PlainText and win.msg_label.textFormat() == Qt.PlainText
     assert code.error_line() == line + 1               # +1 for the import line
     assert code.edited and words in win.msg_label.text()
     # fixing it clears the error

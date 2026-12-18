@@ -94,6 +94,7 @@ class CodePanel(QWidget):
         self.highlighter = PythonHighlighter(self.editor.document())
         lay.addWidget(self.editor, 1)
         self.error = QLabel()
+        self.error.setTextFormat(Qt.PlainText)     # "<code panel>" must not vanish as a tag
         self.error.setWordWrap(True)
         self.error.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.error.setStyleSheet("color: #c00000; background: #fff0f0; padding: 3px;")

@@ -16,6 +16,8 @@ document changes only refresh the values - except in the field the user is
 typing in.
 """
 
+import html
+
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import (QFormLayout, QFrame, QLabel, QPushButton, QScrollArea, QSizePolicy,
                              QToolButton, QVBoxLayout, QWidget)
@@ -114,8 +116,10 @@ class PropertyPanel(QScrollArea):
         self.setWidget(root)
 
     def _header(self, lay, title, subtitle=""):
-        t = QLabel(f"<b>{title}</b>" + (f"<br><span style='color:#667'>{subtitle}</span>"
-                                         if subtitle else ""))
+        esc = html.escape
+        t = QLabel(f"<b>{esc(str(title))}</b>" + (
+            f"<br><span style='color:#667'>{esc(str(subtitle))}</span>" if subtitle else ""))
+        t.setTextFormat(Qt.RichText)
         t.setWordWrap(True)
         t.setTextInteractionFlags(Qt.TextSelectableByMouse)
         lay.addWidget(t)
@@ -126,6 +130,7 @@ class PropertyPanel(QScrollArea):
         editor.setToolTip(doc)
         editor.setProperty("doc", doc)
         err = QLabel()
+        err.setTextFormat(Qt.PlainText)
         err.setStyleSheet("color: #c00000;")
         err.setWordWrap(True)
         err.setVisible(False)
@@ -204,6 +209,7 @@ class PropertyPanel(QScrollArea):
         if spec is None:
             n = len(obj.get("objects", []))
             info = QLabel(tr("%d objects inside") % n)
+            info.setTextFormat(Qt.PlainText)
             if kind == "unknown_component":
                 info.setText(tr("Unknown element type '%s' (kept as a group).") % obj.get("c_type")
                              + "\n" + info.text())
@@ -212,6 +218,7 @@ class PropertyPanel(QScrollArea):
         else:
             if spec.summary:
                 s = QLabel(spec.summary)
+                s.setTextFormat(Qt.PlainText)
                 s.setWordWrap(True)
                 s.setStyleSheet("color: #556;")
                 lay.addWidget(s)

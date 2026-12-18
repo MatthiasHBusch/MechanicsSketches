@@ -37,6 +37,15 @@ def label_of(spec):
 
 
 GERMAN = {
+    # element categories (registry.CATEGORIES)
+    "Supports": "Lager", "Members": "Bauteile", "Joints": "Verbindungen", "Loads": "Lasten",
+    "Internal forces & stresses": "Schnittgrößen & Spannungen",
+    "Springs & dampers": "Federn & Dämpfer", "Machine elements": "Maschinenelemente",
+    "Cross-sections": "Querschnitte", "Dimensions & annotation": "Bemaßung & Beschriftung",
+    "Primitives": "Grundformen",
+    "Tools": "Werkzeuge", "Group": "Gruppe", "Type": "Typ",
+    "Agents cannot connect: %s": "Agenten können sich nicht verbinden: %s",
+    "Agents cannot connect": "Agenten können sich nicht verbinden",
     # menus
     "&File": "&Datei", "&Edit": "&Bearbeiten", "&View": "&Ansicht", "&Arrange": "An&ordnen",
     "&Insert": "&Einfügen", "&Help": "&Hilfe", "Agent": "Agent",

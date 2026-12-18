@@ -103,6 +103,7 @@ class SketchSettingsDialog(QDialog):
         row.addStretch(1)
         lay.addLayout(row)
         self.error = QLabel()
+        self.error.setTextFormat(Qt.PlainText)
         self.error.setStyleSheet("color: #c00000;")
         lay.addWidget(self.error)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)

@@ -104,8 +104,16 @@ def handle_at(mapper, handles, px, py, radius=HANDLE_SIZE * 0.75):
     return best
 
 
+def _device_rect(painter):
+    dev = painter.device()
+    if dev is None:
+        return None
+    ratio = dev.devicePixelRatioF() if hasattr(dev, "devicePixelRatioF") else 1.0
+    return QRectF(0, 0, dev.width() / (ratio or 1.0), dev.height() / (ratio or 1.0))
+
+
 def _label_box(painter, anchor, text, color, font, bg=QColor(255, 255, 255, 225),
-               align="below-left"):
+               align="below-left", bounds=None):
     fm = QFontMetricsF(font)
     w = fm.horizontalAdvance(text) + 8
     h = fm.height() + 4
@@ -113,6 +121,10 @@ def _label_box(painter, anchor, text, color, font, bg=QColor(255, 255, 255, 225)
         box = QRectF(anchor.x(), anchor.y() - h, w, h)
     else:
         box = QRectF(anchor.x(), anchor.y(), w, h)
+    if bounds is not None:                       # keep the label readable at the edges
+        dx = min(0.0, bounds.right() - 2 - box.right()) or max(0.0, bounds.left() + 2 - box.left())
+        dy = min(0.0, bounds.bottom() - 2 - box.bottom()) or max(0.0, bounds.top() + 2 - box.top())
+        box.translate(dx, dy)
     painter.setPen(_cosmetic(color, 1))
     painter.setBrush(QBrush(bg))
     painter.drawRoundedRect(box, 3, 3)
@@ -136,6 +148,7 @@ def draw_marks(painter, mapper, marks, rect_of, font=None, with_close=True):
     painter.save()
     painter.setFont(font)
     closers = {}
+    bounds = _device_rect(painter)
     for m in marks:
         color = QColor(m.get("color") or "#ff7a00")
         r = rect_of(m)
@@ -158,7 +171,7 @@ def draw_marks(painter, mapper, marks, rect_of, font=None, with_close=True):
             corner = QPointF(p.x() + 12, p.y() + 12)
             close_at = QPointF(p.x() + 12, p.y() - 12)
         if m.get("text"):
-            _label_box(painter, corner, m["text"], color, font)
+            _label_box(painter, corner, m["text"], color, font, bounds=bounds)
         if with_close:
             c = QRectF(close_at.x() - 7, close_at.y() - 7, 14, 14)
             painter.setPen(_cosmetic(color, 1.2))
