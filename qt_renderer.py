@@ -340,40 +340,42 @@ def render_scene(scene, filename, dpi=300, margin=0.05):
 # Public API for Headless Rendering
 # =============================================================================
 
-def render(sketch, filename=None, dpi=300, margin=0.05):
+def render(sketch, filename=None, dpi=300, margin=0.05, figsize=None):
     """
     Render a sketch dictionary to file without opening a GUI.
-    
+
     This creates a temporary SketchScene, loads the sketch, and uses
     the same render_scene() function as the editor for consistent output.
-    
+
     Args:
         sketch: Sketch dictionary from base.create_sketch()
-        figsize: Tuple (width, height) - currently unused, kept for API 
-                 compatibility with matplotlib renderer
         filename: Output path. Format determined by extension:
                   - .pdf → Vector PDF
                   - .png/.jpg/.jpeg → Raster image
                   - .svg → Vector SVG
                   If None, raises ValueError
         dpi: Dots per inch for raster output (default 300)
-        margin: Border margin in scene units (default 10)
-    
+        margin: Border margin as a fraction of the content size (default 0.05)
+        figsize: Ignored. Accepted only so that scripts written for the
+                 matplotlib renderer (and scripts exported by editor
+                 versions <= 1.1, which wrote ``render(sketch, figsize=...)``)
+                 keep working; the page size follows the content.
+
     Returns:
         None (saves to file)
-    
+
     Raises:
         ValueError: If filename is None or format not supported
-    
+        RenderError: If rendering or writing the file fails
+
     Example:
-        from MechanicsSketches import qt_render, create_sketch
-        from MechanicsSketches.elements import add_beam
-        
+        from MechanicsSketches import render, create_sketch, add_beam
+
         sketch = create_sketch("Test")
         add_beam(sketch, 0, 0, 10, 0)
-        
-        qt_render(sketch, filename="output.pdf")   # Vector PDF
-        qt_render(sketch, filename="output.png")   # Raster PNG
+
+        render(sketch, "output.pdf")   # Vector PDF
+        render(sketch, "output.png")   # Raster PNG
     """
     if filename is None:
         raise ValueError("filename is required for qt_render()")
