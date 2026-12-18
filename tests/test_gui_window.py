@@ -498,10 +498,10 @@ def test_double_click_selects_inside_a_group(win):
 
 def test_undo_redo_actions_show_labels(win):
     b, f, h = _beam_scene(win)
-    assert win.a_undo.text() == "Undo Add hinge" and win.a_undo.isEnabled()
+    assert win.a_undo.text() == "Undo Add Hinge" and win.a_undo.isEnabled()
     assert not win.a_redo.isEnabled()
     win.a_undo.trigger()
-    assert win.a_redo.text() == "Redo Add hinge"
+    assert win.a_redo.text() == "Redo Add Hinge"
     win.a_redo.trigger()
     assert win.document.has(h)
     hist = win.history.list

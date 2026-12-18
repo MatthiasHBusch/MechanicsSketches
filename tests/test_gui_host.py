@@ -41,11 +41,11 @@ def test_state(host):
     st = host.state()
     assert set(st) == STATE_KEYS
     assert st["name"] == "Balken" and st["n_objects"] == 3 and st["tool"] == "select"
-    assert st["undo"] == "Add pinned_support" and st["redo"] is None   # SketchDocument.add's label
+    assert st["undo"] == "Add Pinned support" and st["redo"] is None   # display name, as in the editor
     v = st["view"]
     assert v["x0"] < 0 < 200 < v["x1"] and v["pixels_per_unit"] > 0
     host.document.undo()
-    assert host.state()["redo"] == "Add pinned_support"
+    assert host.state()["redo"] == "Add Pinned support"
 
 
 def test_window_tool_names():

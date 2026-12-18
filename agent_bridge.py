@@ -339,6 +339,14 @@ class Bridge(AgentBridge):
                                          None if self._level == "off" else self._file)
         common.write_json_atomic(common.discovery_path(), record, private=True)
 
+    def refresh_discovery(self):
+        """Rewrite the discovery file if the window's open file changed (after open, save as, new).
+
+        The editor calls it on the GUI thread; without it the file named in
+        ``editors/<pid>.json`` stayed the old one until the next agent request.
+        """
+        self._refresh_discovery()
+
     def _refresh_discovery(self, force=False):
         """Rewrite the discovery file when the open file changed (called on the GUI thread)."""
         if not self._started:
@@ -755,12 +763,39 @@ class Bridge(AgentBridge):
             covers = (f"x {r['x0']:.6g} to {r['x1']:.6g}, y {r['y0']:.6g} to {r['y1']:.6g}")
         except (KeyError, TypeError, ValueError):
             covers = str(r)
+        visible, total = self._visible_objects(r)
+        message = (f"Picture of {where}: {pic.get('width')} x {pic.get('height')} px covering {covers} in "
+                   f"sketch units (y up); it shows {visible} of the {total} top-level objects (fully or partly).")
+        if visible < total and what != "sketch" and not ids:
+            b = doc.bounds()
+            message += (" The user's view does not show the whole sketch" if what == "view" else "")
+            if b is not None:
+                message += (f"{'; ' if what == 'view' else ' '}the sketch spans x {b[0]:.6g} to {b[2]:.6g}, "
+                            f"y {b[1]:.6g} to {b[3]:.6g}")
+            message += "; what=\"sketch\" shows everything."
         return {"done": True, "png_base64": base64.b64encode(bytes(png)).decode("ascii"),
                 "width": pic.get("width"), "height": pic.get("height"), "rect": pic.get("rect"),
-                "revision": doc.revision,
-                "message": (f"Picture of {where}: {pic.get('width')} x {pic.get('height')} px covering "
-                            f"{covers} in sketch units (y up)."),
+                "objects_shown": visible, "objects_total": total,
+                "revision": doc.revision, "message": message,
                 "_summary": f"picture of {where}" + (f" ({len(ids)} objects)" if ids else "")}
+
+    def _visible_objects(self, rect):
+        """(top-level objects whose bounding box meets ``rect``, top-level objects)."""
+        from .document import object_bounds
+        objs = self._doc.objects()
+        try:
+            x0, y0, x1, y1 = (float(rect[k]) for k in ("x0", "y0", "x1", "y1"))
+        except (KeyError, TypeError, ValueError):
+            return len(objs), len(objs)
+        n = 0
+        for o in objs:
+            try:
+                b = object_bounds(o)
+            except Exception:  # noqa: BLE001 - an odd object of an old file
+                b = None
+            if b is not None and b[0] <= x1 and b[2] >= x0 and b[1] <= y1 and b[3] >= y0:
+                n += 1
+        return n, len(objs)
 
     # -- steer -------------------------------------------------------------------------------
     def _marks(self, marks):
@@ -936,6 +971,7 @@ class Bridge(AgentBridge):
                     "message": f"The script failed, nothing was changed: {exc}",
                     "_summary": f"{label}: script failed"}
         out = self._changed_answer(r, label, "script")
+        out.pop("created", None)            # one "replace" operation: its [[]] says nothing; "added" does
         out["output"] = _clip(buf.getvalue())
         return out
 

@@ -357,6 +357,15 @@ def _type_of(obj):
     return obj.get("type")
 
 
+def _display(type_name):
+    """The English display name of an element type for undo labels ("Pinned support"),
+    as the editor's own steps name it; the type itself if it is unknown."""
+    try:
+        return _registry.get_spec(type_name).label_en
+    except (KeyError, TypeError):
+        return str(type_name)
+
+
 def _round(v, nd=3):
     if isinstance(v, float):
         r = round(v, nd)
@@ -1547,7 +1556,7 @@ class SketchDocument:
             op["index"] = index
         if parent is not None:
             op["parent"] = parent
-        return self._run(op, label or f"Add {type}", author, expect_revision)[0]
+        return self._run(op, label or f"Add {_display(type)}", author, expect_revision)[0]
 
     def add_object(self, obj, index=None, parent=None, label=None, author="user",
                    expect_revision=None):
@@ -1563,7 +1572,7 @@ class SketchDocument:
             op["index"] = index
         if parent is not None:
             op["parent"] = parent
-        return self._run(op, label or f"Add {_type_of(obj)}", author, expect_revision)[0]
+        return self._run(op, label or f"Add {_display(_type_of(obj))}", author, expect_revision)[0]
 
     def update(self, id, params=None, name=None, label=None, author="user", expect_revision=None):
         """Change parameters (partial) and/or the name of an object.
@@ -1696,7 +1705,7 @@ def _default_label(ops):
         op = ops[0]
         kind = op.get("op", "?")
         if kind == "add":
-            return f"Add {op.get('type') or _type_of(op.get('object') or {})}"
+            return f"Add {_display(op.get('type') or _type_of(op.get('object') or {}))}"
         ids = op.get("ids") or ([op["id"]] if "id" in op else [])
         verb = {"update": "Edit", "remove": "Delete", "move": "Move", "rotate": "Rotate",
                 "duplicate": "Duplicate", "reorder": "Reorder", "group": "Group",
