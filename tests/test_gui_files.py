@@ -1,0 +1,333 @@
+# -*- coding: utf-8 -*-
+"""File handling of the editor window: new / open / save / save as, the title,
+asking before discarding, recent files, old files with a load report, the
+owner's real sketch (a copy), drag and drop, export, Python import/export,
+autosave and recovery, settings that stay in the test data folder."""
+import json
+import os
+import shutil
+
+import pytest
+from PyQt5.QtCore import QMimeData, QPointF, Qt, QUrl
+from PyQt5.QtGui import QDragEnterEvent, QDropEvent
+
+from gui_helpers import HOME, close_window, gui_guard, make_window, process  # noqa: F401
+
+from MechanicsSketches import base, elements
+from MechanicsSketches.document import SketchDocument
+from MechanicsSketches.gui import autosave
+from MechanicsSketches.gui.settings import Settings
+from MechanicsSketches.platform_util import app_data_dir
+
+OWNER_SKETCH = r"C:\lib\PythonLibraries\test_sketch.json"
+
+
+@pytest.fixture
+def win():
+    w = make_window()
+    yield w
+    close_window(w)
+
+
+def beam_file(tmp_path, name="beam.msketch"):
+    doc = SketchDocument(name="Balken")
+    doc.add("beam", {"ax": 0, "ay": 0, "bx": 180, "by": 0, "scale_factor": 13.5})
+    doc.add("force", {"cx": 90, "cy": 0, "scale_factor": 13.5})
+    return doc.save(str(tmp_path / name))
+
+
+def title(w):
+    return w.windowTitle().replace("[*]", "*" if w.isWindowModified() else "")
+
+
+def test_data_folder_is_the_test_home():
+    assert os.path.abspath(app_data_dir()).startswith(os.path.abspath(HOME))
+
+
+def test_new_open_save_title_and_dirty(win, tmp_path):
+    d = win.dialogs
+    assert title(win) == "Sketch - MechanicsSketches"
+    win.place_at("force", 10, 20)
+    assert title(win) == "Sketch* - MechanicsSketches"
+    # New with unsaved changes: cancel keeps everything, discard starts empty
+    d.answers["ask_save"] = "cancel"
+    assert win.new_file() is False and len(win.document.ids()) == 1
+    d.answers["ask_save"] = "discard"
+    assert win.new_file() is True and win.document.ids() == []
+    assert title(win) == "Sketch - MechanicsSketches"
+
+    win.place_at("beam", 0, 0)
+    # Save on a never-saved sketch asks for a path; no extension -> .msketch
+    d.answers["save_path"] = (str(tmp_path / "eins"), "Sketch (*.msketch)")
+    assert win.save_file() is True
+    path = str(tmp_path / "eins.msketch")
+    assert os.path.isfile(path) and win.document.path == path and not win.document.dirty
+    assert title(win) == "eins.msketch - MechanicsSketches"
+    assert win.settings.recent_files()[0] == path
+    # Save again writes to the same file without asking
+    n = d.calls.count("save_path")
+    win.place_at("force", 50, 0)
+    assert win.save_file() is True and d.calls.count("save_path") == n
+    assert len(SketchDocument.load(path).ids()) == 2
+    # Save As .json
+    d.answers["save_path"] = (str(tmp_path / "zwei"), "JSON (*.json)")
+    assert win.save_as() is True and win.document.path.endswith("zwei.json")
+    raw = json.load(open(win.document.path, encoding="utf-8"))
+    assert raw["format"] == 2 and len(raw["objects"]) == 2
+    # Cancelled Save As changes nothing
+    d.answers["save_path"] = ("", "")
+    assert win.save_as() is False and win.document.path.endswith("zwei.json")
+
+
+def test_save_when_asked_on_discard(win, tmp_path):
+    win.place_at("force", 0, 0)
+    win.dialogs.answers["ask_save"] = "save"
+    win.dialogs.answers["save_path"] = (str(tmp_path / "gerettet.msketch"), "")
+    assert win.open_path(beam_file(tmp_path, "anderer.msketch")) is True
+    assert os.path.isfile(tmp_path / "gerettet.msketch")
+    assert win.document.path.endswith("anderer.msketch")
+    # "save" on a sketch with a file saves there without asking for a path
+    win.place_at("force", 0, 0)
+    n = win.dialogs.calls.count("save_path")
+    assert win.open_path(beam_file(tmp_path, "dritter.msketch")) is True
+    assert win.dialogs.calls.count("save_path") == n
+    assert len(SketchDocument.load(str(tmp_path / "anderer.msketch")).ids()) == 3
+    # "save" on a never-saved sketch whose save dialog is cancelled: nothing happens
+    win.dialogs.answers["ask_save"] = "discard"
+    win.new_file()
+    win.place_at("force", 0, 0)
+    win.dialogs.answers["ask_save"] = "save"
+    win.dialogs.answers["save_path"] = ("", "")
+    assert win.open_path(str(tmp_path / "dritter.msketch")) is False
+    assert win.document.path is None and win.document.dirty
+
+
+def test_open_resets_selection_history_and_panels(win, tmp_path):
+    p = beam_file(tmp_path)
+    win.place_at("force", 0, 0)
+    win.core.set_selection(win.document.ids())
+    win.dialogs.answers["ask_save"] = "discard"
+    win.dialogs.answers["open_path"] = p
+    assert win.open_dialog() is True
+    doc = win.document
+    assert doc.ids() == ["e1", "e2"] and not doc.dirty and doc.undo_stack_labels() == []
+    assert win.core.selection == [] and win.tree.topLevelItemCount() == 2
+    assert not win.a_undo.isEnabled()
+    assert "add_force" in win.code.text() or win.code._stale
+    # the view shows the sketch
+    process()
+    x0, y0, x1, y1 = win.view.visible_rect()
+    assert x0 < 0 and x1 > 180
+
+
+def test_open_errors_and_recent_list(win, tmp_path):
+    bad = tmp_path / "kaputt.msketch"
+    bad.write_text("{ not json", encoding="utf-8")
+    win.settings.add_recent(str(bad))
+    assert win.open_path(str(bad)) is False
+    assert win.dialogs.messages("error") and str(bad) not in win.settings.recent_files()
+    assert win.open_path(str(tmp_path / "fehlt.msketch")) is False
+    p = beam_file(tmp_path)
+    win.open_path(p)
+    win.save_file()
+    win._fill_recent()
+    texts = [a.text() for a in win.recent_menu.actions()]
+    assert p in texts
+    win.recent_menu.actions()[texts.index(p)].trigger()
+    assert win.document.path == p
+
+
+def test_old_file_with_load_report(win, tmp_path):
+    old = base.create_sketch("alt")
+    g = elements.add_force(old, 10, 0, scale_factor=30)
+    del g["c_params"]["arrow_length"]
+    old["objects"].append({"type": "group", "name": "X", "c_type": "future_thing",
+                           "c_params": {"q": 1}, "objects": [base.make_line(0, 0, 1, 1)]})
+    old["objects"].append(42)
+    p = tmp_path / "old.json"
+    p.write_text(json.dumps(old), encoding="utf-8")
+    assert win.open_path(str(p)) is True
+    info = win.dialogs.messages("info")
+    assert info and "repaired" in info[-1][1]
+    assert "arrow_length" in info[-1][2] and "future_thing" in info[-1][2]
+    assert len(win.document.ids()) == 2
+    # the unknown component is shown and survives a save
+    win.save_as_path = None
+    win.dialogs.answers["save_path"] = (str(tmp_path / "neu.msketch"), "")
+    assert win.save_as()
+    again = SketchDocument.load(str(tmp_path / "neu.msketch"))
+    assert again.get("e2")["c_type"] == "future_thing"
+
+
+@pytest.mark.skipif(not os.path.isfile(OWNER_SKETCH), reason="owner's sketch not on this machine")
+def test_owners_real_sketch_copy(win, tmp_path):
+    p = tmp_path / "test_sketch.json"
+    shutil.copyfile(OWNER_SKETCH, p)
+    before = os.path.getmtime(OWNER_SKETCH)
+    assert win.open_path(str(p)) is True
+    doc = win.document
+    assert len(doc.ids()) > 0
+    from gui_helpers import assert_scene_matches
+    assert_scene_matches(win.core.scene, doc)
+    win.core.select_all()
+    win.core.move(None, 5, 5)
+    win.document.undo()
+    win.dialogs.answers["save_path"] = (str(tmp_path / "kopie.msketch"), "")
+    assert win.save_as()
+    out = str(tmp_path / "kopie.pdf")
+    win.dialogs.answers["save_path"] = (out, "")
+    assert win.export_dialog() == out and os.path.getsize(out) > 1000
+    assert os.path.getmtime(OWNER_SKETCH) == before
+
+
+def _drop(widget, md, pos=QPointF(100, 100)):
+    """Run the widget's drag-enter and drop handlers with real events (Qt only
+    delivers a Drop to the target of a real drag, which a test cannot start)."""
+    enter = QDragEnterEvent(pos.toPoint(), Qt.CopyAction, md, Qt.LeftButton, Qt.NoModifier)
+    widget.dragEnterEvent(enter)
+    assert enter.isAccepted()
+    ev = QDropEvent(pos, Qt.CopyAction, md, Qt.LeftButton, Qt.NoModifier)
+    widget.dropEvent(ev)
+
+
+def test_drop_file_on_window_and_canvas(win, tmp_path):
+    p = beam_file(tmp_path)
+    md = QMimeData()
+    md.setUrls([QUrl.fromLocalFile(p)])
+    _drop(win, md)
+    assert win.document.path == os.path.abspath(p)
+    # dropped on the canvas while dirty: asks, "cancel" keeps the sketch
+    win.place_at("force", 0, 0)
+    q = beam_file(tmp_path, "b.msketch")
+    md2 = QMimeData()
+    md2.setUrls([QUrl.fromLocalFile(q)])
+    win.dialogs.answers["ask_save"] = "cancel"
+    _drop(win.view, md2)
+    assert win.document.path == os.path.abspath(p) and win.document.dirty
+    win.dialogs.answers["ask_save"] = "discard"
+    _drop(win.view, md2)
+    assert win.document.path == os.path.abspath(q)
+
+
+def test_drop_library_element_on_canvas(win):
+    from MechanicsSketches.gui.view import LIBRARY_MIME
+    md = QMimeData()
+    md.setData(LIBRARY_MIME, b"pinned_support")
+    pos = QPointF(300, 250)
+    _drop(win.view, md, pos)
+    obj = win.document.get(win.document.ids()[-1])
+    assert obj["c_type"] == "pinned_support"
+    want = win.view.to_scene(pos)
+    cx, cy = obj["c_params"]["cx"], obj["c_params"]["cy"]
+    step = win.snapper.grid_step()
+    assert abs(cx - want.x()) <= step / 2 + 1e-9 and abs(cy - want.y()) <= step / 2 + 1e-9
+    assert cx / step == pytest.approx(round(cx / step)) and cy / step == pytest.approx(round(cy / step))
+    assert win.core.selection == [win.document.ids()[-1]]
+
+
+@pytest.mark.parametrize("ext", [".pdf", ".svg", ".png", ".jpg"])
+def test_export_formats(win, tmp_path, ext):
+    win.open_path(beam_file(tmp_path))
+    out = str(tmp_path / ("bild" + ext))
+    win.dialogs.answers["save_path"] = (out, "")
+    assert win.export_dialog() == out
+    data = open(out, "rb").read()
+    magic = {".pdf": b"%PDF", ".svg": b"<?xml", ".png": b"\x89PNG", ".jpg": b"\xff\xd8"}[ext]
+    assert data.startswith(magic) and len(data) > 500
+    assert not win.document.dirty
+
+
+def test_export_errors(win, tmp_path):
+    win.dialogs.answers["save_path"] = (str(tmp_path / "x.bmp"), "")
+    assert win.export_dialog() is None and win.dialogs.messages("error")
+    win.dialogs.answers["save_path"] = (str(tmp_path / "fehlt" / "x.pdf"), "")
+    assert win.export_dialog() is None
+    win.dialogs.answers["save_path"] = (str(tmp_path / "ohne"), "PNG (*.png)")
+    assert win.export_dialog() == str(tmp_path / "ohne.png")
+
+
+def test_python_export_and_import(win, tmp_path):
+    win.open_path(beam_file(tmp_path))
+    win.core.rename("e2", "F1")
+    py = str(tmp_path / "skizze.py")
+    win.dialogs.answers["save_path"] = (py, "")
+    assert win.export_python_dialog() == py
+    code = open(py, encoding="utf-8").read()
+    assert "render(sketch" in code and "figsize" not in code and "skizze.pdf" in code
+    compile(code, py, "exec")
+    win.dialogs.answers["ask_save"] = "discard"
+    assert win.open_path(py) is True
+    doc = win.document
+    assert [doc.get(i)["c_type"] for i in doc.ids()] == ["beam", "force"]
+    assert doc.get("e2")["name"] == "F1"
+    assert not os.path.exists(tmp_path / "skizze.pdf")      # importing never renders
+    # a broken script: error dialog, sketch unchanged
+    bad = tmp_path / "kaputt.py"
+    bad.write_text("from MechanicsSketches import *\nsketch = create_sketch('x')\n1/0\n",
+                   encoding="utf-8")
+    assert win.import_python(str(bad)) is False
+    err = win.dialogs.messages("error")[-1]
+    assert "ZeroDivisionError" in err[2] and "line 3" in err[2]
+    assert [doc.get(i)["c_type"] for i in win.document.ids()] == ["beam", "force"]
+
+
+def test_autosave_and_recovery(tmp_path):
+    w = make_window()
+    try:
+        w._autosave_enabled = True
+        w.place_at("force", 0, 0)
+        path = w.autosave_now()
+        assert path and os.path.isfile(path)
+        data = json.load(open(path, encoding="utf-8"))
+        assert data["pid"] == os.getpid() and data["sketch"]["objects"]
+        # a file of a crashed editor (dead pid) is offered; this one's own is not
+        orphan = os.path.join(autosave.autosave_dir(), "autosave-999999.json")
+        data["pid"] = 999999
+        data["name"] = data["sketch"]["name"] = "Absturz"
+        with open(orphan, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        assert [p for p, _ in autosave.orphans()] == [orphan]
+        w.document._saved_token = w.document._token
+        w.dialogs.answers["ask_yes_no"] = True
+        assert w.offer_recovery() is True
+        assert w.document.name == "Absturz" and w.document.dirty and len(w.document.ids()) == 1
+        assert w.document.undo_stack_labels()[-1]["label"] == "Recover unsaved work"
+        assert not os.path.exists(orphan)
+        # saving removes this editor's autosave file
+        w.dialogs.answers["save_path"] = (str(tmp_path / "r.msketch"), "")
+        w.save_file()
+        assert not os.path.exists(autosave.autosave_path())
+    finally:
+        close_window(w)
+
+
+def test_settings_and_layout_persist(tmp_path):
+    st = Settings(str(tmp_path / "s.json"))
+    w = make_window(settings=st)
+    w.a_grid.setChecked(False)
+    w.settings.set("grid_step", 5.0)
+    w.dock_code.hide()
+    close_window(w)
+    raw = json.load(open(tmp_path / "s.json", encoding="utf-8"))
+    assert raw["show_grid"] is False and raw["grid_step"] == 5.0
+    assert raw["window_geometry"] and raw["window_state"]
+    w2 = make_window(settings=Settings(str(tmp_path / "s.json")))
+    try:
+        assert not w2.a_grid.isChecked()
+        assert w2.dock_code.isHidden()
+    finally:
+        close_window(w2)
+
+
+def test_close_asks_and_can_be_cancelled(tmp_path):
+    w = make_window()
+    try:
+        w.place_at("force", 0, 0)
+        w.dialogs.answers["ask_save"] = "cancel"
+        assert w.close() is False and w.isVisible()
+        assert not w.bridge.stopped
+        w.dialogs.answers["ask_save"] = "discard"
+        assert w.close() is True and w.bridge.stopped
+    finally:
+        w.deleteLater()
+        process()

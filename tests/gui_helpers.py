@@ -181,11 +181,18 @@ class FakeBridge:
 # =============================================================================
 
 def make_window(document=None, bridge=True, size=(1400, 900), settings=None):
-    """A shown MainWindow on scripted dialogs and a FakeBridge (or none)."""
-    from MechanicsSketches.gui.mainwindow import MainWindow
+    """A shown MainWindow on scripted dialogs.
+
+    Args:
+        bridge: True - a FakeBridge; "real" - the real agent bridge; False - none.
+    """
+    from MechanicsSketches.gui.mainwindow import MainWindow, _default_bridge_factory
     i18n.set_language("en")
     st = settings or Settings(os.path.join(tempfile.mkdtemp(dir=HOME), "settings.json"))
-    factory = (lambda host: FakeBridge(host)) if bridge else None
+    if bridge == "real":
+        factory = _default_bridge_factory
+    else:
+        factory = (lambda host: FakeBridge(host)) if bridge else None
     w = MainWindow(document=document, settings=st, bridge_factory=factory,
                    dialogs=FakeDialogs(), autosave_enabled=False)
     w.resize(*size)

@@ -1,0 +1,117 @@
+# -*- coding: utf-8 -*-
+"""The editor as a program and as a module: ``python -m MechanicsSketches.app
+--smoke-test``, the compatibility module ``editor``, no QApplication at
+import, labels without LaTeX/Typst on the PATH."""
+import json
+import os
+import subprocess
+import sys
+import textwrap
+
+import pytest
+
+from gui_helpers import HOME, gui_guard  # noqa: F401
+
+TESTS = os.path.dirname(os.path.abspath(__file__))
+PKG_PARENT = os.path.dirname(os.path.dirname(TESTS))
+
+
+def _env(**extra):
+    env = dict(os.environ)
+    env["PYTHONPATH"] = PKG_PARENT
+    env["MECHANICSSKETCHES_HOME"] = HOME
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env.pop("QT_QPA_PLATFORM", None)
+    env.update(extra)
+    return env
+
+
+def _run(code, timeout=180, **env):
+    p = subprocess.run([sys.executable, "-c", textwrap.dedent(code)], capture_output=True,
+                       text=True, env=_env(**env), timeout=timeout, cwd=HOME)
+    assert p.returncode == 0, p.stdout + p.stderr
+    return p
+
+
+@pytest.mark.parametrize("ext", [".pdf", ".png", ".svg"])
+def test_smoke_test(tmp_path, ext):
+    from MechanicsSketches.document import SketchDocument
+    doc = SketchDocument(name="Rauch")
+    doc.add("beam", {"ax": 0, "ay": 0, "bx": 100, "by": 0, "scale_factor": 13.5})
+    doc.add("force", {"cx": 50, "cy": 0, "scale_factor": 13.5, "annotation": "F"})
+    src = doc.save(str(tmp_path / "rauch.msketch"))
+    out = str(tmp_path / ("rauch" + ext))
+    p = subprocess.run([sys.executable, "-m", "MechanicsSketches.app", src, "--smoke-test", out],
+                       capture_output=True, text=True, env=_env(), timeout=180, cwd=str(tmp_path))
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert os.path.getsize(out) > 500
+    assert "QPainter" not in p.stderr and "Warning" not in p.stderr, p.stderr
+
+
+def test_smoke_test_python_and_errors(tmp_path):
+    py = tmp_path / "s.py"
+    py.write_text("from MechanicsSketches import *\nsketch = create_sketch('p')\n"
+                  "add_hinge(sketch, 0, 0)\nrender(sketch, 's.pdf')\n", encoding="utf-8")
+    out = str(tmp_path / "p.pdf")
+    p = subprocess.run([sys.executable, "-m", "MechanicsSketches.app", str(py), "--smoke-test", out],
+                       capture_output=True, text=True, env=_env(), timeout=180, cwd=str(tmp_path))
+    assert p.returncode == 0, p.stderr
+    assert os.path.getsize(out) > 500 and not os.path.exists(tmp_path / "s.pdf")
+    p = subprocess.run([sys.executable, "-m", "MechanicsSketches.app", str(tmp_path / "fehlt.msketch"),
+                        "--smoke-test", out], capture_output=True, text=True, env=_env(), timeout=180)
+    assert p.returncode != 0 and "fehlt.msketch" in (p.stderr + p.stdout)
+
+
+def test_imports_create_no_qapplication():
+    p = _run("""
+        import sys
+        import MechanicsSketches
+        assert "PyQt5" not in sys.modules and "matplotlib" not in sys.modules, sorted(
+            m for m in sys.modules if m.startswith(("PyQt5", "matplotlib")))
+        import MechanicsSketches.qt_renderer, MechanicsSketches.editor, MechanicsSketches.gui.mainwindow
+        from PyQt5.QtWidgets import QApplication
+        assert QApplication.instance() is None
+        from MechanicsSketches.editor import SketchScene, MainWindow, COMPONENT_FACTORIES
+        assert len(COMPONENT_FACTORIES) == 51
+        from MechanicsSketches import create_sketch, add_beam, render
+        s = create_sketch("x")
+        add_beam(s, 0, 0, 100, 0, scale_factor=13.5)
+        render(s, "lib.png")
+        from PyQt5.QtGui import QGuiApplication
+        print(QGuiApplication.platformName())
+        """)
+    assert p.stdout.strip().splitlines()[-1] == "offscreen"
+    assert os.path.getsize(os.path.join(HOME, "lib.png")) > 500
+
+
+def test_editor_compat_module():
+    import MechanicsSketches.editor as ed
+    from MechanicsSketches import base, elements
+    s = base.create_sketch("c")
+    elements.add_force(s, 10, 0, scale_factor=13.5)
+    b = ed.calculate_sketch_bounds(s)
+    assert b[0] < 10 < b[2]
+    code = ed.generate_python_script(s)
+    assert "add_force(sketch" in code and "figsize" not in code
+    assert set(ed.COMPONENT_ADD_FUNCTIONS) == set(ed.COMPONENT_FACTORIES)
+
+
+def test_labels_without_latex_and_typst(tmp_path):
+    """With only System32 on the PATH: $...$ labels fall back to mathtext (Computer Modern)
+    instead of showing the dollar signs."""
+    system32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    p = _run("""
+        import json, shutil
+        from MechanicsSketches.gui.qtutil import ensure_qapp
+        ensure_qapp()
+        from MechanicsSketches.gui import textrender as t
+        out = {"which_latex": shutil.which("latex"), "which_typst": shutil.which("typst")}
+        for mode in ("mpl_latex", "typst"):
+            r = t.typeset_svg(mode, "$F_1$", 20, "red")
+            out[mode] = None if r is None else [r[1], r[2]]
+        print(json.dumps(out))
+        """, PATH=system32, MPLCONFIGDIR=str(tmp_path / "mpl"))
+    res = json.loads(p.stdout.strip().splitlines()[-1])
+    assert res["which_latex"] is None and res["which_typst"] is None
+    for mode in ("mpl_latex", "typst"):
+        assert res[mode] and res[mode][0] > 5 and res[mode][1] > 5, res
