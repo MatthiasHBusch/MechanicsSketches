@@ -61,7 +61,19 @@ def render_mpl_svg(text, fontsize, color="black", use_latex=True, fontset=None):
     if matplotlib is None:
         return None
     try:
-        rc = {"text.usetex": bool(use_latex)}
+        # The fonts are set here, not left to the global matplotlib state: release 1.1 imported
+        # renderer.py with the package, which set serif Computer Modern for good; since the
+        # import is lazy, "Lager $A$" came out in a sans-serif font unless something had
+        # imported renderer.py first. LaTeX: exactly what renderer.py sets. The Computer Modern
+        # fallback without LaTeX (fontset "cm"): serif text, DejaVu Serif (ships with
+        # matplotlib, has the umlauts). render_mode "mpl_mathtext": DejaVu Sans, what 1.1 drew
+        # (its global "Computer Modern Roman" is no TrueType font and fell back to it).
+        if use_latex:
+            rc = {"text.usetex": True, "font.family": "serif", "font.serif": ["Computer Modern Roman"]}
+        elif fontset == "cm":
+            rc = {"text.usetex": False, "font.family": "serif", "font.serif": ["DejaVu Serif"]}
+        else:
+            rc = {"text.usetex": False, "font.family": "sans-serif", "font.sans-serif": ["DejaVu Sans"]}
         if fontset:
             rc["mathtext.fontset"] = fontset
         with matplotlib.rc_context(rc):

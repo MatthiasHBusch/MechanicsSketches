@@ -127,6 +127,45 @@ def test_exception_in_a_slot_does_not_end_the_editor(tmp_path):
     assert os.path.isfile(os.path.join(home, "logs", "editor.log"))
 
 
+_FONT_PROBE = """
+    import json, re, shutil, sys
+    if sys.argv[-1] == "with-renderer":
+        import MechanicsSketches.renderer      # sets serif Computer Modern globally (as 1.1 did at import)
+    from MechanicsSketches.gui.qtutil import ensure_qapp
+    ensure_qapp()
+    from MechanicsSketches.gui import textrender as t
+    out = {"has_latex": bool(shutil.which("latex"))}
+    for mode, kw in (("latex", dict(use_latex=True)), ("fallback", dict(use_latex=False, fontset="cm")),
+                     ("mathtext", dict(use_latex=False))):
+        r = t.render_mpl_svg("Lager $A$", 20, **kw)
+        svg = r[0].decode("utf-8", "replace") if r else ""
+        out[mode] = [round(r[1], 2), round(r[2], 2), sorted(set(re.findall(r'id="([A-Za-z0-9]+)-', svg)))] \\
+            if r else None
+    print(json.dumps(out))
+    """
+
+
+@pytest.mark.parametrize("path", ["full", "system32"])
+def test_label_fonts_do_not_depend_on_import_order(tmp_path, path):
+    """Release 1.1 imported renderer.py with the package (serif Computer Modern for good). With the lazy
+    import, "Lager $A$" came out sans-serif (CMSS) unless something had imported renderer.py first."""
+    env = {"MPLCONFIGDIR": str(tmp_path / "mpl")}
+    if path == "system32":
+        env["PATH"] = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    results = []
+    for arg in ("plain", "with-renderer"):
+        p = subprocess.run([sys.executable, "-c", textwrap.dedent(_FONT_PROBE), arg], capture_output=True,
+                           text=True, env=_env(QT_QPA_PLATFORM="offscreen", **env), timeout=180, cwd=HOME)
+        assert p.returncode == 0, p.stderr
+        results.append(json.loads(p.stdout.strip().splitlines()[-1]))
+    assert results[0] == results[1], results
+    res = results[0]
+    if res["has_latex"]:                    # with LaTeX: serif Computer Modern, as release 1.1 drew it
+        assert "CMR17" in res["latex"][2] and not any(f.startswith("CMSS") for f in res["latex"][2]), res
+    assert "DejaVuSerif" in res["fallback"][2], res
+    assert "DejaVuSans" in res["mathtext"][2], res
+
+
 def test_labels_without_latex_and_typst(tmp_path):
     """With only System32 on the PATH: $...$ labels fall back to mathtext (Computer Modern)
     instead of showing the dollar signs."""
