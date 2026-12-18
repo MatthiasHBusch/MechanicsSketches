@@ -1,14 +1,15 @@
 [build-system]
-requires = ["setuptools>=64", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
 
 [project]
 name = "MechanicsSketches"
-version = "1.0.0"
-description = "A Python library for creating and rendering technical sketches for engineering mechanics"
+dynamic = ["version"]
+description = "A Python library and editor for technical sketches of engineering mechanics"
 readme = "README.md"
-license = {text = "MIT"}
-requires-python = ">=3.8"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
 authors = [
     {name = "Matthias Busch", email = "matthias.busch@tuhh.de"},
 ]
@@ -17,13 +18,12 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Education",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
     "Topic :: Multimedia :: Graphics",
 ]
@@ -32,8 +32,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-editor = ["PyQt5"]
-all = ["PyQt5"]
+editor = ["PyQt5>=5.15"]
+mcp = ["mcp>=2.3,<3"]
+all = ["MechanicsSketches[editor,mcp]"]
+
+[project.gui-scripts]
+mechanicssketches = "MechanicsSketches.app:main"
+
+[project.scripts]
+mechanicssketches-mcp = "MechanicsSketches.mcp_server:main"
 
 [project.urls]
 Homepage = "https://github.com/MatthiasHBusch/MechanicsSketches"
@@ -41,10 +48,49 @@ Repository = "https://github.com/MatthiasHBusch/MechanicsSketches"
 Documentation = "https://github.com/MatthiasHBusch/MechanicsSketches/blob/main/docs.md"
 Issues = "https://github.com/MatthiasHBusch/MechanicsSketches/issues"
 
-[tool.setuptools.packages.find]
-where = [".."]
-include = ["MechanicsSketches*"]
-exclude = ["MechanicsSketches.tests*", "MechanicsSketches.skills*"]
+# The version has one source: __version__ in __init__.py (read as text; nothing is imported).
+[tool.hatch.version]
+path = "__init__.py"
+
+# Flat layout: the repository root IS the package folder MechanicsSketches, so that a folder on PYTHONPATH that
+# holds the checkout (C:\lib\PythonLibraries) imports it without installing. The wheel takes the modules at the root
+# and every sub-folder, and puts them under MechanicsSketches/ (the "sources" entry below). A new subpackage (a
+# folder with __init__.py, e.g. gui/) is therefore included without any change here; a new folder that is NOT part
+# of the package (tests, data, notes, ...) must be added to "exclude". .gitignore is not consulted (ignore-vcs):
+# its "!examples/best_*.png" would otherwise put the example pictures back in. installer/build_installer.py checks
+# the wheel: every folder in it must be a package (have an __init__.py).
+[tool.hatch.build.targets.wheel]
+ignore-vcs = true
+include = ["/*.py", "/*/", "/docs*.md"]
+exclude = [
+    "/.*",
+    "/tests",
+    "/examples",
+    "/skills",
+    "/installer",
+    "/tools",
+    "/docs",
+    "/build",
+    "/dist",
+    "/venv",
+    "/*.egg-info",
+    "__pycache__",
+    "*.py[co]",
+    "*.pdf",
+    ".DS_Store",
+]
+
+[tool.hatch.build.targets.wheel.sources]
+"" = "MechanicsSketches"
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "/build",
+    "/dist",
+    "*.pdf",
+    ".DS_Store",
+]
+# (the sdist keeps the repository layout and honours .gitignore: it is the source, tests and examples included)
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -57,11 +57,38 @@ _setup_editor_start()
 # =============================================================================
 from .base import *
 from .elements import *
-from .renderer import mpl_render           # matplotlib renderer (original)
-from .qt_renderer import render            # Qt renderer (new)
-from .qt_renderer import RenderError       # Error type for catching render failures
 
 # Editing layer (pure Python, used by the editor, the code panel and the MCP server)
 from . import registry                     # element/parameter catalogue
 from .document import SketchDocument       # ids, operations, undo/redo, file I/O
 from .codegen import to_python, from_python, run_script
+
+# The renderers are loaded on first use: importing them pulls in matplotlib
+# (renderer) and PyQt5 with a QApplication (qt_renderer). Processes that never
+# draw - the MCP server above all, which must not load Qt - stay light.
+# ``MechanicsSketches.render``, ``from MechanicsSketches import render`` and
+# ``from MechanicsSketches import *`` work as before (see __all__ below).
+_LAZY = {
+    "mpl_render": ("renderer", "mpl_render"),       # matplotlib renderer (original)
+    "render": ("qt_renderer", "render"),            # Qt renderer (new)
+    "RenderError": ("qt_renderer", "RenderError"),  # Error type for catching render failures
+    "renderer": ("renderer", None),
+    "qt_renderer": ("qt_renderer", None),
+}
+
+
+def __getattr__(name):
+    """Load a renderer name on first access (PEP 562)."""
+    try:
+        module_name, attr = _LAZY[name]
+    except KeyError:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from None
+    import importlib
+    module = importlib.import_module(f".{module_name}", __name__)
+    value = module if attr is None else getattr(module, attr)
+    globals()[name] = value
+    return value
+
+
+# Everything a star import gave before the renderers became lazy, plus the lazy names.
+__all__ = sorted({n for n in globals() if not n.startswith("_")} | set(_LAZY))

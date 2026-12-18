@@ -1,0 +1,8 @@
+# The tools that build the MechanicsSketches wheel (the build backend of pyproject.toml), at the versions current on
+# 2026-12-18. build_installer.py --lock resolves them into build-requirements.lock.
+hatchling==1.33.0
+packaging==26.4
+pathspec==1.1.1
+pluggy==1.7.0
+tomlkit==0.15.3
+trove-classifiers==2026.9.21.13

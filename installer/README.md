@@ -1,0 +1,132 @@
+# Windows installer
+
+`MechanicsSketches-Setup-<version>.exe` installs the editor with its own Python and every package, for people
+without Python: Windows 10 or 11, 64-bit, per user, without administrator rights.
+
+## What the Setup does
+
+- Installs into `%LOCALAPPDATA%\Programs\MechanicsSketches` (about 290 MB, 9,900 files): `runtime\` (CPython 3.13
+  with MechanicsSketches, PyQt5, matplotlib, the MCP SDK and what they need), the icon, `LICENSE.txt`,
+  `THIRD_PARTY_NOTICES.txt`, `THIRD_PARTY_LICENSES.txt`, `BUILD_INFO.txt` (version, commit, Python) and the marker file
+  `mechanicssketches-installation.txt`.
+- It installs only into a new or empty folder, or over an earlier installation of MechanicsSketches (recognised by
+  the marker file with the AppId), which it replaces; it refuses any other folder and folders that are links
+  (junctions). Files put next to the program stay, but everything in `runtime\` belongs to the program.
+- Start menu entry *MechanicsSketches* and, if ticked, a desktop icon. Both run
+  `runtime\pythonw.exe -I -m MechanicsSketches.app` in the Documents folder (`-I`: no `PYTHONPATH`, no user site,
+  so another Python on the machine cannot interfere).
+- Task *Open sketches (.msketch) with MechanicsSketches* (ticked by default): the file type `.msketch` for the
+  current user (HKCU), with the icon; double-clicking a sketch runs the same command with the file.
+- At the end it can start the editor. Setup and uninstall wait while an editor window or the MCP server is running
+  (the named mutexes `MechanicsSketchesEditor` and `MechanicsSketchesMCP`).
+- Uninstall (Windows Settings, *Apps*, *Installed apps*, *MechanicsSketches*) removes the program, its shortcuts and
+  the file type (the latter only while it still points to MechanicsSketches). It asks whether to delete the settings
+  folder `%LOCALAPPDATA%\MechanicsSketches`; the default answer is No. Sketches are never touched.
+- MCP clients (Claude Desktop and others) start the MCP server of an installation with
+  `<installation folder>\runtime\python.exe -I -m MechanicsSketches.mcp_server` (once the package has that module).
+- The wizard is in English or German (Windows' language). Before the installation it shows the licence information
+  (an information page; nothing has to be accepted, see Licences).
+
+## Building
+
+Prerequisites: Windows 10/11 x64; any Python 3.11.4 or later on the PATH (the build script uses only the standard
+library; it downloads its own Python for the installation); Inno Setup 6 (tested with 6.7.3; found through `--iscc`,
+the variable `ISCC`, the PATH, `%ProgramFiles(x86)%\Inno Setup 6` or `%LOCALAPPDATA%\Programs\Inno Setup 6`); git;
+internet access to github.com, pypi.org and files.pythonhosted.org; about 1.5 GB free in the work folder.
+
+From a clean checkout (the build refuses uncommitted changes; `--allow-dirty` for test builds):
+
+```
+python installer/build_installer.py --work-dir D:\MechanicsSketches-build
+```
+
+The work folder holds the downloads (kept for the next run), the stage, the build environment and `dist\` with
+`MechanicsSketches-Setup-<version>.exe`, `SHA256SUMS.txt` and `sources\` (the source archives of PyQt5 and
+PyQt5-sip). Instead of `--work-dir` the environment variable `MECHANICSSKETCHES_BUILD_DIR` works too; without either,
+the build uses `build\installer\` in the checkout and puts the Setup into `dist\` of the checkout (both git-ignored).
+
+The author's working copy under `C:\lib` is synchronised by Nextcloud, so build there only with `--work-dir` pointing
+outside it (or build from a separate clone): the build writes about 1 GB. It stops when its work folder lies inside a
+folder that a Nextcloud/ownCloud client synchronises (it looks for the client's `.sync_*.db`), unless
+`--allow-synced-work-dir` is given.
+
+Time and size (December 2026, a desktop PC with a fast connection): under 3 minutes from a fresh clone and an empty
+work folder, the downloads (about 150 MB: Python 49 MB, the wheels, the two source archives) included; ISCC takes
+under a minute of that. Setup about 68 MB; installed about 290 MB (without the trimming it would be about 400 MB).
+
+The build stops loudly on: a hash that does not match, a wheel that holds more than the package, a dependency
+conflict (`pip check`), a binary whose imports no longer resolve after trimming, a Visual C++ runtime DLL that the
+stage lacks, an import or smoke-test failure, a DLL loaded from outside the installation and Windows, a `.dll` without
+a recorded licence (`NATIVE_COVERAGE`), a distribution not in the lock, a path of the build machine in a staged file.
+Three defects of the package itself are warnings, repeated at the end, and failures with `--release`: no
+`MechanicsSketches.mcp_server`, an editor that would start on Qt's offscreen platform (no window), LaTeX labels that
+are not typeset without a TeX installation.
+
+Options: `--stage-only`, `--skip-stage` (compile the Setup from an existing stage), `--allow-dirty`, `--lock`,
+`--require-mcp-server`, `--release`, `--iscc PATH`. The docstring of `build_installer.py` describes every step.
+
+## Testing a built Setup
+
+```
+python installer/test_setup.py D:\MechanicsSketches-build\dist\MechanicsSketches-Setup-<version>.exe --work-dir D:\MechanicsSketches-build
+```
+
+It installs silently into `<work>\test-setup\install` (no shortcuts, no file type), runs the installed Python
+(imports, `--smoke-test` with and without a sketch) with a PATH without TeX and typst, starts the editor as the
+shortcut does and waits for its window (then ends that process), installs over it, checks that a foreign folder is
+refused, uninstalls silently and reads the Setup logs. It prints a verification matrix; exit code 0 when all pass.
+The window check needs a desktop session (`--no-gui` skips it).
+
+## Locks and updates
+
+- `constraints.txt`: the versions of a tested environment (`pip freeze` of a venv of the bundled Python in which the
+  test suite passed, without test tools). `build-constraints.txt`: hatchling and its dependencies.
+- `requirements.lock`, `build-requirements.lock`, `sources.lock`: generated, with the SHA-256 that PyPI publishes:
+  ```
+  python installer/build_installer.py --lock --work-dir D:\MechanicsSketches-build
+  ```
+  Then review the difference. If a wheel brings a new `.dll`, the build stops until `NATIVE_COVERAGE` in
+  `build_installer.py` and `third_party_native.txt` cover it. If a wheel no longer has a file listed in `TRIM`, the
+  build stops too.
+- A new Python: a new `PYTHON` entry in `build_installer.py` (URL and SHA-256 from the release's `SHA256SUMS`), then
+  `--lock`.
+- A new Qt module used by the package: add it to `QT_KEEP` (the build removes every other PyQt5 module with the Qt
+  libraries and plugins only it needs) and check the licences of what it brings.
+- The icon: `python tools/make_icon.py --preview <folder>` draws `installer/mechanicssketches.ico` (needs Pillow).
+
+## Cutting a release
+
+1. Set `__version__` in `__init__.py`, commit, and make sure the working tree is clean.
+2. Build with `--release` (every warning becomes a failure) from that commit, then test:
+   ```
+   python installer/build_installer.py --release --work-dir D:\MechanicsSketches-build
+   python installer/test_setup.py D:\MechanicsSketches-build\dist\MechanicsSketches-Setup-<version>.exe --work-dir D:\MechanicsSketches-build
+   ```
+3. Tag the commit `v<version>` and push the tag.
+4. Create the GitHub release `v<version>` and attach from `dist\`: `MechanicsSketches-Setup-<version>.exe`,
+   `SHA256SUMS.txt` and the two archives in `sources\` (`THIRD_PARTY_NOTICES.txt` of the installation promises them
+   there; the GPL v3 asks that the source stays available as long as the Setup is offered).
+
+## Known limitations
+
+- The Setup is not signed. Browsers may flag the download as uncommon (Edge: *...* menu of the download, *Keep*,
+  *Show more*, *Keep anyway*), and Windows SmartScreen warns for every newly downloaded copy ("Windows protected your
+  PC"): click *More info*, then *Run anyway*.
+- Text rendering: the default text mode `auto` typesets labels with `$...$` through matplotlib with
+  `text.usetex=True`, which needs a LaTeX installation (MiKTeX, TeX Live) on the PATH. Without one, such a label shows
+  its raw text (`$F_1$`) in plain Times New Roman. `mpl_mathtext` needs nothing external (matplotlib's own math
+  typesetting and fonts); `typst` needs the typst program on the PATH; `qt` shows the raw text. The library function
+  `mpl_render` (the matplotlib renderer) uses LaTeX for every text. The build checks this (see above).
+- Qt is 5.15.2 (2020): the PyQt5-Qt5 wheels for Windows stop there. The copies of OpenSSL 1.x that come with it are
+  left out (QtNetwork has no TLS in this installation).
+- matplotlib keeps its font cache in `%USERPROFILE%\.matplotlib`; the uninstaller does not remove it.
+- Only x64; Windows 10 or later.
+
+## Licences
+
+MechanicsSketches is MIT. The installation also contains PyQt5 (GPL v3) and Qt 5.15.2 (LGPL v3), so the installation
+as a whole is distributed under the GPL v3; `THIRD_PARTY_NOTICES.txt` (from `installer/THIRD_PARTY_NOTICES.txt`)
+says so and where the source code is. `THIRD_PARTY_LICENSES.txt` holds Python's licence, the curated texts of
+`installer/third_party_native.txt` (libraries compiled into Python, the Visual C++ runtime, PyQt5, Qt and the
+third-party code in it, from Qt 5.15.2's `qt_attribution.json` files) and the licence files of every installed
+distribution. Files left out of the packages are listed in `BUILD_INFO.txt`; no file is changed.
