@@ -829,6 +829,13 @@ class Core:
                 return _error("path must be a .msketch or .json sketch file")
         wait = int(args.get("wait_seconds", 40))
         before = {e["pid"] for e in common.list_editors()}
+        # An editor this server started for the same file that is still starting (its first
+        # call gave up waiting): wait for that one instead of opening a second window.
+        for old, old_path in list(self._started):
+            if (old.poll() is None and old_path == path and old.pid not in before
+                    and not os.path.exists(common.discovery_path(old.pid))):
+                return self._wait_for_editor(old, before - {old.pid}, wait, None,
+                                             note="An editor started before is still starting; waited for it. ")
         argv, env = common.editor_command(path)
         logs = os.path.join(app_data_dir(), "logs")
         os.makedirs(logs, exist_ok=True)
@@ -850,8 +857,11 @@ class Core:
                 kw["creationflags"] = 0x00000200                # the job does not allow breakaway
                 proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log_file, stderr=log_file, cwd=cwd,
                                         env=env, close_fds=True, **kw)
-        self._started.append(proc)
+        self._started.append((proc, path))
         log.info("started the editor: pid %d, %s", proc.pid, subprocess.list2cmdline(argv))
+        return self._wait_for_editor(proc, before, wait, log_path)
+
+    def _wait_for_editor(self, proc, before, wait, log_path, note=""):
         deadline = time.monotonic() + wait
         while time.monotonic() < deadline:
             new = [e for e in common.list_editors(clean=False) if e["pid"] not in before]
@@ -861,18 +871,19 @@ class Core:
                 data = reply.data if isinstance(reply, Answer) else dict(reply)
                 data["started"] = True
                 data["editor"] = mine[0]["pid"]
-                data["message"] = (f"Started the editor (pid {mine[0]['pid']}); it is ready. "
+                data["message"] = (f"{note}Started the editor (pid {mine[0]['pid']}); it is ready. "
                                    + str(data.get("message") or ""))
                 return Answer(data)
             code = proc.poll()
             if code is not None and not new:
-                return _error(f"the editor exited at once with code {code}. Its output: {_tail(log_path)}",
-                              log=log_path)
+                return _error(f"the editor exited at once with code {code}. Its output: "
+                              f"{_tail(log_path) if log_path else '(see its log in the logs folder)'}", log=log_path)
             time.sleep(0.25)
         return Answer({"done": False, "started": True, "editor_pid": proc.pid, "log": log_path,
                        "message": f"Started the editor (pid {proc.pid}), but it was not ready for agents within "
-                                  f"{wait} s. It may still be starting (ms_status shows it when it is), or this "
-                                  f"copy has no agent support. Its output so far: {_tail(log_path) or '(none)'}"})
+                                  f"{wait} s. It may still be starting: call ms_start_editor again with the same "
+                                  f"path to wait for it (no second window is opened), or check ms_status. "
+                                  f"Its output so far: {(_tail(log_path) if log_path else '') or '(none)'}"})
 
     def _t_render(self, args):
         script, file, output = args.get("script"), args.get("file"), args.get("output")

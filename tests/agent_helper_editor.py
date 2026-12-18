@@ -2,6 +2,7 @@
 
     python agent_helper_editor.py NAME                  serve until stdin closes; prints "READY <pid>"
     python agent_helper_editor.py NAME --seconds N      serve for N seconds (stdin is not used)
+    ... --delay S                                       start the bridge only after S seconds (a slow start)
 
 Needs MECHANICSSKETCHES_HOME (the tests set it) and the package on PYTHONPATH.
 """
@@ -20,6 +21,8 @@ def main():
     if not os.environ.get("MECHANICSSKETCHES_HOME"):
         raise SystemExit("MECHANICSSKETCHES_HOME must be set")
     name = sys.argv[1] if len(sys.argv) > 1 else "Helper"
+    if "--delay" in sys.argv:
+        time.sleep(float(sys.argv[sys.argv.index("--delay") + 1]))
     doc = beam_doc()
     doc.set_sketch(name=name)
     host = FakeHost(doc)

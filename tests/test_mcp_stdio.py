@@ -194,7 +194,7 @@ def test_start_editor(tmp_path, monkeypatch):
         a = core.call("ms_start_editor", {"wait_seconds": 30})
         assert a.data.get("started") and a.data["done"], a.data
         pid = a.data["editor"]
-        assert pid == core._started[0].pid and a.data["name"] == "Gestartet"
+        assert pid == core._started[0][0].pid and a.data["name"] == "Gestartet"
         assert answer_of(core.call("ms_describe", {}))["name"] == "Gestartet"
         rel = core.call("ms_start_editor", {"path": "relative.msketch"})
         assert rel.error and "absolute" in rel.data["message"]
@@ -203,7 +203,30 @@ def test_start_editor(tmp_path, monkeypatch):
         assert off.data["refused"] and len(core._started) == 1
     finally:
         core.close()
-        for p in core._started:                                    # only the processes started here
+        for p, _path in core._started:                             # only the processes started here
+            p.kill()
+            p.wait(15)
+        home.close()
+
+
+def test_start_editor_twice_while_it_is_still_starting(tmp_path, monkeypatch):
+    """The first call gave up waiting (a slow machine); the second call opened a second window
+    instead of waiting for the first."""
+    home = Home(tmp_path / "home")
+    core = mcp_server.Core()
+    try:
+        helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_helper_editor.py")
+        monkeypatch.setattr(common, "editor_command", lambda path=None: (
+            [sys.executable, helper, "Langsam", "--delay", "8", "--seconds", "60"], child_env()))
+        first = core.call("ms_start_editor", {"wait_seconds": 5})
+        assert not first.data["done"] and "call ms_start_editor again" in first.data["message"], first.data
+        second = core.call("ms_start_editor", {"wait_seconds": 60})
+        assert second.data["done"] and second.data["name"] == "Langsam", second.data
+        assert len(core._started) == 1 and second.data["editor"] == core._started[0][0].pid
+        assert "still starting" in second.data["message"]
+    finally:
+        core.close()
+        for p, _path in core._started:
             p.kill()
             p.wait(15)
         home.close()
