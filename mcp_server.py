@@ -469,7 +469,12 @@ def tools_at(level):
 
 # ===================================================================================== editors
 class EditorGone(Exception):
-    """The editor cannot be reached (any more)."""
+    """The editor cannot be reached (any more). ``stale``: nobody listens at its address at all (the discovery
+    file belongs to an ended editor whose pid another process has taken over)."""
+
+    def __init__(self, message, stale=False):
+        super().__init__(message)
+        self.stale = stale
 
 
 class Link:
@@ -498,6 +503,8 @@ class Link:
     def _connect(self):
         try:
             conn = common.connect(self.record["address"])
+        except FileNotFoundError as exc:
+            raise EditorGone(f"cannot connect to the editor (pid {self.pid}): {exc}", stale=True) from None
         except (OSError, ValueError) as exc:
             raise EditorGone(f"cannot connect to the editor (pid {self.pid}): {exc}") from None
         try:
@@ -686,10 +693,15 @@ class Core:
             return link.request(cmd, args)
         except EditorGone as exc:
             self._forget(record["pid"])
-            if not common.pid_alive(record["pid"]):
+            if exc.stale or not common.pid_alive(record["pid"]):
                 common.remove_discovery(record["pid"])
-                return self._not_running() if not common.list_editors() else _error(
-                    f"The editor (pid {record['pid']}) has been closed. ms_status lists the editors running now.")
+                if not common.list_editors():
+                    answer = self._not_running()
+                else:
+                    answer = _error(f"The editor (pid {record['pid']}) has been closed. ms_status lists the "
+                                    "editors running now.")
+                answer.data["stale"] = True
+                return answer
             return _error(str(exc))
 
     def _editor_tool(self, tool, args):
@@ -742,7 +754,8 @@ class Core:
         for e in chosen:
             reply = self._request(e, "status", {})
             if isinstance(reply, Answer):
-                states.append({"editor": e["pid"], "error": reply.data.get("message")})
+                if not reply.data.get("stale"):            # an editor that has ended is not listed
+                    states.append({"editor": e["pid"], "error": reply.data.get("message")})
                 continue
             reply = dict(reply)
             reply.setdefault("editor", e["pid"])
@@ -750,6 +763,9 @@ class Core:
             if lv in LEVELS:
                 reply["tools_now"] = tools_at(lv)
             states.append(reply)
+        if not states:                                     # every discovery file was stale
+            return self._t_status(args) if common.list_editors() != editors else Answer(
+                dict(self._not_running().data, **base, done=True))
         out = dict(base, done=True, app_running=True, editors=states)
         if len(editors) > 1 and sel is None:
             out["message"] = (f"{len(editors)} editors are running (pids "

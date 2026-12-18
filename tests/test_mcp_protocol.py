@@ -183,6 +183,34 @@ def test_working_with_an_editor(tmp_path):
         home.close()
 
 
+def test_discovery_file_of_a_reused_pid_is_dropped(tmp_path):
+    """A discovery file whose pid now belongs to another live process, but whose pipe is gone, is deleted."""
+    import subprocess
+    home = Home(tmp_path / "home")
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        path = os.path.join(common.editors_dir(), f"{other.pid}.json")
+        record = common.discovery_record(r"\\.\pipe\MechanicsSketches-gone" if sys.platform == "win32"
+                                         else str(tmp_path / "gone" / "s"), "ab" * 32)
+        record["pid"] = other.pid
+        common.write_json_atomic(path, record)
+        core = mcp_server.Core()
+        out = core.call("ms_status", {}).data
+        assert out["app_running"] is False and not os.path.exists(path), out
+        with running_bridge():
+            common.write_json_atomic(path, record)
+            out = core.call("ms_status", {}).data
+            assert [e["editor"] for e in out["editors"]] == [os.getpid()] and not os.path.exists(path)
+            common.write_json_atomic(path, record)
+            out = core.call("ms_describe", {"editor": other.pid}).data
+            assert out["done"] is False and "has been closed" in out["message"] and not os.path.exists(path)
+        core.close()
+    finally:
+        other.kill()
+        other.wait(15)
+        home.close()
+
+
 def test_docs_name_every_tool_and_level():
     text = mcp_server.help_page("agents")
     assert "not part of this installation" not in text
