@@ -269,6 +269,15 @@ def test_python_export_and_import(win, tmp_path):
     err = win.dialogs.messages("error")[-1]
     assert "ZeroDivisionError" in err[2] and "line 3" in err[2]
     assert [doc.get(i)["c_type"] for i in win.document.ids()] == ["beam", "force"]
+    # an endless loop is stopped after the time limit instead of freezing the window
+    win.settings.set("script_timeout_seconds", 0.5)
+    loop = tmp_path / "schleife.py"
+    loop.write_text("# -*- coding: utf-8 -*-\nfrom MechanicsSketches import *\n"
+                    "sketch = create_sketch('Träger')\nwhile True:\n    pass\n", encoding="utf-8-sig")
+    assert win.import_python(str(loop)) is False
+    err = win.dialogs.messages("error")[-1]
+    assert "longer than 0.5 s" in err[2], err
+    assert [doc.get(i)["c_type"] for i in win.document.ids()] == ["beam", "force"]
 
 
 def test_autosave_and_recovery(tmp_path):

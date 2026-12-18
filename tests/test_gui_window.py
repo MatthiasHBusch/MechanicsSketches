@@ -15,10 +15,10 @@ import math
 
 import pytest
 from PyQt5.QtCore import QPointF, Qt
-from PyQt5.QtTest import QTest
 
 from gui_helpers import (FakeBridge, assert_scene_matches, click, close_window, drag,  # noqa: F401
-                         gui_guard, key, make_window, mouse, mouse_px, process, wheel)
+                         gui_guard, key, key_click, make_window, mouse, mouse_px, process,
+                         type_keys, wheel)
 from MechanicsSketches import registry
 from MechanicsSketches.gui import widgets
 from test_codegen import varied_params
@@ -159,8 +159,8 @@ def test_text_tool_focuses_the_text_field(win):
     process()
     ed = win.properties.editor("text")
     assert ed is not None and ed.hasFocus()
-    QTest.keyClicks(ed, "$M_A$")
-    QTest.keyClick(ed, Qt.Key_Return)
+    type_keys(ed, "$M_A$")
+    key_click(ed, Qt.Key_Return)
     t = win.document.get(win.document.ids()[0])
     assert t["text"] == "$M_A$"
 
@@ -197,9 +197,9 @@ def _new_value(p, current, varied):
 def _type_into(ed, text):
     ed.setFocus()
     ed.selectAll()
-    QTest.keyClick(ed, Qt.Key_Delete)
-    QTest.keyClicks(ed, text)
-    QTest.keyClick(ed, Qt.Key_Return)
+    key_click(ed, Qt.Key_Delete)
+    type_keys(ed, text)
+    key_click(ed, Qt.Key_Return)
 
 
 def _enter(editor, p, value):

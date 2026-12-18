@@ -240,6 +240,25 @@ def test_script_runs_as_one_agent_step_with_output_and_errors():
             client.close()
 
 
+def test_script_with_an_endless_loop_is_stopped(monkeypatch):
+    """ms_run_script runs on the editor's GUI thread: an endless loop must not freeze the window for good."""
+    monkeypatch.setattr(agent_bridge, "SCRIPT_TIMEOUT", 0.5)
+    with running_bridge() as (bridge, host):
+        client = BridgeClient()
+        try:
+            rev = host.document.revision
+            t0 = time.monotonic()
+            answer = client.request("script", {"revision": rev, "label": "Schleife",
+                                               "code": "add_hinge(sketch, 1, 1)\nwhile True:\n    pass\n"})
+            assert time.monotonic() - t0 < 10
+            assert answer["done"] is False and "longer than 0.5 s" in answer["error"], answer
+            assert host.document.revision == rev
+            answer = client.request("status")                  # the editor still answers
+            assert answer["done"]
+        finally:
+            client.close()
+
+
 def test_look_and_steer_commands(tmp_path):
     with running_bridge() as (bridge, host):
         client = BridgeClient()

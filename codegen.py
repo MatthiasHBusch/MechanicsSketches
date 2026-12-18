@@ -18,6 +18,13 @@ Security: running a script is ordinary Python ``exec`` of the user's (or the
 agent's) own code with full access to the computer - it is NOT a sandbox.
 Only run code you would also run from a terminal.
 
+Time limit: :func:`run_script` and :func:`from_python` take ``timeout``
+(seconds). A script still running then is stopped with :class:`ScriptTimeout`
+raised inside it (it can stop Python code - an endless loop - but not a call
+that blocks inside the operating system, e.g. ``time.sleep``) and nothing
+changes. The editor runs scripts on its window's thread, so without a limit an
+endless loop would freeze the window for good.
+
 Example:
     >>> from MechanicsSketches.document import SketchDocument
     >>> doc = SketchDocument(name="Balken")
@@ -29,18 +36,21 @@ Example:
     'beam'
 """
 
+import contextlib
 import copy
+import ctypes
 import json
 import math
 import os
 import re
 import sys
+import threading
 import traceback
 
 from . import base as _base
 from . import registry as _registry
 
-__all__ = ["to_python", "from_python", "run_script", "ScriptError", "format_value"]
+__all__ = ["to_python", "from_python", "run_script", "ScriptError", "ScriptTimeout", "format_value"]
 
 
 class ScriptError(ValueError):
@@ -49,12 +59,64 @@ class ScriptError(ValueError):
     Attributes:
         lineno: Line number in the script (1-based) or None.
         line: The source line or "".
-        error: Exception type name of the original error ("" for "no sketch").
+        error: Exception type name of the original error ("" for "no sketch",
+            "Timeout" for a script stopped by its time limit).
     """
 
     def __init__(self, message, lineno=None, line="", error=""):
         self.lineno, self.line, self.error = lineno, line, error
         super().__init__(message)
+
+
+class ScriptTimeout(BaseException):
+    """Raised inside a script that is still running when its time limit is over.
+
+    A BaseException, so that ``except Exception`` in the script does not swallow it
+    (it is raised again every half second until the script has ended)."""
+
+
+def _async_exc_functions():
+    """(set, clear) wrappers of the C API PyThreadState_SetAsyncExc (GIL held while called)."""
+    api = ("PyThreadState_SetAsyncExc", ctypes.pythonapi)
+    set_exc = ctypes.PYFUNCTYPE(ctypes.c_int, ctypes.c_ulong, ctypes.py_object)(api)
+    clear_exc = ctypes.PYFUNCTYPE(ctypes.c_int, ctypes.c_ulong, ctypes.c_void_p)(api)
+    return set_exc, clear_exc
+
+
+@contextlib.contextmanager
+def _time_limit(seconds):
+    """Raise :class:`ScriptTimeout` in this thread if the block runs longer than ``seconds``."""
+    if not seconds:
+        yield
+        return
+    set_exc, clear_exc = _async_exc_functions()
+    tid = threading.get_ident()
+    lock = threading.Lock()
+    done = threading.Event()
+    state = {"running": True, "fired": False}
+
+    def watchdog():
+        if done.wait(seconds):
+            return
+        while True:
+            with lock:
+                if not state["running"]:
+                    return
+                state["fired"] = True
+                set_exc(tid, ScriptTimeout)
+            if done.wait(0.5):
+                return
+
+    thread = threading.Thread(target=watchdog, name="MechanicsSketches script time limit", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        with lock:
+            state["running"] = False
+        done.set()
+        if state["fired"]:
+            clear_exc(tid, None)      # one set but not raised yet must never hit the caller later
 
 
 # =============================================================================
@@ -366,13 +428,25 @@ def _script_error(exc, filename, code):
     return ScriptError(text, lineno, line, type(exc).__name__)
 
 
-def _execute(code, namespace, filename):
+def _execute(code, namespace, filename, timeout=None):
     try:
         compiled = compile(code, filename, "exec")
     except SyntaxError as exc:
         raise _script_error(exc, filename, code) from None
     try:
-        exec(compiled, namespace)  # noqa: S102 - documented: this is NOT a sandbox
+        with _time_limit(timeout):
+            exec(compiled, namespace)  # noqa: S102 - documented: this is NOT a sandbox
+    except ScriptTimeout as exc:
+        lineno = None
+        for frame, ln in traceback.walk_tb(exc.__traceback__):
+            if frame.f_code.co_filename == filename:
+                lineno = ln
+        src = code.splitlines()
+        line = src[lineno - 1] if lineno and lineno <= len(src) else ""
+        where = f"{filename}, line {lineno}" if lineno else filename
+        raise ScriptError(f"{where}: the script ran longer than {timeout:g} s and was stopped "
+                          f"(an endless loop?); nothing was changed", lineno, line,
+                          "Timeout") from None
     except SystemExit as exc:
         if exc.code not in (None, 0):
             raise ScriptError(f"{filename}: the script called sys.exit({exc.code!r})",
@@ -389,7 +463,7 @@ def _json_ready(sketch, filename):
                           f"(e.g. a function inside a plain dict): {exc}") from None
 
 
-def from_python(code, filename="<sketch script>"):
+def from_python(code, filename="<sketch script>", timeout=None):
     """Run a sketch script and return the sketch it builds.
 
     The script runs with ``__name__ == "__main__"`` and ``__file__`` set to
@@ -405,6 +479,8 @@ def from_python(code, filename="<sketch script>"):
     Args:
         code: Python source.
         filename: Name used in error messages and as ``__file__``.
+        timeout: Seconds after which a still running script is stopped
+            (ScriptError, error "Timeout"); None: no limit.
 
     Returns:
         The sketch dict (JSON-normalised: tuples become lists).
@@ -422,7 +498,7 @@ def from_python(code, filename="<sketch script>"):
         # the library API is pre-imported (snippets without an import line work too)
         ns = _library_namespace()
         ns.update(__name__="__main__", __file__=filename, __builtins__=__builtins__)
-        _execute(code, ns, filename)
+        _execute(code, ns, filename, timeout)
     candidates = []
     if cap.rendered:
         candidates = [cap.rendered[-1]]
@@ -476,7 +552,7 @@ def _carry_ids(new_objects, old_objects):
 
 
 def run_script(document, code, author="script", label="Run script", filename="<script>",
-               expect_revision=None):
+               expect_revision=None, timeout=None):
     """Run code against a document; on success its result replaces the content (one undo step).
 
     The code sees the library API (as after ``from MechanicsSketches import
@@ -508,6 +584,8 @@ def run_script(document, code, author="script", label="Run script", filename="<s
         filename: Name used in error messages.
         expect_revision: Optional optimistic-concurrency check (checked
             before and after running).
+        timeout: Seconds after which a still running script is stopped
+            (ScriptError, error "Timeout"; nothing changes); None: no limit.
 
     Returns:
         The :class:`~MechanicsSketches.document.ApplyResult` of the replace
@@ -536,7 +614,7 @@ def run_script(document, code, author="script", label="Run script", filename="<s
         ns = _library_namespace()          # inside: render & co. are the neutralised versions
         ns.update(__name__="__main__", __file__=filename, __builtins__=__builtins__, math=math,
                   registry=_registry, sketch=temp.sketch, doc=temp)
-        _execute(code, ns, filename)
+        _execute(code, ns, filename, timeout)
     result = ns.get("sketch")
     if not (isinstance(result, dict) and isinstance(result.get("objects"), list)):
         raise ScriptError(f"{filename}: after the script 'sketch' is not a sketch dict any more "

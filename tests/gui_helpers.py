@@ -263,6 +263,20 @@ def key(widget, k, mods=Qt.NoModifier, text=""):
             continue
 
 
+def key_click(widget, k, mods=Qt.NoModifier, text=""):
+    """Press and release one key on a widget (without QtTest, which the Windows
+    installer's runtime does not ship). Window shortcuts are not triggered."""
+    for t in (QEvent.KeyPress, QEvent.KeyRelease):
+        QApplication.sendEvent(widget, QKeyEvent(t, k, mods, text))
+
+
+def type_keys(widget, text):
+    """Type ``text`` into a widget character by character (see :func:`key_click`)."""
+    for ch in text:
+        key_click(widget, ord(ch.upper()) if ch.isalpha() and ch.isascii() else 0,
+                  Qt.ShiftModifier if ch.isupper() else Qt.NoModifier, ch)
+
+
 def wheel(view, x, y, delta, mods=Qt.NoModifier):
     pos = to_view(view, x, y)
     ev = QWheelEvent(pos, view.viewport().mapToGlobal(pos.toPoint()), QPoint(0, 0),

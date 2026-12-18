@@ -67,6 +67,8 @@ START_WAIT = 20.0
 RUN_WAIT = 600.0
 #: Seconds between checks of a connection for requests (and for stop()).
 POLL = 0.2
+#: Seconds an agent's script may run on the GUI thread before it is stopped (the window is frozen meanwhile).
+SCRIPT_TIMEOUT = 30.0
 MAX_LABEL = 80
 MAX_NOTE = 500
 MAX_MARK_TEXT = 200
@@ -923,7 +925,7 @@ class Bridge(AgentBridge):
         try:
             with contextlib.redirect_stdout(buf):
                 r = run_script(doc, code, author="agent", label=label, filename="<agent script>",
-                               expect_revision=revision)
+                               expect_revision=revision, timeout=SCRIPT_TIMEOUT)
         except ConflictError:
             out = self._conflict(revision)
             out["output"] = _clip(buf.getvalue())

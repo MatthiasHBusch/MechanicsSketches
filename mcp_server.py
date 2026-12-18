@@ -372,8 +372,9 @@ def _tools():
              "doc.find(type=\"force\"), doc.update(\"e7\", {...}), doc.add(\"hinge\", {...}), doc.get(\"e3\")); "
              "add_*(sketch, ...) calls add objects; render() and save_sketch() calls are ignored. Use it for loops "
              "and computed geometry (trusses, rows of loads); for a few objects ms_edit is clearer. print() output "
-             "comes back (at most 20,000 characters). WARNING: the code runs inside the user's editor process with "
-             "the user's rights; it is NOT a sandbox (it could read, change or delete files). Send only code that "
+             "comes back (at most 20,000 characters). The editor window is frozen while the code runs; a script still "
+             "running after 30 s is stopped (nothing changes). WARNING: the code runs inside the user's editor process "
+             "with the user's rights; it is NOT a sandbox (it could read, change or delete files). Send only code that "
              "does what the user asked. `revision` and `label` as in ms_edit. Example: "
              "\"for i in range(5): add_force(sketch, cx=30*i, cy=0, scale_factor=30, annotation=f'$F_{i+1}$')\"",
              {"code": {"type": "string", "minLength": 1, "maxLength": 200_000, "description": "Python source"},
@@ -1077,6 +1078,9 @@ SCRIPTING = """\
 On success the result replaces the sketch as ONE undo step "Agent: <label>": objects that survive keep their ids,
 untouched objects stay identical, new objects get new ids. On any error nothing changes and the answer gives the
 line. `render(...)` and `save_sketch(...)` calls are ignored. `print()` output comes back in `output`.
+
+The code runs on the editor window's thread: the user's window does not react until it ends. Keep scripts short;
+one still running after 30 s is stopped (an endless loop) and changes nothing. Never wait or sleep in a script.
 
 ```python
 S = 30

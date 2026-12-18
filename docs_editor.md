@@ -142,6 +142,13 @@ If the script fails, nothing changes; the error is shown below the code, the lin
 script stays as you typed it. **Revert** throws your edits away. The script runs with your rights in the
 editor's process - it is ordinary Python, not a sandbox.
 
+While a script runs, the window does not react (the mouse shows a wait cursor). A script that is still
+running after 30 seconds - usually an endless loop - is stopped, nothing changes, and the line it was in is
+highlighted. The limit is the setting `script_timeout_seconds` in `editor_settings.json` in the data folder; it
+applies to Import Python Script, too. A script that waits inside the operating system (for example
+`time.sleep(1000)`) cannot be stopped this way: end the editor in the Task Manager - the recovery file (see
+[Files](#files)) brings the unsaved sketch back at the next start.
+
 ## Undo and history
 
 Every change - yours, from the code panel or from an agent - is one step in Edit > Undo / Redo (Ctrl+Z,
@@ -226,6 +233,11 @@ elsewhere.
   (the reason is shown); the editor works normally otherwise. See [docs_mcp.md](docs_mcp.md#troubleshooting).
 - **A script in the code panel is refused with "invalid parameters".** Elements the script creates or changes
   must have valid parameters (for example a positive `scale_factor`), as in the property panel.
+- **"the script ran longer than 30 s and was stopped".** The script (yours, or one an agent sent) did not end
+  in time - usually an endless loop; nothing was changed. See [The code panel](#the-code-panel).
+- **"Internal error: ..." in the status bar.** Something in the editor failed; it keeps running. Save your
+  work (Save As to a new file if you are unsure about the open one). The details are in
+  `logs\editor.log` in the data folder - please send them along when you report the problem.
 
 ## For developers
 

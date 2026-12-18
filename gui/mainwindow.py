@@ -872,17 +872,24 @@ class MainWindow(QMainWindow, HostBase):
         """Run a sketch script through codegen.from_python and show the result (unsaved)."""
         if ask and not self.maybe_save():
             return False
+        import tokenize
+        from .code_panel import script_timeout
+        error = None
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            with open(path, encoding="utf-8") as f:
+            with tokenize.open(path) as f:        # BOM and "# -*- coding: ... -*-" as Python reads them
                 code = f.read()
-            sketch = from_python(code, filename=path)
+            sketch = from_python(code, filename=path, timeout=script_timeout(self.settings))
+            doc = SketchDocument(sketch)
         except ScriptError as exc:
-            self.dialogs.error(tr("Script error"), str(exc))
+            error = (tr("Script error"), str(exc))
+        except (OSError, SyntaxError, ValueError) as exc:    # unreadable, undecodable, not a sketch
+            error = (tr("Cannot open file"), f"{path}\n\n{exc}")
+        finally:
+            QApplication.restoreOverrideCursor()
+        if error is not None:
+            self.dialogs.error(*error)
             return False
-        except OSError as exc:
-            self.dialogs.error(tr("Cannot open file"), str(exc))
-            return False
-        doc = SketchDocument(sketch)
         self._replace_document(doc)
         self.settings.set("last_dir", os.path.dirname(os.path.abspath(path)))
         if doc.load_report:

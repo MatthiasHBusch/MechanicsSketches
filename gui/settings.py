@@ -35,6 +35,7 @@ DEFAULTS = {
     "autosave_seconds": 60,        # 0 = off
     "last_dir": "",
     "code_font_size": 10,
+    "script_timeout_seconds": 30,  # code panel and Python import: stop a script after this
 }
 
 
