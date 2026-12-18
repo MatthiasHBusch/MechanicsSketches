@@ -1,0 +1,337 @@
+"""Drawing of everything that is NOT part of the sketch.
+
+Selection frames, drag handles, agent marks, id labels, the coordinate grid
+with labelled ticks, flashes, snap indicators and the rubber band. Used by
+the canvas (:class:`~MechanicsSketches.gui.view.SketchView`, in viewport
+pixels) and by agent pictures (:mod:`.picture`, in image pixels) so both look
+the same. Never used for exports.
+
+All functions draw in DEVICE pixels; a :class:`Mapper` converts sketch
+coordinates (y up) to device coordinates.
+"""
+
+import math
+
+from PyQt5.QtCore import QLineF, QPointF, QRectF, Qt
+from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetricsF, QPainterPath, QPen
+
+SELECTION_COLOR = QColor(0, 120, 215)
+HANDLE_SIZE = 8.0
+
+
+class Mapper:
+    """Sketch -> device mapping of an axis-parallel view (uniform scale, y flipped).
+
+    Args:
+        x0, y1: Sketch coordinates shown at the device origin (top left).
+        scale: Device pixels per sketch unit.
+        ox, oy: Device position of (x0, y1) (default 0, 0).
+    """
+
+    def __init__(self, x0, y1, scale, ox=0.0, oy=0.0):
+        self.x0, self.y1, self.scale, self.ox, self.oy = x0, y1, scale, ox, oy
+
+    @classmethod
+    def from_transform(cls, transform):
+        """Mapper of a QGraphicsView ``viewportTransform()`` (scale s, -s)."""
+        s = transform.m11()
+        # device = s * (x - x0) ... : x0 = -dx/s, y1 = dy/s for (m22 = -s)
+        return cls(-transform.dx() / s, transform.dy() / s, s)
+
+    def point(self, x, y):
+        return QPointF(self.ox + (x - self.x0) * self.scale, self.oy + (self.y1 - y) * self.scale)
+
+    def rect(self, r):
+        """Device rect of a sketch QRectF (normalised)."""
+        a = self.point(r.left(), r.top())
+        b = self.point(r.right(), r.bottom())
+        return QRectF(a, b).normalized()
+
+    def to_sketch(self, px, py):
+        return ((px - self.ox) / self.scale + self.x0, self.y1 - (py - self.oy) / self.scale)
+
+
+def _cosmetic(color, width=1.0, style=Qt.SolidLine):
+    pen = QPen(QColor(color))
+    pen.setWidthF(width)
+    pen.setStyle(style)
+    pen.setCosmetic(True)
+    return pen
+
+
+def draw_selection(painter, mapper, rects, color=SELECTION_COLOR):
+    """Dashed frames (3 px outside) around the given sketch rects."""
+    painter.save()
+    painter.setBrush(Qt.NoBrush)
+    for r in rects:
+        if r is None:
+            continue
+        d = mapper.rect(r).adjusted(-3, -3, 3, 3)
+        painter.setPen(_cosmetic("white", 3))
+        painter.drawRect(d)
+        painter.setPen(_cosmetic(color, 1, Qt.DashLine))
+        painter.drawRect(d)
+    painter.restore()
+
+
+def draw_handles(painter, mapper, handles):
+    """Drag handles: ``[(kind, x, y)]`` with kind "anchor", "point" or "rotate"."""
+    painter.save()
+    s = HANDLE_SIZE
+    for kind, x, y in handles:
+        p = mapper.point(x, y)
+        if kind == "rotate":
+            painter.setPen(_cosmetic(SELECTION_COLOR, 1.5))
+            painter.setBrush(QBrush(QColor("white")))
+            painter.drawEllipse(p, s * 0.6, s * 0.6)
+            painter.setBrush(QBrush(SELECTION_COLOR))
+            painter.drawEllipse(p, 2, 2)
+        else:
+            painter.setPen(_cosmetic(SELECTION_COLOR, 1.5))
+            painter.setBrush(QBrush(QColor("white") if kind == "anchor" else QColor(220, 235, 255)))
+            painter.drawRect(QRectF(p.x() - s / 2, p.y() - s / 2, s, s))
+    painter.restore()
+
+
+def handle_at(mapper, handles, px, py, radius=HANDLE_SIZE * 0.75):
+    """Index of the handle under device point (px, py), or None."""
+    best, best_d = None, radius
+    for i, (_kind, x, y) in enumerate(handles):
+        p = mapper.point(x, y)
+        d = math.hypot(p.x() - px, p.y() - py)
+        if d <= best_d:
+            best, best_d = i, d
+    return best
+
+
+def _label_box(painter, anchor, text, color, font, bg=QColor(255, 255, 255, 225),
+               align="below-left"):
+    fm = QFontMetricsF(font)
+    w = fm.horizontalAdvance(text) + 8
+    h = fm.height() + 4
+    if align == "above-left":
+        box = QRectF(anchor.x(), anchor.y() - h, w, h)
+    else:
+        box = QRectF(anchor.x(), anchor.y(), w, h)
+    painter.setPen(_cosmetic(color, 1))
+    painter.setBrush(QBrush(bg))
+    painter.drawRoundedRect(box, 3, 3)
+    painter.setPen(QPen(QColor(color)))
+    painter.drawText(box, Qt.AlignCenter, text)
+    return box
+
+
+def draw_marks(painter, mapper, marks, rect_of, font=None, with_close=True):
+    """Agent marks: frames / circles with an optional note and a close button.
+
+    Args:
+        marks: Stored marks (see EditorCore.normalize_marks).
+        rect_of: Function mark -> sketch QRectF or None (point marks).
+        with_close: Draw the small "x" dismiss button (canvas only).
+
+    Returns:
+        ``{mark_id: device QRectF of its close button}`` for hit testing.
+    """
+    font = font or QFont("Segoe UI", 9)
+    painter.save()
+    painter.setFont(font)
+    closers = {}
+    for m in marks:
+        color = QColor(m.get("color") or "#ff7a00")
+        r = rect_of(m)
+        if r is not None:
+            d = mapper.rect(r).adjusted(-6, -6, 6, 6)
+            painter.setPen(_cosmetic(color, 2.5))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRoundedRect(d, 4, 4)
+            corner = QPointF(d.left(), d.bottom() + 2)
+            close_at = QPointF(d.right(), d.top())
+        else:
+            p = mapper.point(*m["point"])
+            painter.setPen(_cosmetic(color, 2.5))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawEllipse(p, 9, 9)
+            painter.drawLine(QLineF(p.x() - 14, p.y(), p.x() - 5, p.y()))
+            painter.drawLine(QLineF(p.x() + 5, p.y(), p.x() + 14, p.y()))
+            painter.drawLine(QLineF(p.x(), p.y() - 14, p.x(), p.y() - 5))
+            painter.drawLine(QLineF(p.x(), p.y() + 5, p.x(), p.y() + 14))
+            corner = QPointF(p.x() + 12, p.y() + 12)
+            close_at = QPointF(p.x() + 12, p.y() - 12)
+        if m.get("text"):
+            _label_box(painter, corner, m["text"], color, font)
+        if with_close:
+            c = QRectF(close_at.x() - 7, close_at.y() - 7, 14, 14)
+            painter.setPen(_cosmetic(color, 1.2))
+            painter.setBrush(QBrush(QColor("white")))
+            painter.drawEllipse(c)
+            painter.drawLine(QLineF(c.left() + 4, c.top() + 4, c.right() - 4, c.bottom() - 4))
+            painter.drawLine(QLineF(c.left() + 4, c.bottom() - 4, c.right() - 4, c.top() + 4))
+            closers[m["id"]] = c
+    painter.restore()
+    return closers
+
+
+def draw_id_labels(painter, mapper, labelled, font=None, device_rect=None):
+    """Small id tags at the top-left corner of each object, avoiding each other.
+
+    Args:
+        labelled: ``[(id, sketch QRectF)]`` in drawing order.
+        device_rect: Keep the tags inside this device rect.
+    """
+    font = font or QFont("Consolas", 8)
+    fm = QFontMetricsF(font)
+    painter.save()
+    painter.setFont(font)
+    placed = []
+    color = QColor(120, 40, 160)
+    for oid, r in labelled:
+        if r is None:
+            continue
+        d = mapper.rect(r)
+        w, h = fm.horizontalAdvance(oid) + 6, fm.height() + 2
+        x, y = d.left() - 2, d.top() - h - 2      # just above the top-left corner
+        if device_rect is not None:
+            x = min(max(x, device_rect.left()), device_rect.right() - w)
+            y = min(max(y, device_rect.top()), device_rect.bottom() - h)
+        box = QRectF(x, y, w, h)
+        for _ in range(12):                        # shift down until free
+            if not any(box.intersects(b) for b in placed):
+                break
+            box.translate(0, h + 1)
+        placed.append(box)
+        painter.setPen(_cosmetic(color, 1))
+        painter.setBrush(QBrush(QColor(255, 255, 255, 215)))
+        painter.drawRect(box)
+        painter.setPen(QPen(color))
+        painter.drawText(box, Qt.AlignCenter, oid)
+    painter.restore()
+
+
+def nice_step(pixels_per_unit, min_pixels=40.0):
+    """Grid step in sketch units: 1, 2 or 5 times a power of ten, >= min_pixels apart."""
+    if pixels_per_unit <= 0:
+        return 1.0
+    raw = min_pixels / pixels_per_unit
+    exp = math.floor(math.log10(raw))
+    for m in (1, 2, 5, 10):
+        step = m * 10 ** exp
+        if step >= raw:
+            return float(step)
+    return float(10 ** (exp + 1))
+
+
+def _fmt(v, step):
+    decimals = max(0, -int(math.floor(math.log10(step)))) if step < 1 else 0
+    s = f"{v:.{decimals}f}"
+    return "0" if s in ("-0", "-0.0", "-0.00") else s
+
+
+def draw_grid(painter, mapper, sketch_rect, device_rect, labels=True, step=None,
+              color=QColor(200, 210, 225), axis_color=QColor(150, 160, 180)):
+    """Coordinate grid over ``sketch_rect`` with labelled ticks (sketch units, y up).
+
+    Returns the step used.
+    """
+    step = step or nice_step(mapper.scale, 45.0)
+    painter.save()
+    font = QFont("Segoe UI", 8)
+    painter.setFont(font)
+    fm = QFontMetricsF(font)
+    x_start = math.floor(sketch_rect.left() / step) * step
+    y_start = math.floor(sketch_rect.top() / step) * step
+    xs, ys = [], []
+    x = x_start
+    while x <= sketch_rect.right() + 1e-9 and len(xs) < 1000:
+        xs.append(x)
+        x += step
+    y = y_start
+    while y <= sketch_rect.bottom() + 1e-9 and len(ys) < 1000:
+        ys.append(y)
+        y += step
+    for x in xs:
+        p = mapper.point(x, 0)
+        painter.setPen(_cosmetic(axis_color if abs(x) < 1e-9 else color, 1))
+        painter.drawLine(QLineF(p.x(), device_rect.top(), p.x(), device_rect.bottom()))
+    for y in ys:
+        p = mapper.point(0, y)
+        painter.setPen(_cosmetic(axis_color if abs(y) < 1e-9 else color, 1))
+        painter.drawLine(QLineF(device_rect.left(), p.y(), device_rect.right(), p.y()))
+    if labels:
+        painter.setPen(QPen(QColor(70, 80, 100)))
+        for x in xs:
+            p = mapper.point(x, 0)
+            t = _fmt(x, step)
+            w = fm.horizontalAdvance(t)
+            if p.x() - w / 2 < device_rect.left() + 2 or p.x() + w / 2 > device_rect.right() - 2:
+                continue
+            box = QRectF(p.x() - w / 2 - 2, device_rect.bottom() - fm.height() - 2, w + 4,
+                         fm.height())
+            painter.fillRect(box, QColor(255, 255, 255, 200))
+            painter.drawText(box, Qt.AlignCenter, t)
+        for y in ys:
+            p = mapper.point(0, y)
+            t = _fmt(y, step)
+            w = fm.horizontalAdvance(t)
+            if p.y() - fm.height() / 2 < device_rect.top() + 2 or \
+                    p.y() + fm.height() / 2 > device_rect.bottom() - fm.height() - 4:
+                continue
+            box = QRectF(device_rect.left() + 2, p.y() - fm.height() / 2, w + 4, fm.height())
+            painter.fillRect(box, QColor(255, 255, 255, 200))
+            painter.drawText(box, Qt.AlignCenter, t)
+    painter.restore()
+    return step
+
+
+def draw_flash(painter, mapper, rects, alpha):
+    """Highlight of objects an agent just changed (alpha 0..1 fades out)."""
+    if alpha <= 0:
+        return
+    painter.save()
+    color = QColor(255, 122, 0)
+    color.setAlphaF(0.85 * alpha)
+    fill = QColor(255, 170, 60)
+    fill.setAlphaF(0.18 * alpha)
+    painter.setPen(_cosmetic(color, 3))
+    painter.setBrush(QBrush(fill))
+    for r in rects:
+        if r is not None:
+            painter.drawRoundedRect(mapper.rect(r).adjusted(-5, -5, 5, 5), 4, 4)
+    painter.restore()
+
+
+def draw_snap(painter, mapper, x, y, kind):
+    """Indicator of a snapped point: square (object point) or cross (grid)."""
+    p = mapper.point(x, y)
+    painter.save()
+    painter.setPen(_cosmetic(QColor(230, 0, 120), 1.5))
+    painter.setBrush(Qt.NoBrush)
+    if kind == "grid":
+        painter.drawLine(QLineF(p.x() - 5, p.y(), p.x() + 5, p.y()))
+        painter.drawLine(QLineF(p.x(), p.y() - 5, p.x(), p.y() + 5))
+    else:
+        painter.drawRect(QRectF(p.x() - 5, p.y() - 5, 10, 10))
+    painter.restore()
+
+
+def draw_rubber_band(painter, rect):
+    """Selection rectangle in device coordinates."""
+    painter.save()
+    fill = QColor(SELECTION_COLOR)
+    fill.setAlpha(30)
+    painter.setBrush(QBrush(fill))
+    painter.setPen(_cosmetic(SELECTION_COLOR, 1))
+    painter.drawRect(rect)
+    painter.restore()
+
+
+def draw_guide(painter, mapper, a, b):
+    """Thin line between two sketch points (rotation arm, placement)."""
+    painter.save()
+    painter.setPen(_cosmetic(SELECTION_COLOR, 1, Qt.DashLine))
+    painter.drawLine(QLineF(mapper.point(*a), mapper.point(*b)))
+    painter.restore()
+
+
+__all__ = ["Mapper", "draw_selection", "draw_handles", "handle_at", "draw_marks",
+           "draw_id_labels", "draw_grid", "nice_step", "draw_flash", "draw_snap",
+           "draw_rubber_band", "draw_guide", "QPainterPath"]
