@@ -80,7 +80,7 @@ def test_stdio_session_with_an_editor(tmp_path):
                                         "operations": [
                 {"op": "add", "type": "pinned_support", "params": {"cx": 0, "cy": 0, "scale_factor": 30}},
                 {"op": "add", "type": "roller_support", "params": {"cx": 180, "cy": 0, "scale_factor": 30}},
-                {"op": "add", "type": "distributed_load", "params": {"cx": 90, "cy": 12, "length": 180,
+                {"op": "add", "type": "distributed_load", "params": {"cx": 90, "cy": 0, "length": 180,
                                                                     "distribution": -0.5, "scale_factor": 30,
                                                                     "annotation": "$q_0$"},
                  "ref": "q"},

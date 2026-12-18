@@ -68,8 +68,11 @@ result.
 
 Conventions: coordinates in sketch units with x to the right and y UP; angles in degrees, counter-clockwise; a \
 good scale is S = 30 (a beam 6*S..12*S long, supports and forces with scale_factor S, dimensions 2.8*S below the \
-beam with scale_factor 0.5*S and fontsize_scale 2). Labels take LaTeX ($F_1$, $q_0$). Ids like "e7" stay valid \
-until the object is removed or another file is opened.
+beam with scale_factor 0.5*S and fontsize_scale 2). Forces, moments and distributed loads on a beam take the point \
+ON the beam axis (cy = the beam's y): their arrows end a little above the beam by themselves. scale_factor means \
+different things per element (symbol size for supports and forces, line width for truss members: 0.06*S..0.1*S, \
+hinges 0.3*S..0.4*S): read ms_catalogue(names=[...]) before using an element type for the first time. Labels take \
+LaTeX ($F_1$, $q_0$). Ids like "e7" stay valid until the object is removed or another file is opened.
 
 Every change is shown in the window, listed in the editor's Agent panel under your name, and is one undo step \
 "Agent: <label>" that the user can undo; ms_undo takes back only your own steps. The user sets in the editor's \
@@ -978,8 +981,15 @@ WORKFLOW = """\
   forces with `scale_factor` S; moments with 0.7*S and `fontsize_scale` 1.4; dimension arrows
   (`dimension_arrow_pp`) 2.8*S below the beam with `scale_factor` 0.5*S and `fontsize_scale` 2 (a second row at
   4.5*S); a coordinate system at the lower left. Space forces at least 3*S apart.
-- A uniform load on a beam: `distributed_load` with `cx`, `cy` = middle of the span on the top of the beam
-  (0.4*S above the axis), `length` = the span, `distribution` -0.5 (negative: arrows towards the beam).
+- Loads on a beam: `force`, `moment` and `distributed_load` take their point ON the beam axis (`cy` = the
+  beam's y); with `tip_at_surface` false (the default) the arrow tips stop 0.5*scale_factor short of that point,
+  just above a beam drawn with the same scale_factor. Do not put them on the beam's top edge: they would float.
+- A uniform load on a beam: `distributed_load` with `cx` = middle of the span, `cy` = the beam axis, `length` =
+  the span, `distribution` -0.5 (negative: arrows towards the beam).
+- `scale_factor` is the symbol size for most elements, but the line width for a truss member (`truss`,
+  0.06*S..0.1*S) and the size of a hinge circle (0.3*S..0.4*S). Read `ms_catalogue(names=[...])` first.
+- A support's label sits left of the support; for the right-hand support of a beam, `offsetx` = 3.3*S moves it
+  to the right.
 - Labels are LaTeX: `"annotation": "$F_1$"`, `"$q_0$"`, `"$M_A$"`. A label that collides with a symbol moves with
   `offsetx`/`offsety` (sketch units).
 - Ids (`"e7"`) are stable while the object exists; they are never reused. Children of a component (the lines of a
@@ -1042,18 +1052,20 @@ name the new object `"@b"`:
 ```json
 [{"op": "add", "type": "beam", "params": {"ax": 0, "ay": 0, "bx": 240, "by": 0, "scale_factor": 30}},
  {"op": "add", "type": "pinned_support", "params": {"cx": 0, "cy": 0, "scale_factor": 30, "annotation": "$A$"}},
- {"op": "add", "type": "roller_support", "params": {"cx": 240, "cy": 0, "scale_factor": 30, "annotation": "$B$"}},
- {"op": "add", "type": "distributed_load", "params": {"cx": 120, "cy": 12, "length": 240, "scale_factor": 30,
+ {"op": "add", "type": "roller_support", "params": {"cx": 240, "cy": 0, "scale_factor": 30, "annotation": "$B$",
+                                                     "offsetx": 100}},
+ {"op": "add", "type": "distributed_load", "params": {"cx": 120, "cy": 0, "length": 240, "scale_factor": 30,
                                                        "distribution": -0.5, "annotation": "$q_0$"}},
  {"op": "add", "type": "dimension_arrow_pp", "params": {"ax": 0, "ay": -84, "bx": 240, "by": -84,
                                                          "scale_factor": 15, "fontsize_scale": 2, "annotation": "$l$"}}]
 ```
 
-The distributed load is placed by the middle of its span (`cx`, `cy`) and its `length`; `cy` = 12 is the top
-of a beam with `scale_factor` 30 (beam height 0.8*S); `distribution` -0.5 draws a uniform load with the arrows
-pointing towards the beam (positive values point away from it; a list or a formula in t gives a varying load).
-A label that collides with a symbol (here B next to the roller) moves with `offsetx`/`offsety`; check the
-picture after every edit. `ms_catalogue(names=[...])` lists every parameter of a type with its unit.
+The distributed load is placed by the middle of its span (`cx`, `cy`) and its `length`; `cy` = 0 is the beam
+axis - the arrows stop by themselves just above the beam (`tip_at_surface` false), as a force's arrow does; a load
+on the beam's top edge (`cy` = 12) would float 15 units above it. `distribution` -0.5 draws a uniform load with the
+arrows pointing towards the beam (positive values point away from it; a list or a formula in t gives a varying
+load). A label that collides with a symbol moves with `offsetx`/`offsety` (here B, which would sit left of the
+roller, on the beam); check the picture after every edit. `ms_catalogue(names=[...])` lists every parameter of a type with its unit.
 
 **Errors.** A stale `revision` answers `conflict: true` with the current revision and the steps made since:
 read again (`ms_describe`) and resend with the new revision. A failing batch answers `problems: [{index, op,

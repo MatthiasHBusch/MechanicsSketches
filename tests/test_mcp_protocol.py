@@ -232,6 +232,26 @@ def test_answers_are_capped():
     assert LEVELS[0] == "off"
 
 
+def test_operations_example_puts_the_loads_onto_the_beam():
+    """The help told agents to put loads on the beam's top edge (cy = 12): the arrows then floated 15 units
+    above the beam, because loads keep a gap of 0.5*scale_factor to their point by themselves."""
+    import re
+    from MechanicsSketches.document import SketchDocument
+    page = mcp_server.help_page("operations")
+    blocks = re.findall(r"```json\n(.*?)```", page, re.S)
+    example = json.loads(blocks[-1])
+    doc = SketchDocument()
+    doc.apply(example, label="example")
+    beam = doc.find(type="beam")[0]
+    top = doc.describe([beam])["objects"][0]["bbox"][3]
+    for kind in ("distributed_load",):
+        for oid in doc.find(type=kind):
+            bottom = doc.describe([oid])["objects"][0]["bbox"][1]
+            assert 0 <= bottom - top <= 0.2 * 30, (kind, bottom, top)
+    assert "cy = 12" not in mcp_server.help_page("workflow").replace("(`cy` = 12)", "")
+    assert "ON the beam axis" in mcp_server.INSTRUCTIONS
+
+
 if __name__ == "__main__":
     from agent_testkit import main_without_pytest
     sys.exit(main_without_pytest(globals()))

@@ -198,7 +198,10 @@ The server's instructions and `ms_help` (topics `workflow`, `operations`, `scrip
 5. **Show**: `ms_show` - select and zoom to the result, mark it, leave a note.
 
 Conventions: sketch units, y up, degrees counter-clockwise; S = 30 is a good scale (beam 6*S to 12*S long,
-supports and forces with `scale_factor` S, dimensions 2.8*S below the beam). Labels are LaTeX (`$F_1$`).
+supports and forces with `scale_factor` S, dimensions 2.8*S below the beam). Forces and loads on a beam take
+their point on the beam axis; their arrows stop just above the beam by themselves. `scale_factor` is the line width
+of a truss member (0.06*S to 0.1*S), so read an element's parameters (`ms_catalogue`) before using it. Labels are
+LaTeX (`$F_1$`).
 A refused call: tell the user which level it needs; never try to get around it. Do not save, export or open
 files unless the user asked.
 
