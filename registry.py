@@ -33,6 +33,7 @@ Example:
 """
 
 import copy
+import dataclasses
 import difflib
 import inspect
 import math
@@ -123,7 +124,9 @@ class ParamSpec:
             ``length``, ``annotation``, ``fontsize``, ``offset``, ``color``,
             ``style``, ``layer``, ``count``, ``shape`` or "".
         group: Property-form section, one of :data:`GROUPS`.
-        label: Short human label (defaults to the name).
+        label: Short English label for a property form, e.g. "Angle (°)"
+            (every parameter has one; see :data:`PARAM_LABELS`).
+        label_de: Short German label in textbook terms, e.g. "Winkel (°)".
         arg: Name of the ``make_*`` argument when it differs from ``name``
             (primitives: ``lw`` -> ``linewidth``, ``l`` -> ``layer`` ...).
     """
@@ -144,6 +147,17 @@ class ParamSpec:
     group: str = "Geometry"
     label: str = ""
     arg: str = ""
+    label_de: str = ""
+
+    def label_for(self, language="en"):
+        """The form label in ``language`` ("de" or "en"); the name if none is set.
+
+        Example:
+            >>> get_spec("force").param("angle_deg").label_for("de")
+            'Richtung (°)'
+        """
+        text = self.label_de if language == "de" else self.label
+        return text or self.label or self.name
 
     def to_dict(self, compact=True):
         """JSON-serialisable description; ``compact`` omits empty fields and editor-only keys.
@@ -168,6 +182,7 @@ class ParamSpec:
             d["max"] = self.max
         if not compact:
             d.update(role=self.role, group=self.group, label=self.label or self.name,
+                     label_de=self.label_de or self.label or self.name,
                      step=self.step, arg=self.arg or self.name)
         return d
 
@@ -624,14 +639,20 @@ _component("moment", "Moment", "Moment", "Loads",
                                           "right of the centre."),
                        sense=dict(kind="choice", choices=("cw", "ccw"),
                                   doc="Turning sense: 'cw' (clockwise) or 'ccw'."),
+                       radius=dict(kind="float", min=0.5, step=0.25,
+                                   doc="Arc radius in units of scale_factor (the head keeps its "
+                                       "size)."),
                        **_annot("Placed above the arc.")))
+_ARROW_LEN = dict(kind="float", min=1.6, step=0.5,
+                  doc="Total arrow length (heads and shaft) in units of scale_factor.")
 _component("moment_arrow", "Moment vector", "Momentenpfeil", "Loads",
            "Straight arrow with double head pointing at (cx, cy); angle 0 = pointing down.",
-           params=dict(angle_deg=_FORCE_ANGLE, **_annot("Placed beyond the tail end.")))
+           params=dict(angle_deg=_FORCE_ANGLE, arrow_length=_ARROW_LEN,
+                       **_annot("Placed beyond the tail end.")))
 _component("moment_arrow_pull", "Moment vector (pulling)", "Momentenpfeil (Zug)", "Loads",
            "Double-headed moment arrow starting at (cx, cy), pointing away; angle 0 = down.",
            params=dict(angle_deg=dict(doc="Direction in degrees, CCW; 0 = down, 90 = right."),
-                       **_annot("Placed beyond the heads.")))
+                       arrow_length=_ARROW_LEN, **_annot("Placed beyond the heads.")))
 _DIST = dict(kind="expr", none_means="0.5 (uniform)",
              doc="Load profile f(t), t = 0..1 along the span: number, list of values (piecewise "
                  "linear) or expression in t like '1 - t'; arrow length = 2*|f|*2.1*scale_factor. "
@@ -649,6 +670,12 @@ _component("distributed_load", "Distributed load", "Streckenlast", "Loads",
                        n_arrows=dict(kind="int", role="count", min=2, none_means="automatic",
                                      doc="Number of arrows; None = about one per scale_factor "
                                          "of span."),
+                       label_start=dict(kind="text", role="annotation", group="Annotation",
+                                        doc="Value label at the start of the span (t = 0), e.g. "
+                                            "'$q_0$' of a trapezoidal load; '' = none."),
+                       label_end=dict(kind="text", role="annotation", group="Annotation",
+                                      doc="Value label at the end of the span (t = 1), e.g. "
+                                          "'$q_1$'; '' = none."),
                        **_annot("Placed above the highest point.")))
 _component("shear_distributed_load", "Shear load", "Schubstreckenlast", "Loads",
            "Row of arrows parallel to the surface (tangential load); (cx, cy) = centre of the "
@@ -837,7 +864,10 @@ _component("damper", "Damper", "Dämpfer", "Springs & dampers",
                                              "the length follows A and B."),
                        width=dict(kind="float", min=0, min_exclusive=True, step=0.1,
                                   doc="Cylinder width in units of scale_factor."),
-                       **_annot("Placed beside the cylinder.")))
+                       cylinder=dict(kind="float", min=0.1, max=0.8, step=0.05,
+                                     doc="Cylinder length as a fraction of the distance A-B "
+                                         "(at least 1.2 x width, at most 0.8)."),
+                       **_annot("Placed beside the cylinder, left of A->B.")))
 _component("mass", "Mass (block)", "Masse", "Members",
            "Rigid block centred at (cx, cy), optionally with centre-of-mass marker and label.",
            params=dict(width=dict(kind="float", role="length", min=0, min_exclusive=True,
@@ -919,13 +949,17 @@ _component("torsion_spring_support", "Torsion-spring support", "Drehfederlager",
                                   doc="Number of turns of the spiral."),
                        scale_factor=_JOINT_SF, **_annot("Placed above the spiral.")))
 _component("rigid_corner", "Rigid corner", "Biegesteife Ecke", "Joints",
-           "Black triangle in the inner corner where two members meet rigidly at (cx, cy).",
+           "Black triangle in the inner corner where two members meet rigidly at (cx, cy); "
+           "closes the joint of two beams drawn from (cx, cy) outwards.",
            params=dict(angle_deg=dict(doc="Direction of the first member in degrees."),
                        corner_angle=dict(kind="float", role="angle", min=1, max=179, step=15,
                                          doc="Angle to the second member in degrees (CCW)."),
                        scale_factor=_JOINT_SF, beam_height=_BEAM_H,
                        size=dict(kind="float", min=0, min_exclusive=True, step=0.1,
-                                 doc="Leg length of the triangle in units of scale_factor.")))
+                                 doc="Leg length of the triangle in units of scale_factor."),
+                       joint=dict(kind="bool", group="Style",
+                                  doc="Close the joint of two members drawn from (cx, cy) "
+                                      "outwards (white patch with the outer edges, no notch).")))
 _LBL = dict(kind="text", role="annotation", group="Annotation")
 _component("cut_forces", "Internal forces at a cut", "Schnittgrößen",
            "Internal forces & stresses",
@@ -959,9 +993,17 @@ _component("stress_element", "Plane stress element", "Spannungselement",
                                     doc="Normal stress in y: 'tension', 'compression' or 'none'."),
                        tau=dict(kind="choice", choices=("positive", "negative", "none"),
                                 doc="Shear stress: 'positive', 'negative' or 'none'."),
-                       label_sigma_x=dict(_LBL, doc="Label of sigma_x; '' = none."),
-                       label_sigma_y=dict(_LBL, doc="Label of sigma_y; '' = none."),
-                       label_tau=dict(_LBL, doc="Label of tau_xy; '' = none.")))
+                       label_sigma_x=dict(_LBL, doc="Label of sigma_x at the right face; '' = "
+                                                    "none."),
+                       label_sigma_y=dict(_LBL, doc="Label of sigma_y at the top face; '' = none."),
+                       label_tau=dict(_LBL, doc="Label of tau_xy at the head of the top shear "
+                                                "arrow; '' = none."),
+                       label_sigma_x_neg=dict(_LBL, doc="Label at the left face (e.g. sigma_x when "
+                                                        "the right face shows the increment); '' "
+                                                        "= none."),
+                       label_sigma_y_neg=dict(_LBL, doc="Label at the bottom face; '' = none."),
+                       label_tau_neg=dict(_LBL, doc="Label at the head of the bottom shear arrow; "
+                                                    "'' = none.")))
 _DIM = dict(kind="float", role="length", min=0, min_exclusive=True)
 _component("cross_section", "Cross-section", "Querschnitt", "Cross-sections",
            "Rectangle, circle, tube, box, I, T, U or L section centred on its bounding box, "
@@ -990,14 +1032,24 @@ _component("cross_section", "Cross-section", "Querschnitt", "Cross-sections",
 _component("center_line", "Centre line", "Mittellinie", "Dimensions & annotation",
            "Thin long-dash-dot line from A to B (symmetry axis, beam axis).",
            anchors=_TWO, rotation=(),
-           params=dict(scale_factor=dict(doc="Line width 0.02*scale_factor (dash lengths follow "
-                                             "the line width)."),
+           params=dict(scale_factor=dict(doc="Line width 0.025*scale_factor, half the outline "
+                                             "width (dash lengths follow the line width)."),
                        overhang=dict(kind="float", step=0.5,
                                      doc="Extension beyond A and B in units of scale_factor.")))
 _component("break_line", "Break line", "Bruchlinie", "Dimensions & annotation",
-           "Straight line from A to B with a Z-kink in the middle (member continues).",
+           "Line from A to B across a member with a Z-kink in the middle (member continues); "
+           "double=True: two lines with the member masked between them.",
            anchors=_TWO, rotation=(),
-           params=dict(scale_factor=dict(doc="Size of the kink and line width.")))
+           params=dict(scale_factor=dict(doc="Line width (0.035*scale_factor) and gap of a double "
+                                             "line; the kink follows the length A-B."),
+                       size=dict(kind="float", min=0, max=0.45, step=0.02,
+                                 doc="Half-width of the kink as a fraction of the length A-B "
+                                     "(dimensionless)."),
+                       double=dict(kind="bool", doc="Two parallel break lines with the member "
+                                                    "masked between them (shortened member)."),
+                       gap=dict(kind="float", min=0, step=0.1,
+                                doc="Distance of the two lines of a double break line in units of "
+                                    "scale_factor.")))
 _component("curved_beam", "Curved beam (arch)", "Bogenträger", "Members",
            "Beam along a circular arc around (cx, cy) from theta1 to theta2.",
            rotation=("theta1", "theta2"),
@@ -1034,6 +1086,56 @@ _component("deflected_beam", "Deflected beam", "Verformter Balken", "Members",
                                        doc="Draw the deflected axis dashed (bending line)."),
                        undeformed=dict(kind="bool", group="Style",
                                        doc="Draw the undeformed beam dashed behind it.")))
+
+# --- Elements added in 1.5 (second pass) ----------------------------------------------------
+_VALUE_LABEL = dict(kind="text", role="annotation", group="Annotation")
+_component("internal_force_diagram", "Internal-force diagram", "Schnittgrößenverlauf",
+           "Internal forces & stresses",
+           "One field of an N, Q, M (or w, sigma, tau) diagram over the axis A->B: ordinate "
+           "scale*f(t), hatched, with circled signs and value labels; positive values on the right "
+           "of A->B (below a member drawn left to right). Fields side by side give jumps.",
+           anchors=_TWO, rotation=(),
+           params=dict(values=dict(kind="expr", role="shape",
+                                   doc="Profile f(t), t = 0 at A .. 1 at B: expression in t (e.g. "
+                                       "'1 - 2*t', '4*t*(1-t)'), number or list of values "
+                                       "(piecewise linear); the drawn ordinate is scale*f."),
+                       scale=dict(kind="float", role="length", min=0, min_exclusive=True,
+                                  none_means="2 * scale_factor",
+                                  doc="Drawn ordinate of f = 1 in sketch units; None = "
+                                      "2*scale_factor (use one scale for all fields of a diagram)."),
+                       scale_factor=dict(doc="Size of hatching, signs, line width and labels "
+                                             "(0.05*scale_factor line width); the length follows A "
+                                             "and B."),
+                       side=dict(kind="choice", choices=("right", "left"),
+                                 doc="Side of A->B for positive values: 'right' (below a member "
+                                     "drawn left to right, German convention z down) or 'left'."),
+                       fill=dict(kind="choice", choices=_el._DIAGRAM_FILLS, group="Style",
+                                 doc="'hatch' (ordinate lines, textbook), 'solid' (facecolor), "
+                                     "'arrows' (ordinate arrows, for stress distributions) or "
+                                     "'none'."),
+                       spacing=dict(kind="float", min=0.05, step=0.1, group="Style",
+                                    doc="Distance of hatch lines or arrows in units of "
+                                        "scale_factor."),
+                       facecolor=dict(doc="Fill colour for fill='solid' (CSS name or '#rrggbb')."),
+                       signs=dict(kind="bool", group="Style",
+                                  doc="Draw circled + and - signs in the positive and negative "
+                                      "areas."),
+                       baseline=dict(kind="choice", choices=("line", "arrow", "none"),
+                                     group="Style",
+                                     doc="Axis A->B as 'line', as 'arrow' (x axis extended beyond "
+                                         "B, for the last field) or 'none'."),
+                       label_start=dict(_VALUE_LABEL, doc="Value label at the ordinate at A "
+                                                          "(LaTeX); '' = none."),
+                       label_end=dict(_VALUE_LABEL, doc="Value label at the ordinate at B "
+                                                        "(LaTeX); '' = none."),
+                       label_extremum=dict(_VALUE_LABEL, doc="Label at the largest |f| (LaTeX); "
+                                                             "'' = none."),
+                       annotation=dict(doc="Name of the diagram, e.g. '$M$' or '$Q(x)$', written "
+                                           "before A on the axis; '' = none."),
+                       offsetx=dict(doc="Shift of the diagram name in x (sketch units)."),
+                       offsety=dict(doc="Shift of the diagram name in y (sketch units)."),
+                       rotate_annotation=dict(doc="Absolute rotation of the diagram name in "
+                                                  "degrees (0 = upright).")))
 
 
 # =============================================================================
@@ -1159,6 +1261,212 @@ _primitive("text", "Text", "Text", "Text at (x, y); '$...$' parts are typeset as
                  choices=("auto", "mpl_latex", "mpl_mathtext", "typst", "qt"),
                  doc="Text engine; None = editor default ('auto': LaTeX if '$' in the text).")],
            anchors=(("x", "y"),), rotation=("rotation",))
+
+
+# =============================================================================
+# Form labels (English / German)
+# =============================================================================
+
+#: Short form labels (English, German) by parameter name; German in the terms of
+#: German mechanics textbooks. :data:`PARAM_LABEL_OVERRIDES` refines them per element.
+PARAM_LABELS = {
+    "cx": ("x", "x"), "cy": ("y", "y"),
+    "ax": ("A: x", "A: x"), "ay": ("A: y", "A: y"), "bx": ("B: x", "B: x"), "by": ("B: y", "B: y"),
+    "x0": ("Start x", "Anfang x"), "y0": ("Start y", "Anfang y"),
+    "x1": ("End x", "Ende x"), "y1": ("End y", "Ende y"),
+    "x": ("Centre x", "Mittelpunkt x"), "y": ("Centre y", "Mittelpunkt y"),
+    "angle_deg": ("Angle (°)", "Winkel (°)"),
+    "scale_factor": ("Symbol size", "Symbolgröße"),
+    "length": ("Length", "Länge"),
+    "annotation": ("Label", "Beschriftung"),
+    "fontsize_scale": ("Label size (factor)", "Schriftgröße (Faktor)"),
+    "fontsize": ("Label size", "Schriftgröße"),
+    "offsetx": ("Label offset x", "Beschriftung verschieben x"),
+    "offsety": ("Label offset y", "Beschriftung verschieben y"),
+    "rotate_annotation": ("Label rotation (°)", "Beschriftung drehen (°)"),
+    "color": ("Colour", "Farbe"),
+    "linewidth_scale": ("Line width (factor)", "Linienstärke (Faktor)"),
+    "facecolor": ("Fill colour", "Füllfarbe"),
+    "linestyle": ("Line style", "Linienart"),
+    "hatching": ("Hatching", "Schraffur"),
+    "tip_at_surface": ("Tip on surface", "Spitze an Oberfläche"),
+    "lw": ("Line width", "Linienstärke"), "l": ("Layer", "Ebene"),
+    "edgecolor": ("Line colour", "Linienfarbe"),
+    "height": ("Height", "Höhe"), "width": ("Width", "Breite"),
+    "radius": ("Radius", "Radius"),
+    "theta1": ("Start angle (°)", "Anfangswinkel (°)"), "theta2": ("End angle (°)", "Endwinkel (°)"),
+    "beam_height": ("Beam height", "Balkenhöhe"),
+    "style": ("Style", "Darstellung"),
+    "side": ("Side", "Seite"),
+    "coils": ("Coils", "Windungen"), "turns": ("Turns", "Windungen"),
+    "fibre": ("Dashed fibre", "Gestrichelte Faser"),
+    "amplitude": ("Amplitude", "Amplitude"),
+    "size": ("Size", "Größe"),
+    "arrow_length": ("Arrow length", "Pfeillänge"),
+    "inward": ("Inward", "Nach innen"),
+    "distribution": ("Load profile q(t)", "Lastverlauf q(t)"),
+    "show_distribution_line": ("Load line", "Lastlinie"),
+    "n_arrows": ("Number of arrows", "Anzahl Pfeile"),
+    "r_i": ("Bore radius", "Bohrungsradius"), "r_a": ("Pitch radius", "Teilkreisradius"),
+    "b": ("Width b", "Breite b"),
+    "tooth_fraction": ("Tooth height (fraction)", "Zahnhöhe (Anteil)"),
+    "helper_line_1_length": ("Extension line A", "Maßhilfslinie A"),
+    "helper_line_2_length": ("Extension line B", "Maßhilfslinie B"),
+    "angle": ("Rotation (°)", "Drehung (°)"),
+    "points": ("Points", "Punkte"),
+    "abs_length": ("Wall length (absolute)", "Wandlänge (absolut)"),
+    "up": ("Hatching above", "Schraffur oben"),
+    "ground": ("Ground at", "Boden bei"),
+    "spring_length": ("Spring length", "Federlänge"),
+    "com_marker": ("Centre-of-mass marker", "Schwerpunktsymbol"),
+    "deflection": ("Deflection f(t)", "Durchbiegung f(t)"),
+    "centerline": ("Deflected axis", "Biegelinie"),
+    "undeformed": ("Undeformed beam", "Unverformter Balken"),
+    "corner_angle": ("Corner angle (°)", "Eckwinkel (°)"),
+    "heads": ("Arrow heads", "Pfeilspitzen"),
+    "head_scale": ("Head size", "Spitzengröße"),
+    "sense": ("Sense of rotation", "Drehsinn"),
+    "n": ("Number of arrows", "Anzahl Pfeile"),
+    "face": ("Cut face", "Schnittufer"),
+    "n_label": ("Normal force label", "Beschriftung Normalkraft"),
+    "q_label": ("Shear force label", "Beschriftung Querkraft"),
+    "m_label": ("Moment label", "Beschriftung Moment"),
+    "z_down": ("z downward", "z nach unten"),
+    "cut_line": ("Cut line", "Schnittlinie"),
+    "sigma_x": ("Normal stress x", "Normalspannung x"),
+    "sigma_y": ("Normal stress y", "Normalspannung y"),
+    "tau": ("Shear stress", "Schubspannung"),
+    "label_sigma_x": ("σx label", "Beschriftung σx"),
+    "label_sigma_y": ("σy label", "Beschriftung σy"),
+    "label_tau": ("τ label", "Beschriftung τ"),
+    "label_sigma_x_neg": ("σx label, left face", "Beschriftung σx, linkes Ufer"),
+    "label_sigma_y_neg": ("σy label, bottom face", "Beschriftung σy, unteres Ufer"),
+    "label_tau_neg": ("τ label, bottom face", "Beschriftung τ, unteres Ufer"),
+    "values": ("Values f(t)", "Werte f(t)"),
+    "scale": ("Ordinate scale", "Ordinatenmaßstab"),
+    "fill": ("Fill", "Füllung"),
+    "spacing": ("Hatch spacing", "Schraffurabstand"),
+    "signs": ("Signs + / −", "Vorzeichen + / −"),
+    "baseline": ("Axis", "Bezugsachse"),
+    "label_start": ("Value label at start", "Wert am Anfang"),
+    "label_end": ("Value label at end", "Wert am Ende"),
+    "label_extremum": ("Value label at extremum", "Wert am Extremum"),
+    "lead": ("Lead length", "Anschlusslänge"),
+    "linewidth": ("Line width (absolute)", "Linienstärke (absolut)"),
+    "layer": ("Layer", "Ebene"),
+    "r0": ("Start radius", "Anfangsradius"), "dr": ("Radius growth per turn", "Radiuszuwachs je Windung"),
+    "n_teeth": ("Number of teeth", "Zähnezahl"),
+    "axle": ("Axle", "Achse"), "mount": ("Mount", "Aufhängung"),
+    "shape": ("Shape", "Form"),
+    "h": ("Height h", "Höhe h"),
+    "t": ("Web / wall thickness t", "Steg-/Wanddicke t"),
+    "tf": ("Flange thickness", "Flanschdicke"),
+    "centroid": ("Centroid", "Schwerpunkt"),
+    "centroid_label": ("Centroid label", "Beschriftung Schwerpunkt"),
+    "centroid_axes": ("Centroid axes", "Schwerachsen"),
+    "ax1": ("Axis 1 label", "Achse 1 Beschriftung"), "ax2": ("Axis 2 label", "Achse 2 Beschriftung"),
+    "ax3": ("Axis 3 label", "Achse 3 Beschriftung"),
+    "last_axis_out_of_image": ("Axis 3 out of the plane", "Achse 3 aus der Ebene"),
+    "abs_length_ax1": ("Axis 1 length", "Länge Achse 1"),
+    "abs_length_ax2": ("Axis 2 length", "Länge Achse 2"),
+    "thickness": ("Thickness", "Dicke"),
+    "arrow": ("Arrow heads", "Pfeilspitzen"),
+    "waves": ("Waves", "Wellen"), "curvature": ("Curvature", "Krümmung"),
+    "filled": ("Filled", "Gefüllt"),
+    "overhang": ("Overhang", "Überstand"),
+    "r": ("Radius", "Radius"), "rx": ("Semi-axis x", "Halbachse x"), "ry": ("Semi-axis y", "Halbachse y"),
+    "text": ("Text", "Text"),
+    "ha": ("Horizontal alignment", "Horizontale Ausrichtung"),
+    "va": ("Vertical alignment", "Vertikale Ausrichtung"),
+    "rotation": ("Rotation (°)", "Drehung (°)"),
+    "render_mode": ("Text engine", "Textsatz"),
+    "cylinder": ("Cylinder length (fraction)", "Zylinderlänge (Anteil)"),
+    "double": ("Double line", "Doppellinie"),
+    "gap": ("Gap", "Abstand"),
+    "joint": ("Close the joint", "Stoß schließen"),
+}
+PARAM_LABELS.update({f"offset_ax{i}_{c}": (f"Axis {i} label offset {c}",
+                                           f"Achse {i} Beschriftung verschieben {c}")
+                     for i in (1, 2, 3) for c in ("x", "y")})
+
+_DIRECTION = ("Direction (°)", "Richtung (°)")
+_AXIS_DIR = ("Beam axis (°)", "Balkenachse (°)")
+#: Labels of single parameters of single elements where the generic one would mislead.
+PARAM_LABEL_OVERRIDES = {
+    ("fixed_support", "length"): ("Wall length (factor)", "Wandlänge (Faktor)"),
+    ("arrow", "length"): ("Shaft length", "Schaftlänge"),
+    ("distributed_load", "length"): ("Loaded length", "Belastete Länge"),
+    ("shear_distributed_load", "length"): ("Loaded length", "Belastete Länge"),
+    ("dimension_arrow", "length"): ("Dimension", "Maß"),
+    ("arrow", "angle_deg"): _DIRECTION, ("force", "angle_deg"): _DIRECTION,
+    ("force_pull", "angle_deg"): _DIRECTION, ("moment_arrow", "angle_deg"): _DIRECTION,
+    ("moment_arrow_pull", "angle_deg"): _DIRECTION,
+    ("shear_hinge", "angle_deg"): _AXIS_DIR, ("normal_force_hinge", "angle_deg"): _AXIS_DIR,
+    ("cut_forces", "angle_deg"): _AXIS_DIR,
+    ("rigid_corner", "angle_deg"): ("First member (°)", "Erster Stab (°)"),
+    ("right_angle_marker", "angle_deg"): ("First leg (°)", "Erster Schenkel (°)"),
+    ("torsion_spring", "angle_deg"): ("Start direction (°)", "Anfangsrichtung (°)"),
+    ("pulley", "angle_deg"): ("Mount direction (°)", "Richtung Aufhängung (°)"),
+    ("moment", "radius"): ("Arc radius", "Bogenradius"),
+    ("angle_arc", "radius"): ("Arc radius", "Bogenradius"),
+    ("curved_beam", "radius"): ("Axis radius", "Radius der Achse"),
+    ("rigid_corner", "size"): ("Triangle size", "Dreiecksgröße"),
+    ("stress_element", "size"): ("Edge length", "Kantenlänge"),
+    ("break_line", "size"): ("Kink size (fraction)", "Knickgröße (Anteil)"),
+    ("break_line", "gap"): ("Gap of double line", "Abstand der Doppellinie"),
+    ("leader_line", "style"): ("Line shape", "Linienform"),
+    ("wall_hatching", "side"): ("Material side", "Materialseite"),
+    ("internal_force_diagram", "side"): ("Positive side", "Positive Seite"),
+    ("internal_force_diagram", "annotation"): ("Diagram name", "Name des Verlaufs"),
+    ("internal_force_diagram", "offsetx"): ("Name offset x", "Name verschieben x"),
+    ("internal_force_diagram", "offsety"): ("Name offset y", "Name verschieben y"),
+    ("internal_force_diagram", "rotate_annotation"): ("Name rotation (°)", "Name drehen (°)"),
+    ("internal_force_diagram", "label_start"): ("Value label at A", "Wert bei A"),
+    ("internal_force_diagram", "label_end"): ("Value label at B", "Wert bei B"),
+    ("gear_cut", "b"): ("Gear width", "Zahnradbreite"),
+    ("cross_section", "b"): ("Width b / diameter", "Breite b / Durchmesser"),
+    ("force_normal", "inward"): ("Into the plane", "In die Ebene hinein"),
+    ("pressure", "inward"): ("Arrows inward", "Pfeile nach innen"),
+    ("damper", "width"): ("Cylinder width", "Zylinderbreite"),
+    ("spring", "width"): ("Spring width", "Federbreite"),
+    ("mass", "width"): ("Block width", "Blockbreite"), ("mass", "height"): ("Block height", "Blockhöhe"),
+    ("beam", "height"): ("Beam height", "Balkenhöhe"),
+    ("curved_beam", "height"): ("Beam height", "Balkenhöhe"),
+    ("deflected_beam", "height"): ("Beam height", "Balkenhöhe"),
+    ("deflected_beam", "amplitude"): ("Deflection scale", "Maßstab der Durchbiegung"),
+    ("leader_line", "amplitude"): ("Wave amplitude", "Wellenamplitude"),
+    ("leader_line", "x0"): ("Point x", "Punkt x"), ("leader_line", "y0"): ("Point y", "Punkt y"),
+    ("leader_line", "x1"): ("Label end x", "Ende x"), ("leader_line", "y1"): ("Label end y", "Ende y"),
+    ("rectangle", "x0"): ("Corner 1 x", "Ecke 1 x"), ("rectangle", "y0"): ("Corner 1 y", "Ecke 1 y"),
+    ("rectangle", "x1"): ("Corner 2 x", "Ecke 2 x"), ("rectangle", "y1"): ("Corner 2 y", "Ecke 2 y"),
+    ("text", "x"): ("x", "x"), ("text", "y"): ("y", "y"),
+    ("text", "fontsize"): ("Text size", "Schriftgröße"), ("text", "color"): ("Colour", "Farbe"),
+    ("arc", "width"): ("Width (2 × radius)", "Breite (2 × Radius)"),
+    ("arc", "height"): ("Height (2 × radius)", "Höhe (2 × Radius)"),
+    ("spring_support", "coils"): ("Coils", "Windungen"),
+    ("pendulum_support", "ground"): ("Ground at", "Boden bei"),
+    ("ground_hatching", "length"): ("Length", "Länge"),
+}
+
+
+def _apply_labels():
+    """Give every ParamSpec its English and German form label (fails on a missing one)."""
+    missing = []
+    for name in list(_SPECS):
+        spec = _SPECS[name]
+        params = []
+        for p in spec.params:
+            en, de = PARAM_LABEL_OVERRIDES.get((name, p.name)) or PARAM_LABELS.get(p.name, ("", ""))
+            if not (p.label or en) or not (p.label_de or de):
+                missing.append(f"{name}.{p.name}")
+            params.append(dataclasses.replace(p, label=p.label or en, label_de=p.label_de or de))
+        _SPECS[name] = dataclasses.replace(spec, params=tuple(params), _index={})
+    if missing:
+        raise RuntimeError(f"registry: no form label (en/de) for {', '.join(missing)}; add them "
+                           f"to PARAM_LABELS or PARAM_LABEL_OVERRIDES")
+
+
+_apply_labels()
 
 
 # =============================================================================

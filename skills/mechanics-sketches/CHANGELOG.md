@@ -21,8 +21,38 @@
   change events, `.msketch` files (format 2) with repair of old files
 - `to_python` / `from_python` / `run_script`: lossless sketch <-> script round trip
 - `examples/gallery.py`: all elements on one sheet
+- `internal_force_diagram` (Schnittgroessenverlauf): N/Q/M diagram over an axis A -> B
+  from a value expression, positive below a left-to-right axis, hatched / solid /
+  arrows (stress distribution) fill, circled signs per area, end and extremum value
+  labels, axis with arrowhead; one field per call, fields side by side show jumps
+- `examples/gallery_context.py`: second sheet, the 1.5 elements in twelve small scenes
+- Form labels in English and German for every parameter (`ParamSpec.label`,
+  `label_de`, `label_for(language)`), so the editor need not show raw names such as
+  `cx` or `angle_deg`
+- New parameters with neutral defaults: `moment`: `radius`; `moment_arrow` /
+  `moment_arrow_pull`: `arrow_length`; `distributed_load`: `label_start`,
+  `label_end` (q0/q1 of a trapezoid); `damper`: `cylinder`; `break_line`: `size`,
+  `double`, `gap`; `stress_element`: labels for the negative faces
+  (`label_sigma_x_neg`, ...); `rigid_corner`: `joint`
+
+### Changed
+- `mpl_render`: `text.usetex` is set only inside its own `rc_context`; importing
+  the package no longer switches LaTeX on for the user's own matplotlib figures.
+  Without a `latex` executable (or if LaTeX fails) it falls back to mathtext
+  (`usetex=None`, default); `usetex=True/False` forces one. Output with LaTeX is
+  unchanged. The serif font default stays global (the editor's label typesetting
+  relies on it).
+- Elements new in 1.5 reworked after review: labels beside the symbol, aligned away
+  from it (no overlap at large absolute `fontsize`, no jump on rotation), also for
+  the label parameters new in 1.5 of supports, hinge, beam and truss; `damper`
+  cylinder in proportion to its length; `normal_force_hinge` slimmer sleeve;
+  `break_line` kink relative to the length (was tiny at small and huge at large
+  scale_factor), double break line; `center_line` thin with a longer dash;
+  `rigid_corner` closes the joint of the two members; `cut_forces` heads as `moment`
 
 ### Fixed
+- `cut_forces` with `face="negative"`: the moment was drawn with the wrong sense
+  (mirroring reversed it twice); Q and M labels no longer overlap there
 - `linestyle="--"`, `":"`, `"-."` were drawn solid (now normalised to the names)
 - `force` / `force_pull`: `arrow_length` was not stored, so editing reset it
 - `shear_distributed_load` crashed for an all-zero distribution

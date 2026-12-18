@@ -1,0 +1,32 @@
+{
+"default": [
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "dashed",
+"lw": 0.675,
+"type": "line",
+"x": [
+0.0,
+0.0
+],
+"y": [
+0.0,
+-90.0
+]
+},
+{
+"color": "black",
+"fontsize": 13.5,
+"ha": "left",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$S$",
+"type": "text",
+"va": "center",
+"x": 4.05,
+"y": -45.0
+}
+]
+}

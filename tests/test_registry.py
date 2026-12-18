@@ -198,3 +198,18 @@ def test_catalogue_is_json_and_compact():
     index = registry.catalogue(summary_only=True)
     assert "params" not in index["elements"][0]
     assert len(text) > len(json.dumps(index))
+
+
+@pytest.mark.parametrize("c_type", COMPONENTS + PRIMITIVES)
+def test_every_parameter_has_form_labels(c_type):
+    """English and German form labels: present, short, not the raw name of a long parameter."""
+    spec = registry.get_spec(c_type)
+    for p in spec.params:
+        for text in (p.label, p.label_de):
+            assert text and len(text) <= 40, (c_type, p.name, text)
+        if "_" in p.name:                       # e.g. angle_deg, scale_factor: needs a real label
+            assert p.label != p.name and p.label_de != p.name, (c_type, p.name)
+        assert p.label_for("de") == p.label_de and p.label_for("en") == p.label
+        d = p.to_dict(compact=False)
+        assert d["label"] == p.label and d["label_de"] == p.label_de
+    assert "label" not in spec.to_dict()["params"][0]          # compact catalogue stays small
