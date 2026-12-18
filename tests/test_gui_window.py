@@ -741,27 +741,26 @@ def test_large_sketch_select_all_and_delete_stay_fast(win):
 
 
 def test_property_rows_use_readable_labels_and_keep_the_raw_name(win, monkeypatch):
-    """Rows were labelled with the raw names (cx, angle_deg). Where the registry offers
-    ParamSpec.label_for(lang), the row shows that label; the raw name - which the code panel and
-    agents use - stays in the tooltip. Without label_for the raw name stays the label."""
+    """Rows were labelled with the raw names (cx, angle_deg). The row shows ParamSpec.label_for(lang)
+    in the interface language; the raw name - which the code panel and agents use - stays in the
+    tooltip. A registry without label_for (older element code) keeps the raw name as the label."""
+    from MechanicsSketches import registry
     from MechanicsSketches.registry import ParamSpec
     from MechanicsSketches.gui import i18n
     win.place_at("force", 0, 0)
     process()
     panel = win.properties
-    assert panel._labels["angle_deg"].text() == "angle_deg"
-    labels = {"angle_deg": ("Angle", "Winkel")}
-    monkeypatch.setattr(ParamSpec, "label_for",
-                        lambda self, lang: labels.get(self.name, (None, None))[lang == "de"],
-                        raising=False)
-    win.core.set_selection([])
-    win.core.set_selection(win.document.ids())
-    process()
-    assert panel._labels["angle_deg"].text() == "Angle"
+    p = registry.get_spec("force").param("angle_deg")
+    assert panel._labels["angle_deg"].text() == p.label_for("en") != "angle_deg"
     assert panel._labels["angle_deg"].toolTip().startswith("angle_deg: ")
-    assert panel._labels["cx"].text() == "cx"                  # no label: the raw name
+
+    def reselect():
+        win.core.set_selection([])
+        win.core.set_selection(win.document.ids())
+        process()
     monkeypatch.setattr(i18n, "_language", "de")
-    win.core.set_selection([])
-    win.core.set_selection(win.document.ids())
-    process()
-    assert panel._labels["angle_deg"].text() == "Winkel"
+    reselect()
+    assert panel._labels["angle_deg"].text() == p.label_for("de")
+    monkeypatch.delattr(ParamSpec, "label_for")
+    reselect()
+    assert panel._labels["angle_deg"].text() == "angle_deg"
