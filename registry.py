@@ -33,6 +33,7 @@ Example:
 """
 
 import copy
+import dataclasses
 import difflib
 import inspect
 import math
@@ -123,7 +124,9 @@ class ParamSpec:
             ``length``, ``annotation``, ``fontsize``, ``offset``, ``color``,
             ``style``, ``layer``, ``count``, ``shape`` or "".
         group: Property-form section, one of :data:`GROUPS`.
-        label: Short human label (defaults to the name).
+        label: Short English label for a property form, e.g. "Angle (°)"
+            (every parameter has one; see :data:`PARAM_LABELS`).
+        label_de: Short German label in textbook terms, e.g. "Winkel (°)".
         arg: Name of the ``make_*`` argument when it differs from ``name``
             (primitives: ``lw`` -> ``linewidth``, ``l`` -> ``layer`` ...).
     """
@@ -144,6 +147,17 @@ class ParamSpec:
     group: str = "Geometry"
     label: str = ""
     arg: str = ""
+    label_de: str = ""
+
+    def label_for(self, language="en"):
+        """The form label in ``language`` ("de" or "en"); the name if none is set.
+
+        Example:
+            >>> get_spec("force").param("angle_deg").label_for("de")
+            'Richtung (°)'
+        """
+        text = self.label_de if language == "de" else self.label
+        return text or self.label or self.name
 
     def to_dict(self, compact=True):
         """JSON-serialisable description; ``compact`` omits empty fields and editor-only keys.
@@ -168,6 +182,7 @@ class ParamSpec:
             d["max"] = self.max
         if not compact:
             d.update(role=self.role, group=self.group, label=self.label or self.name,
+                     label_de=self.label_de or self.label or self.name,
                      step=self.step, arg=self.arg or self.name)
         return d
 
@@ -1242,6 +1257,211 @@ _primitive("text", "Text", "Text", "Text at (x, y); '$...$' parts are typeset as
                  choices=("auto", "mpl_latex", "mpl_mathtext", "typst", "qt"),
                  doc="Text engine; None = editor default ('auto': LaTeX if '$' in the text).")],
            anchors=(("x", "y"),), rotation=("rotation",))
+
+
+# =============================================================================
+# Form labels (English / German)
+# =============================================================================
+
+#: Short form labels (English, German) by parameter name; German in the terms of
+#: German mechanics textbooks. :data:`PARAM_LABEL_OVERRIDES` refines them per element.
+PARAM_LABELS = {
+    "cx": ("x", "x"), "cy": ("y", "y"),
+    "ax": ("A: x", "A: x"), "ay": ("A: y", "A: y"), "bx": ("B: x", "B: x"), "by": ("B: y", "B: y"),
+    "x0": ("Start x", "Anfang x"), "y0": ("Start y", "Anfang y"),
+    "x1": ("End x", "Ende x"), "y1": ("End y", "Ende y"),
+    "x": ("Centre x", "Mittelpunkt x"), "y": ("Centre y", "Mittelpunkt y"),
+    "angle_deg": ("Angle (°)", "Winkel (°)"),
+    "scale_factor": ("Symbol size", "Symbolgröße"),
+    "length": ("Length", "Länge"),
+    "annotation": ("Label", "Beschriftung"),
+    "fontsize_scale": ("Label size (factor)", "Schriftgröße (Faktor)"),
+    "fontsize": ("Label size", "Schriftgröße"),
+    "offsetx": ("Label offset x", "Beschriftung verschieben x"),
+    "offsety": ("Label offset y", "Beschriftung verschieben y"),
+    "rotate_annotation": ("Label rotation (°)", "Beschriftung drehen (°)"),
+    "color": ("Colour", "Farbe"),
+    "linewidth_scale": ("Line width (factor)", "Linienstärke (Faktor)"),
+    "facecolor": ("Fill colour", "Füllfarbe"),
+    "linestyle": ("Line style", "Linienart"),
+    "hatching": ("Hatching", "Schraffur"),
+    "tip_at_surface": ("Tip on surface", "Spitze an Oberfläche"),
+    "lw": ("Line width", "Linienstärke"), "l": ("Layer", "Ebene"),
+    "edgecolor": ("Line colour", "Linienfarbe"),
+    "height": ("Height", "Höhe"), "width": ("Width", "Breite"),
+    "radius": ("Radius", "Radius"),
+    "theta1": ("Start angle (°)", "Anfangswinkel (°)"), "theta2": ("End angle (°)", "Endwinkel (°)"),
+    "beam_height": ("Beam height", "Balkenhöhe"),
+    "style": ("Style", "Darstellung"),
+    "side": ("Side", "Seite"),
+    "coils": ("Coils", "Windungen"), "turns": ("Turns", "Windungen"),
+    "fibre": ("Dashed fibre", "Gestrichelte Faser"),
+    "amplitude": ("Amplitude", "Amplitude"),
+    "size": ("Size", "Größe"),
+    "arrow_length": ("Arrow length", "Pfeillänge"),
+    "inward": ("Inward", "Nach innen"),
+    "distribution": ("Load profile q(t)", "Lastverlauf q(t)"),
+    "show_distribution_line": ("Load line", "Lastlinie"),
+    "n_arrows": ("Number of arrows", "Anzahl Pfeile"),
+    "r_i": ("Bore radius", "Bohrungsradius"), "r_a": ("Pitch radius", "Teilkreisradius"),
+    "b": ("Width b", "Breite b"),
+    "tooth_fraction": ("Tooth height (fraction)", "Zahnhöhe (Anteil)"),
+    "helper_line_1_length": ("Extension line A", "Maßhilfslinie A"),
+    "helper_line_2_length": ("Extension line B", "Maßhilfslinie B"),
+    "angle": ("Rotation (°)", "Drehung (°)"),
+    "points": ("Points", "Punkte"),
+    "abs_length": ("Wall length (absolute)", "Wandlänge (absolut)"),
+    "up": ("Hatching above", "Schraffur oben"),
+    "ground": ("Ground at", "Boden bei"),
+    "spring_length": ("Spring length", "Federlänge"),
+    "com_marker": ("Centre-of-mass marker", "Schwerpunktsymbol"),
+    "deflection": ("Deflection f(t)", "Durchbiegung f(t)"),
+    "centerline": ("Deflected axis", "Biegelinie"),
+    "undeformed": ("Undeformed beam", "Unverformter Balken"),
+    "corner_angle": ("Corner angle (°)", "Eckwinkel (°)"),
+    "heads": ("Arrow heads", "Pfeilspitzen"),
+    "head_scale": ("Head size", "Spitzengröße"),
+    "sense": ("Sense of rotation", "Drehsinn"),
+    "n": ("Number of arrows", "Anzahl Pfeile"),
+    "face": ("Cut face", "Schnittufer"),
+    "n_label": ("Normal force label", "Beschriftung Normalkraft"),
+    "q_label": ("Shear force label", "Beschriftung Querkraft"),
+    "m_label": ("Moment label", "Beschriftung Moment"),
+    "z_down": ("z downward", "z nach unten"),
+    "cut_line": ("Cut line", "Schnittlinie"),
+    "sigma_x": ("Normal stress x", "Normalspannung x"),
+    "sigma_y": ("Normal stress y", "Normalspannung y"),
+    "tau": ("Shear stress", "Schubspannung"),
+    "label_sigma_x": ("σx label", "Beschriftung σx"),
+    "label_sigma_y": ("σy label", "Beschriftung σy"),
+    "label_tau": ("τ label", "Beschriftung τ"),
+    "label_sigma_x_neg": ("σx label, left face", "Beschriftung σx, linkes Ufer"),
+    "label_sigma_y_neg": ("σy label, bottom face", "Beschriftung σy, unteres Ufer"),
+    "label_tau_neg": ("τ label, bottom face", "Beschriftung τ, unteres Ufer"),
+    "values": ("Values f(t)", "Werte f(t)"),
+    "scale": ("Ordinate scale", "Ordinatenmaßstab"),
+    "fill": ("Fill", "Füllung"),
+    "spacing": ("Hatch spacing", "Schraffurabstand"),
+    "signs": ("Signs + / −", "Vorzeichen + / −"),
+    "baseline": ("Axis", "Bezugsachse"),
+    "label_start": ("Value label at start", "Wert am Anfang"),
+    "label_end": ("Value label at end", "Wert am Ende"),
+    "label_extremum": ("Value label at extremum", "Wert am Extremum"),
+    "lead": ("Lead length", "Anschlusslänge"),
+    "linewidth": ("Line width (absolute)", "Linienstärke (absolut)"),
+    "layer": ("Layer", "Ebene"),
+    "r0": ("Start radius", "Anfangsradius"), "dr": ("Radius growth per turn", "Radiuszuwachs je Windung"),
+    "n_teeth": ("Number of teeth", "Zähnezahl"),
+    "axle": ("Axle", "Achse"), "mount": ("Mount", "Aufhängung"),
+    "shape": ("Shape", "Form"),
+    "h": ("Height h", "Höhe h"),
+    "t": ("Web / wall thickness t", "Steg-/Wanddicke t"),
+    "tf": ("Flange thickness", "Flanschdicke"),
+    "centroid": ("Centroid", "Schwerpunkt"),
+    "centroid_label": ("Centroid label", "Beschriftung Schwerpunkt"),
+    "centroid_axes": ("Centroid axes", "Schwerachsen"),
+    "ax1": ("Axis 1 label", "Achse 1 Beschriftung"), "ax2": ("Axis 2 label", "Achse 2 Beschriftung"),
+    "ax3": ("Axis 3 label", "Achse 3 Beschriftung"),
+    "last_axis_out_of_image": ("Axis 3 out of the plane", "Achse 3 aus der Ebene"),
+    "abs_length_ax1": ("Axis 1 length", "Länge Achse 1"),
+    "abs_length_ax2": ("Axis 2 length", "Länge Achse 2"),
+    "thickness": ("Thickness", "Dicke"),
+    "arrow": ("Arrow heads", "Pfeilspitzen"),
+    "waves": ("Waves", "Wellen"), "curvature": ("Curvature", "Krümmung"),
+    "filled": ("Filled", "Gefüllt"),
+    "overhang": ("Overhang", "Überstand"),
+    "r": ("Radius", "Radius"), "rx": ("Semi-axis x", "Halbachse x"), "ry": ("Semi-axis y", "Halbachse y"),
+    "text": ("Text", "Text"),
+    "ha": ("Horizontal alignment", "Horizontale Ausrichtung"),
+    "va": ("Vertical alignment", "Vertikale Ausrichtung"),
+    "rotation": ("Rotation (°)", "Drehung (°)"),
+    "render_mode": ("Text engine", "Textsatz"),
+    "cylinder": ("Cylinder length (fraction)", "Zylinderlänge (Anteil)"),
+    "double": ("Double line", "Doppellinie"),
+    "gap": ("Gap", "Abstand"),
+}
+PARAM_LABELS.update({f"offset_ax{i}_{c}": (f"Axis {i} label offset {c}",
+                                           f"Achse {i} Beschriftung verschieben {c}")
+                     for i in (1, 2, 3) for c in ("x", "y")})
+
+_DIRECTION = ("Direction (°)", "Richtung (°)")
+_AXIS_DIR = ("Beam axis (°)", "Balkenachse (°)")
+#: Labels of single parameters of single elements where the generic one would mislead.
+PARAM_LABEL_OVERRIDES = {
+    ("fixed_support", "length"): ("Wall length (factor)", "Wandlänge (Faktor)"),
+    ("arrow", "length"): ("Shaft length", "Schaftlänge"),
+    ("distributed_load", "length"): ("Loaded length", "Belastete Länge"),
+    ("shear_distributed_load", "length"): ("Loaded length", "Belastete Länge"),
+    ("dimension_arrow", "length"): ("Dimension", "Maß"),
+    ("arrow", "angle_deg"): _DIRECTION, ("force", "angle_deg"): _DIRECTION,
+    ("force_pull", "angle_deg"): _DIRECTION, ("moment_arrow", "angle_deg"): _DIRECTION,
+    ("moment_arrow_pull", "angle_deg"): _DIRECTION,
+    ("shear_hinge", "angle_deg"): _AXIS_DIR, ("normal_force_hinge", "angle_deg"): _AXIS_DIR,
+    ("cut_forces", "angle_deg"): _AXIS_DIR,
+    ("rigid_corner", "angle_deg"): ("First member (°)", "Erster Stab (°)"),
+    ("right_angle_marker", "angle_deg"): ("First leg (°)", "Erster Schenkel (°)"),
+    ("torsion_spring", "angle_deg"): ("Start direction (°)", "Anfangsrichtung (°)"),
+    ("pulley", "angle_deg"): ("Mount direction (°)", "Richtung Aufhängung (°)"),
+    ("moment", "radius"): ("Arc radius", "Bogenradius"),
+    ("angle_arc", "radius"): ("Arc radius", "Bogenradius"),
+    ("curved_beam", "radius"): ("Axis radius", "Radius der Achse"),
+    ("rigid_corner", "size"): ("Triangle size", "Dreiecksgröße"),
+    ("stress_element", "size"): ("Edge length", "Kantenlänge"),
+    ("break_line", "size"): ("Kink size (fraction)", "Knickgröße (Anteil)"),
+    ("break_line", "gap"): ("Gap of double line", "Abstand der Doppellinie"),
+    ("leader_line", "style"): ("Line shape", "Linienform"),
+    ("wall_hatching", "side"): ("Material side", "Materialseite"),
+    ("internal_force_diagram", "side"): ("Positive side", "Positive Seite"),
+    ("internal_force_diagram", "annotation"): ("Diagram name", "Name des Verlaufs"),
+    ("internal_force_diagram", "offsetx"): ("Name offset x", "Name verschieben x"),
+    ("internal_force_diagram", "offsety"): ("Name offset y", "Name verschieben y"),
+    ("internal_force_diagram", "rotate_annotation"): ("Name rotation (°)", "Name drehen (°)"),
+    ("internal_force_diagram", "label_start"): ("Value label at A", "Wert bei A"),
+    ("internal_force_diagram", "label_end"): ("Value label at B", "Wert bei B"),
+    ("gear_cut", "b"): ("Gear width", "Zahnradbreite"),
+    ("cross_section", "b"): ("Width b / diameter", "Breite b / Durchmesser"),
+    ("force_normal", "inward"): ("Into the plane", "In die Ebene hinein"),
+    ("pressure", "inward"): ("Arrows inward", "Pfeile nach innen"),
+    ("damper", "width"): ("Cylinder width", "Zylinderbreite"),
+    ("spring", "width"): ("Spring width", "Federbreite"),
+    ("mass", "width"): ("Block width", "Blockbreite"), ("mass", "height"): ("Block height", "Blockhöhe"),
+    ("beam", "height"): ("Beam height", "Balkenhöhe"),
+    ("curved_beam", "height"): ("Beam height", "Balkenhöhe"),
+    ("deflected_beam", "height"): ("Beam height", "Balkenhöhe"),
+    ("deflected_beam", "amplitude"): ("Deflection scale", "Maßstab der Durchbiegung"),
+    ("leader_line", "amplitude"): ("Wave amplitude", "Wellenamplitude"),
+    ("leader_line", "x0"): ("Point x", "Punkt x"), ("leader_line", "y0"): ("Point y", "Punkt y"),
+    ("leader_line", "x1"): ("Label end x", "Ende x"), ("leader_line", "y1"): ("Label end y", "Ende y"),
+    ("rectangle", "x0"): ("Corner 1 x", "Ecke 1 x"), ("rectangle", "y0"): ("Corner 1 y", "Ecke 1 y"),
+    ("rectangle", "x1"): ("Corner 2 x", "Ecke 2 x"), ("rectangle", "y1"): ("Corner 2 y", "Ecke 2 y"),
+    ("text", "x"): ("x", "x"), ("text", "y"): ("y", "y"),
+    ("text", "fontsize"): ("Text size", "Schriftgröße"), ("text", "color"): ("Colour", "Farbe"),
+    ("arc", "width"): ("Width (2 × radius)", "Breite (2 × Radius)"),
+    ("arc", "height"): ("Height (2 × radius)", "Höhe (2 × Radius)"),
+    ("spring_support", "coils"): ("Coils", "Windungen"),
+    ("pendulum_support", "ground"): ("Ground at", "Boden bei"),
+    ("ground_hatching", "length"): ("Length", "Länge"),
+}
+
+
+def _apply_labels():
+    """Give every ParamSpec its English and German form label (fails on a missing one)."""
+    missing = []
+    for name in list(_SPECS):
+        spec = _SPECS[name]
+        params = []
+        for p in spec.params:
+            en, de = PARAM_LABEL_OVERRIDES.get((name, p.name)) or PARAM_LABELS.get(p.name, ("", ""))
+            if not (p.label or en) or not (p.label_de or de):
+                missing.append(f"{name}.{p.name}")
+            params.append(dataclasses.replace(p, label=p.label or en, label_de=p.label_de or de))
+        _SPECS[name] = dataclasses.replace(spec, params=tuple(params), _index={})
+    if missing:
+        raise RuntimeError(f"registry: no form label (en/de) for {', '.join(missing)}; add them "
+                           f"to PARAM_LABELS or PARAM_LABEL_OVERRIDES")
+
+
+_apply_labels()
 
 
 # =============================================================================
