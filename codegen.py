@@ -490,7 +490,9 @@ def run_script(document, code, author="script", label="Run script", filename="<s
     Ids of objects that survive (the dict carrying the id is still in the
     result) are preserved, unchanged objects keep their identity, components
     whose ``c_params`` were edited directly are regenerated, new objects get
-    new ids. On any error nothing changes.
+    new ids. Components the script created or changed must have valid
+    parameters (``registry.validate_params``), as for ``update`` operations.
+    On any error nothing changes.
 
     This is ordinary ``exec`` of trusted code, NOT a sandbox.
 
@@ -542,5 +544,53 @@ def run_script(document, code, author="script", label="Run script", filename="<s
         # line up with the current ones (same order of types) take over their
         # ids, so unchanged objects stay unchanged and selections survive.
         _carry_ids(result["objects"], document.objects())
+    _check_components(result["objects"], document, filename, code)
     return document.apply([{"op": "replace", "sketch": result}], label=label, author=author,
                           expect_revision=expect_revision)
+
+
+def _check_components(objects, document, filename, code=""):
+    """Raise ScriptError if a component the script created or whose c_params it
+    changed has invalid parameters (as an ``update`` operation would refuse
+    them, e.g. a negative scale_factor). Components the script left as they
+    were are not checked: an old file may hold values the checks would refuse.
+    The error names the first source line that calls the element's add_/make_
+    function with the offending parameter, if there is one."""
+    problems = []
+
+    def walk(objs):
+        for o in objs:
+            if not isinstance(o, dict):
+                continue
+            if _registry.object_kind(o) == "component":
+                oid = o.get("id")
+                old = document.get(oid) if oid and document.has(oid) else None
+                if (old is None or old.get("c_type") != o.get("c_type")
+                        or old.get("c_params") != o.get("c_params")):
+                    try:
+                        _registry.validate_params(o["c_type"], o.get("c_params") or {}, partial=True)
+                    except ValueError as exc:
+                        problems.append((o, str(exc)))
+            elif o.get("type") == "group":
+                walk(o.get("objects") or [])
+
+    walk(objects)
+    if not problems:
+        return
+    obj, first = problems[0]
+    lineno, line = None, ""
+    try:
+        spec = _registry.get_spec(obj["c_type"])
+        names = [n for n in (spec.add_name, spec.make_name) if n]
+        bad = [p.name for p in spec.params if re.search(rf"\b{re.escape(p.name)}\b", first)]
+        for k, text in enumerate(code.splitlines(), 1):
+            if any(f"{n}(" in text for n in names) and any(f"{b}=" in text for b in bad):
+                lineno, line = k, text.strip()
+                break
+    except KeyError:
+        pass
+    texts = [f"{o.get('name') or o['c_type']}: {msg}" for o, msg in problems[:3]]
+    more = f"\n(and {len(problems) - 3} more)" if len(problems) > 3 else ""
+    where = f", line {lineno}" if lineno else ""
+    raise ScriptError(f"{filename}{where}: invalid parameters, nothing was changed:\n"
+                      + "\n".join(texts) + more, lineno=lineno, line=line, error="ValueError")

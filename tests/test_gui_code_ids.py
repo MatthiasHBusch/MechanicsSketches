@@ -54,6 +54,28 @@ def test_inserted_object_gets_a_new_id_others_keep_theirs():
     assert doc.get(ev.added[0])["c_type"] == "hinge"
 
 
+def test_invalid_parameters_of_new_or_changed_components_are_refused():
+    import pytest
+    from MechanicsSketches.codegen import ScriptError
+    doc, b, a, f, g = _doc()
+    rev = doc.revision
+    code = "x = 1\nadd_force(sketch, cx=0, cy=0, scale_factor=-3)\n"
+    with pytest.raises(ScriptError) as info:
+        run_script(doc, code)
+    assert info.value.lineno == 2 and "scale_factor" in str(info.value) and "line 2" in str(info.value)
+    assert doc.revision == rev
+    with pytest.raises(ScriptError, match="scale_factor"):           # changed through doc.update? no:
+        run_script(doc, f"sketch['objects'][2]['c_params']['scale_factor'] = 0\n")   # edited directly
+    assert doc.revision == rev
+    # an object that already holds an out-of-range value and is not touched is not checked
+    doc._undo.clear()
+    obj = doc.get(f)
+    bad = dict(obj, c_params=dict(obj["c_params"], scale_factor=-1))
+    doc.replace({"name": "Balken", "objects": [doc.get(b), doc.get(g), bad]})
+    run_script(doc, "add_hinge(sketch, cx=1, cy=1)\n")
+    assert len(doc.ids()) == 4
+
+
 def test_removed_object_is_reported_removed():
     doc, b, a, f, g = _doc()
     code = "\n".join(line for line in to_python(doc).splitlines()

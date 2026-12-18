@@ -222,7 +222,11 @@ class CodePanel(QWidget):
                 self.editor.setExtraSelections([sel])
                 self.editor.setTextCursor(cur)
                 self.editor.centerCursor()
-        self.win.show_status(message.splitlines()[0], error=True)
+        lines = [s.strip(" -") for s in message.splitlines() if s.strip()]
+        short = lines[0] if lines else message
+        if short.endswith(":") and len(lines) > 1:        # "...: invalid parameters:" + the problem
+            short = f"{short} {lines[-1]}"
+        self.win.show_status(short, error=True)
 
     def error_line(self):
         """Line number currently highlighted as erroneous, or None (for tests)."""
