@@ -216,15 +216,24 @@ def test_main_thread_invoker():
     inv.serve(stop, poll=0.02)                               # returns when stop is set
 
 
-def test_picture_with_ids_of_a_large_sketch_is_quick():
-    """show_ids compared every tag with every placed tag: 5 s (window frozen) for 3000 objects."""
-    import time
+def test_picture_with_ids_of_a_large_sketch_is_quick(monkeypatch):
+    """show_ids compared every tag with every placed tag (quadratic): 5 s with the window frozen for
+    3000 objects. Count the box comparisons: they must grow linearly."""
+    from PyQt5.QtCore import QRectF
     from MechanicsSketches.document import SketchDocument
+    from MechanicsSketches.gui import overlay
+    calls = [0]
+
+    class CountingRect(QRectF):
+        def intersects(self, other):
+            calls[0] += 1
+            return QRectF.intersects(self, other)
+    monkeypatch.setattr(overlay, "QRectF", CountingRect)
+    n = 1500
     doc = SketchDocument()
-    doc.apply([{"op": "add", "type": "hinge", "params": {"cx": (i % 50) * 12.0, "cy": (i // 50) * 12.0}}
-               for i in range(2000)])
+    doc.apply([{"op": "add", "type": "hinge", "params": {"cx": (i % 50) * 40.0, "cy": (i // 50) * 40.0}}
+               for i in range(n)])
     h = HeadlessHost(doc)
-    t0 = time.monotonic()
-    pic = h.picture(what="sketch", width=2000, show_ids=True)
-    assert time.monotonic() - t0 < 3.0
-    assert pic["width"] == 2000 and len(pic["png"]) > 1000
+    pic = h.picture(what="sketch", width=3000, show_ids=True)
+    assert pic["width"] == 3000 and len(pic["png"]) > 1000
+    assert calls[0] < 40 * n, calls[0]
