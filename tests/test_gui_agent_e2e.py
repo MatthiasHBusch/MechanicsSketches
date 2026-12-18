@@ -244,3 +244,105 @@ def test_headless_host_behind_the_bridge(home):
             proc.kill()
             proc.wait(10)
     assert proc.returncode == 0, proc.stderr.read()
+
+
+def test_leftovers_of_the_first_release(home, tmp_path):
+    """What an agent and the user ran into in QA:
+    * the discovery file named the old file after Save As / Open until the next agent request;
+    * ms_run_script answered created: [[]];
+    * ms_picture() of a view zoomed away from the sketch was blank and said nothing about it;
+    * the editor's own Add steps said "Add Pinned support", the document's "Add pinned_support"."""
+    import json
+    from MechanicsSketches import agent_common as common
+    win = make_window(bridge="real")
+    srv = None
+    try:
+        assert win.bridge is not None and not win.bridge_error, win.bridge_error
+        disc = common.discovery_path()
+        assert json.load(open(disc, encoding="utf-8"))["file"] is None
+        win.document.add("pinned_support", {"cx": 0, "cy": 0, "scale_factor": 13.5})
+        assert win.document.undo_stack_labels()[-1]["label"] == "Add Pinned support"
+        win.dialogs.answers["save_path"] = (str(tmp_path / "Träger.msketch"), "")
+        assert win.save_as()
+        assert json.load(open(disc, encoding="utf-8"))["file"] == str(tmp_path / "Träger.msketch")
+        win.dialogs.answers["ask_save"] = "discard"
+        assert win.new_file()
+        assert json.load(open(disc, encoding="utf-8"))["file"] is None
+
+        srv = StdioMcp()
+        pump(srv.initialize)
+
+        def call(tool, args=None):
+            return answer_json(pump(lambda: srv.call(tool, args or {})))
+
+        a = call("ms_run_script", {"revision": win.document.revision, "label": "Gelenke",
+                                   "code": "for i in range(3):\n    add_hinge(sketch, 30*i, 0)\n"})
+        assert a["done"] and len(a["added"]) == 3 and "created" not in a, a
+        win.view.show_rect((5000, 5000, 5100, 5080))            # the user looks somewhere else
+        a = call("ms_picture", {})
+        assert a["objects_shown"] == 0 and a["objects_total"] == 3, a
+        assert "does not show the whole sketch" in a["message"] and 'what="sketch"' in a["message"]
+        a = call("ms_picture", {"what": "sketch"})
+        assert a["objects_shown"] == 3 and "does not show" not in a["message"]
+    finally:
+        if srv is not None:
+            srv.close()
+        close_window(win)
+
+
+def test_every_tool_at_every_level_against_the_window(home, tmp_path):
+    """QA: the level matrix through the real MCP server, the real bridge and the editor window; the level
+    is switched with the Agent panel's buttons. A refused call changes nothing - sketch, selection, view,
+    marks, notes, files - and says which level it needs."""
+    import json
+    win = make_window(bridge="real")
+    srv = None
+    try:
+        win.document.add("beam", {"ax": 0, "ay": 0, "bx": 100, "by": 0, "scale_factor": 13.5})
+        win.document.add("force", {"cx": 50, "cy": 0, "scale_factor": 13.5})
+        srv = StdioMcp()
+        pump(srv.initialize)
+
+        def call(tool, args=None):
+            return answer_json(pump(lambda: srv.call(tool, args or {})))
+        needs = {"ms_status": "off", "ms_describe": "look", "ms_picture": "look", "ms_catalogue": "look",
+                 "ms_help": "look", "ms_show": "steer", "ms_edit": "edit", "ms_run_script": "edit",
+                 "ms_undo": "edit", "ms_save": "edit", "ms_export": "edit", "ms_open": "edit",
+                 "ms_render": "edit"}
+        out = tmp_path / "out"
+        out.mkdir()
+
+        def args_for(tool):
+            rev = win.document.revision
+            return {"ms_describe": {}, "ms_picture": {"width": 200}, "ms_catalogue": {"names": ["beam"]},
+                    "ms_help": {}, "ms_status": {},
+                    "ms_show": {"select": ["e2"], "view": {"rect": [500, 500, 600, 600]},
+                                "marks": [{"target": "e1", "text": "x"}], "note": "hallo"},
+                    "ms_edit": {"revision": rev, "label": "x", "operations": [{"op": "remove", "ids": ["e2"]}]},
+                    "ms_run_script": {"revision": rev, "label": "x", "code": "add_hinge(sketch, 0, 0)"},
+                    "ms_undo": {}, "ms_save": {"path": str(out / "s.msketch")},
+                    "ms_export": {"path": str(out / "s.pdf")}, "ms_open": {"new": True},
+                    "ms_render": {"script": "sketch = create_sketch('r')\nadd_hinge(sketch, 0, 0)",
+                                  "picture": False, "output": str(out / "r.png")}}[tool]
+
+        def snapshot():
+            return (win.document.revision, list(win.core.selection), [dict(m) for m in win.core.marks],
+                    len(win.core.notes), tuple(round(v, 3) for v in win.view.visible_rect()),
+                    sorted(os.listdir(out)), win.document.dirty)
+        order = ["off", "look", "steer", "edit"]
+        for level in ("off", "look", "steer"):
+            win.agent_panel.level_buttons[level].click()
+            assert win.bridge.level == level
+            for tool, need in needs.items():
+                if order.index(need) <= order.index(level):
+                    continue
+                before = snapshot()
+                a = call(tool, args_for(tool))
+                assert a.get("done") is not True and a.get("refused"), (level, tool, a)
+                assert snapshot() == before, (level, tool)
+        acts = win.bridge.activity()
+        assert acts and all(e["outcome"] == "refused" for e in acts if e["tool"] not in ("status",)), acts
+    finally:
+        if srv is not None:
+            srv.close()
+        close_window(win)

@@ -33,8 +33,13 @@ COLOR_NAMES = ["black", "white", "gray", "dimgray", "darkgray", "lightgray", "re
                "brown", "#e8e8e8", "#cc0000"]
 LINESTYLES = ["solid", "dashed", "dotted", "dashdot"]
 
+def _pow(a, b):
+    # in floats: "9**9**9" overflows at once instead of computing a huge integer for minutes
+    return math.pow(float(a), float(b))
+
+
 _BIN = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
-        ast.Div: operator.truediv, ast.Pow: operator.pow}
+        ast.Div: operator.truediv, ast.Pow: _pow}
 _NAMES = {"pi": math.pi, "e": math.e, "tau": math.tau}
 
 
@@ -76,11 +81,18 @@ def parse_number(text, integer=False):
         if isinstance(node, ast.Name) and node.id in _NAMES:
             return _NAMES[node.id]
         raise ValueError(f"not a number: {text.strip()!r}")
+    if len(t) > 200:
+        raise ValueError("too long for a number")
     try:
         v = ev(ast.parse(t, mode="eval"))
-    except (SyntaxError, ZeroDivisionError, OverflowError, TypeError):
+    except (SyntaxError, ZeroDivisionError, OverflowError, TypeError, ValueError, RecursionError,
+            MemoryError):
         raise ValueError(f"not a number: {text.strip()!r}") from None
-    if not math.isfinite(v):
+    try:
+        finite = math.isfinite(v)
+    except OverflowError:                 # an integer too large for a float
+        finite = False
+    if not finite:
         raise ValueError("the number must be finite")
     if integer:
         if float(v) != int(v):

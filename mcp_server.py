@@ -68,8 +68,11 @@ result.
 
 Conventions: coordinates in sketch units with x to the right and y UP; angles in degrees, counter-clockwise; a \
 good scale is S = 30 (a beam 6*S..12*S long, supports and forces with scale_factor S, dimensions 2.8*S below the \
-beam with scale_factor 0.5*S and fontsize_scale 2). Labels take LaTeX ($F_1$, $q_0$). Ids like "e7" stay valid \
-until the object is removed or another file is opened.
+beam with scale_factor 0.5*S and fontsize_scale 2). Forces, moments and distributed loads on a beam take the point \
+ON the beam axis (cy = the beam's y): their arrows end a little above the beam by themselves. scale_factor means \
+different things per element (symbol size for supports and forces, line width for truss members: 0.06*S..0.1*S, \
+hinges 0.3*S..0.4*S): read ms_catalogue(names=[...]) before using an element type for the first time. Labels take \
+LaTeX ($F_1$, $q_0$). Ids like "e7" stay valid until the object is removed or another file is opened.
 
 Every change is shown in the window, listed in the editor's Agent panel under your name, and is one undo step \
 "Agent: <label>" that the user can undo; ms_undo takes back only your own steps. The user sets in the editor's \
@@ -372,8 +375,9 @@ def _tools():
              "doc.find(type=\"force\"), doc.update(\"e7\", {...}), doc.add(\"hinge\", {...}), doc.get(\"e3\")); "
              "add_*(sketch, ...) calls add objects; render() and save_sketch() calls are ignored. Use it for loops "
              "and computed geometry (trusses, rows of loads); for a few objects ms_edit is clearer. print() output "
-             "comes back (at most 20,000 characters). WARNING: the code runs inside the user's editor process with "
-             "the user's rights; it is NOT a sandbox (it could read, change or delete files). Send only code that "
+             "comes back (at most 20,000 characters). The editor window is frozen while the code runs; a script still "
+             "running after 30 s is stopped (nothing changes). WARNING: the code runs inside the user's editor process "
+             "with the user's rights; it is NOT a sandbox (it could read, change or delete files). Send only code that "
              "does what the user asked. `revision` and `label` as in ms_edit. Example: "
              "\"for i in range(5): add_force(sketch, cx=30*i, cy=0, scale_factor=30, annotation=f'$F_{i+1}$')\"",
              {"code": {"type": "string", "minLength": 1, "maxLength": 200_000, "description": "Python source"},
@@ -825,6 +829,13 @@ class Core:
                 return _error("path must be a .msketch or .json sketch file")
         wait = int(args.get("wait_seconds", 40))
         before = {e["pid"] for e in common.list_editors()}
+        # An editor this server started for the same file that is still starting (its first
+        # call gave up waiting): wait for that one instead of opening a second window.
+        for old, old_path in list(self._started):
+            if (old.poll() is None and old_path == path and old.pid not in before
+                    and not os.path.exists(common.discovery_path(old.pid))):
+                return self._wait_for_editor(old, before - {old.pid}, wait, None,
+                                             note="An editor started before is still starting; waited for it. ")
         argv, env = common.editor_command(path)
         logs = os.path.join(app_data_dir(), "logs")
         os.makedirs(logs, exist_ok=True)
@@ -846,8 +857,11 @@ class Core:
                 kw["creationflags"] = 0x00000200                # the job does not allow breakaway
                 proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log_file, stderr=log_file, cwd=cwd,
                                         env=env, close_fds=True, **kw)
-        self._started.append(proc)
+        self._started.append((proc, path))
         log.info("started the editor: pid %d, %s", proc.pid, subprocess.list2cmdline(argv))
+        return self._wait_for_editor(proc, before, wait, log_path)
+
+    def _wait_for_editor(self, proc, before, wait, log_path, note=""):
         deadline = time.monotonic() + wait
         while time.monotonic() < deadline:
             new = [e for e in common.list_editors(clean=False) if e["pid"] not in before]
@@ -857,18 +871,19 @@ class Core:
                 data = reply.data if isinstance(reply, Answer) else dict(reply)
                 data["started"] = True
                 data["editor"] = mine[0]["pid"]
-                data["message"] = (f"Started the editor (pid {mine[0]['pid']}); it is ready. "
+                data["message"] = (f"{note}Started the editor (pid {mine[0]['pid']}); it is ready. "
                                    + str(data.get("message") or ""))
                 return Answer(data)
             code = proc.poll()
             if code is not None and not new:
-                return _error(f"the editor exited at once with code {code}. Its output: {_tail(log_path)}",
-                              log=log_path)
+                return _error(f"the editor exited at once with code {code}. Its output: "
+                              f"{_tail(log_path) if log_path else '(see its log in the logs folder)'}", log=log_path)
             time.sleep(0.25)
         return Answer({"done": False, "started": True, "editor_pid": proc.pid, "log": log_path,
                        "message": f"Started the editor (pid {proc.pid}), but it was not ready for agents within "
-                                  f"{wait} s. It may still be starting (ms_status shows it when it is), or this "
-                                  f"copy has no agent support. Its output so far: {_tail(log_path) or '(none)'}"})
+                                  f"{wait} s. It may still be starting: call ms_start_editor again with the same "
+                                  f"path to wait for it (no second window is opened), or check ms_status. "
+                                  f"Its output so far: {(_tail(log_path) if log_path else '') or '(none)'}"})
 
     def _t_render(self, args):
         script, file, output = args.get("script"), args.get("file"), args.get("output")
@@ -977,8 +992,15 @@ WORKFLOW = """\
   forces with `scale_factor` S; moments with 0.7*S and `fontsize_scale` 1.4; dimension arrows
   (`dimension_arrow_pp`) 2.8*S below the beam with `scale_factor` 0.5*S and `fontsize_scale` 2 (a second row at
   4.5*S); a coordinate system at the lower left. Space forces at least 3*S apart.
-- A uniform load on a beam: `distributed_load` with `cx`, `cy` = middle of the span on the top of the beam
-  (0.4*S above the axis), `length` = the span, `distribution` -0.5 (negative: arrows towards the beam).
+- Loads on a beam: `force`, `moment` and `distributed_load` take their point ON the beam axis (`cy` = the
+  beam's y); with `tip_at_surface` false (the default) the arrow tips stop 0.5*scale_factor short of that point,
+  just above a beam drawn with the same scale_factor. Do not put them on the beam's top edge: they would float.
+- A uniform load on a beam: `distributed_load` with `cx` = middle of the span, `cy` = the beam axis, `length` =
+  the span, `distribution` -0.5 (negative: arrows towards the beam).
+- `scale_factor` is the symbol size for most elements, but the line width for a truss member (`truss`,
+  0.06*S..0.1*S) and the size of a hinge circle (0.3*S..0.4*S). Read `ms_catalogue(names=[...])` first.
+- A support's label sits left of the support; for the right-hand support of a beam, `offsetx` = 3.3*S moves it
+  to the right.
 - Labels are LaTeX: `"annotation": "$F_1$"`, `"$q_0$"`, `"$M_A$"`. A label that collides with a symbol moves with
   `offsetx`/`offsety` (sketch units).
 - Ids (`"e7"`) are stable while the object exists; they are never reused. Children of a component (the lines of a
@@ -1041,18 +1063,20 @@ name the new object `"@b"`:
 ```json
 [{"op": "add", "type": "beam", "params": {"ax": 0, "ay": 0, "bx": 240, "by": 0, "scale_factor": 30}},
  {"op": "add", "type": "pinned_support", "params": {"cx": 0, "cy": 0, "scale_factor": 30, "annotation": "$A$"}},
- {"op": "add", "type": "roller_support", "params": {"cx": 240, "cy": 0, "scale_factor": 30, "annotation": "$B$"}},
- {"op": "add", "type": "distributed_load", "params": {"cx": 120, "cy": 12, "length": 240, "scale_factor": 30,
+ {"op": "add", "type": "roller_support", "params": {"cx": 240, "cy": 0, "scale_factor": 30, "annotation": "$B$",
+                                                     "offsetx": 100}},
+ {"op": "add", "type": "distributed_load", "params": {"cx": 120, "cy": 0, "length": 240, "scale_factor": 30,
                                                        "distribution": -0.5, "annotation": "$q_0$"}},
  {"op": "add", "type": "dimension_arrow_pp", "params": {"ax": 0, "ay": -84, "bx": 240, "by": -84,
                                                          "scale_factor": 15, "fontsize_scale": 2, "annotation": "$l$"}}]
 ```
 
-The distributed load is placed by the middle of its span (`cx`, `cy`) and its `length`; `cy` = 12 is the top
-of a beam with `scale_factor` 30 (beam height 0.8*S); `distribution` -0.5 draws a uniform load with the arrows
-pointing towards the beam (positive values point away from it; a list or a formula in t gives a varying load).
-A label that collides with a symbol (here B next to the roller) moves with `offsetx`/`offsety`; check the
-picture after every edit. `ms_catalogue(names=[...])` lists every parameter of a type with its unit.
+The distributed load is placed by the middle of its span (`cx`, `cy`) and its `length`; `cy` = 0 is the beam
+axis - the arrows stop by themselves just above the beam (`tip_at_surface` false), as a force's arrow does; a load
+on the beam's top edge (`cy` = 12) would float 15 units above it. `distribution` -0.5 draws a uniform load with the
+arrows pointing towards the beam (positive values point away from it; a list or a formula in t gives a varying
+load). A label that collides with a symbol moves with `offsetx`/`offsety` (here B, which would sit left of the
+roller, on the beam); check the picture after every edit. `ms_catalogue(names=[...])` lists every parameter of a type with its unit.
 
 **Errors.** A stale `revision` answers `conflict: true` with the current revision and the steps made since:
 read again (`ms_describe`) and resend with the new revision. A failing batch answers `problems: [{index, op,
@@ -1077,6 +1101,9 @@ SCRIPTING = """\
 On success the result replaces the sketch as ONE undo step "Agent: <label>": objects that survive keep their ids,
 untouched objects stay identical, new objects get new ids. On any error nothing changes and the answer gives the
 line. `render(...)` and `save_sketch(...)` calls are ignored. `print()` output comes back in `output`.
+
+The code runs on the editor window's thread: the user's window does not react until it ends. Keep scripts short;
+one still running after 30 s is stopped (an endless loop) and changes nothing. Never wait or sleep in a script.
 
 ```python
 S = 30
@@ -1144,11 +1171,12 @@ def read_resource(uri):
 
 # ===================================================================================== MCP wiring
 def _client_name(ctx):
-    """'name version' of the MCP client from a request context (SDK 1.x and 2.x), or None."""
+    """The MCP client's display name (its ``title``, else its ``name``; no version number - the editor
+    shows it to the user) from a request context (SDK 1.x and 2.x), or None."""
     try:
         params = ctx.session.client_params
         info = getattr(params, "client_info", None) or getattr(params, "clientInfo", None)
-        return f"{info.name} {info.version or ''}".strip()
+        return str(getattr(info, "title", None) or info.name).strip() or None
     except Exception:  # noqa: BLE001
         return None
 

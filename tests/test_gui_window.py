@@ -15,10 +15,10 @@ import math
 
 import pytest
 from PyQt5.QtCore import QPointF, Qt
-from PyQt5.QtTest import QTest
 
 from gui_helpers import (FakeBridge, assert_scene_matches, click, close_window, drag,  # noqa: F401
-                         gui_guard, key, make_window, mouse, mouse_px, process, wheel)
+                         gui_guard, key, key_click, make_window, mouse, mouse_px, process,
+                         type_keys, wheel)
 from MechanicsSketches import registry
 from MechanicsSketches.gui import widgets
 from test_codegen import varied_params
@@ -99,6 +99,28 @@ def test_place_every_element_with_its_tool(win, name):
     assert_scene_matches(win.core.scene, doc)
 
 
+def test_distributed_load_is_placed_along_a_span_and_towards_the_beam(win):
+    """One click placed a distributed load 5 units long with a single arrow pointing away from the
+    beam. Now: drag from one end of the span to the other; a click gives 4 symbol sizes; the arrows
+    point towards the beam."""
+    win.set_tool("place:distributed_load")
+    assert "Drag along the span" in win.msg_label.text()
+    drag(win.view, (0, 0), (120, 0))
+    q = win.document.get(win.document.ids()[-1])["c_params"]
+    assert (q["cx"], q["cy"], q["length"], q["angle_deg"]) == (60, 0, 120, 0)
+    assert q["distribution"] == -0.5
+    win.set_tool("place:distributed_load")
+    drag(win.view, (200, 0), (100, 0))              # right to left: the load hangs below the line
+    q = win.document.get(win.document.ids()[-1])["c_params"]
+    assert (q["cx"], q["length"], abs(q["angle_deg"])) == (150, 100, 180)
+    win.set_tool("place:distributed_load")
+    mouse(win.view, "move", 50, 50)
+    click(win.view, 50, 50)
+    q = win.document.get(win.document.ids()[-1])["c_params"]
+    assert (q["cx"], q["cy"], q["length"]) == (50, 50, 4 * SF)
+    assert_scene_matches(win.core.scene, win.document)
+
+
 def test_two_point_element_by_dragging_and_escape(win):
     win.set_tool("place:beam")
     drag(win.view, (0, 0), (200, 0))
@@ -159,8 +181,8 @@ def test_text_tool_focuses_the_text_field(win):
     process()
     ed = win.properties.editor("text")
     assert ed is not None and ed.hasFocus()
-    QTest.keyClicks(ed, "$M_A$")
-    QTest.keyClick(ed, Qt.Key_Return)
+    type_keys(ed, "$M_A$")
+    key_click(ed, Qt.Key_Return)
     t = win.document.get(win.document.ids()[0])
     assert t["text"] == "$M_A$"
 
@@ -177,6 +199,20 @@ def test_place_from_library_double_click_and_drop(win):
 # =============================================================================
 # property forms
 # =============================================================================
+
+def test_number_fields_parse_hostile_input_quickly():
+    """'9**9**9' in a number field computed a 370-million-digit integer: the editor froze for minutes."""
+    import time
+    from MechanicsSketches.gui.widgets import parse_number
+    assert parse_number("1,5") == 1.5 and parse_number("2*13,5") == 27.0
+    assert parse_number("2**10") == 1024 and parse_number("pi/4") == pytest.approx(0.7853981634)
+    for bad in ("9**9**9", "10**400", "9" * 400, "1.000,5", "abc", "", "(-8)**(1/3)",
+                "-" * 150 + "1" + "**2" * 20):
+        t0 = time.monotonic()
+        with pytest.raises(ValueError):
+            parse_number(bad)
+        assert time.monotonic() - t0 < 1.0, bad
+
 
 def _new_value(p, current, varied):
     if p.required and p.kind == "float":
@@ -197,9 +233,9 @@ def _new_value(p, current, varied):
 def _type_into(ed, text):
     ed.setFocus()
     ed.selectAll()
-    QTest.keyClick(ed, Qt.Key_Delete)
-    QTest.keyClicks(ed, text)
-    QTest.keyClick(ed, Qt.Key_Return)
+    key_click(ed, Qt.Key_Delete)
+    type_keys(ed, text)
+    key_click(ed, Qt.Key_Return)
 
 
 def _enter(editor, p, value):
@@ -484,10 +520,10 @@ def test_double_click_selects_inside_a_group(win):
 
 def test_undo_redo_actions_show_labels(win):
     b, f, h = _beam_scene(win)
-    assert win.a_undo.text() == "Undo Add hinge" and win.a_undo.isEnabled()
+    assert win.a_undo.text() == "Undo Add Hinge" and win.a_undo.isEnabled()
     assert not win.a_redo.isEnabled()
     win.a_undo.trigger()
-    assert win.a_redo.text() == "Redo Add hinge"
+    assert win.a_redo.text() == "Redo Add Hinge"
     win.a_redo.trigger()
     assert win.document.has(h)
     hist = win.history.list
@@ -703,3 +739,65 @@ def test_agent_change_during_handle_drag_and_placement(win):
     click(v, 100, 100)
     assert _type_of(win.document.get(win.document.ids()[-1])) == "beam"
     assert_scene_matches(win.core.scene, win.document)
+
+
+def test_large_sketch_select_all_and_delete_stay_fast(win):
+    """With 1000 objects select all took 21 s and deleting them grew quadratically (3000: 47 s / 22 s)."""
+    import time
+    doc = win.document
+    doc.apply([{"op": "add", "type": "hinge" if i % 2 else "line",
+                "params": ({"cx": 10 * i, "cy": 0} if i % 2 else
+                           {"x0": 10 * i, "y0": 0, "x1": 10 * i + 5, "y1": 5})} for i in range(1000)])
+    process()
+    t0 = time.monotonic()
+    win.core.select_all()
+    process()
+    t_select = time.monotonic() - t0
+    assert len(win.tree.selectedItems()) == 1000
+    t0 = time.monotonic()
+    win.delete()
+    process()
+    t_delete = time.monotonic() - t0
+    assert doc.ids() == []
+    assert t_select < 5 and t_delete < 5, (t_select, t_delete)
+
+
+def test_property_rows_use_readable_labels_and_keep_the_raw_name(win, monkeypatch):
+    """Rows were labelled with the raw names (cx, angle_deg). The row shows ParamSpec.label_for(lang)
+    in the interface language; the raw name - which the code panel and agents use - stays in the
+    tooltip. A registry without label_for (older element code) keeps the raw name as the label."""
+    from MechanicsSketches import registry
+    from MechanicsSketches.registry import ParamSpec
+    from MechanicsSketches.gui import i18n
+    win.place_at("force", 0, 0)
+    process()
+    panel = win.properties
+    p = registry.get_spec("force").param("angle_deg")
+    assert panel._labels["angle_deg"].text() == p.label_for("en") != "angle_deg"
+    assert panel._labels["angle_deg"].toolTip().startswith("angle_deg: ")
+
+    def reselect():
+        win.core.set_selection([])
+        win.core.set_selection(win.document.ids())
+        process()
+    monkeypatch.setattr(i18n, "_language", "de")
+    reselect()
+    assert panel._labels["angle_deg"].text() == p.label_for("de")
+    monkeypatch.delattr(ParamSpec, "label_for")
+    reselect()
+    assert panel._labels["angle_deg"].text() == "angle_deg"
+
+
+def test_no_keyboard_shortcut_is_ambiguous(win):
+    """Ctrl+Y sat twice on Redo (QKeySequence.Redo already holds it on Windows): Qt called it
+    ambiguous and Ctrl+Y - as the manual and the Edit menu promise - did nothing."""
+    from collections import defaultdict
+    from PyQt5.QtGui import QKeySequence
+    from PyQt5.QtWidgets import QAction
+    owners = defaultdict(list)
+    for a in win.findChildren(QAction):
+        for ks in a.shortcuts():
+            owners[ks.toString(QKeySequence.PortableText)].append(a.text())
+    assert not {k: v for k, v in owners.items() if len(v) > 1}
+    redo = {ks.toString(QKeySequence.PortableText) for ks in win.a_redo.shortcuts()}
+    assert {"Ctrl+Y", "Ctrl+Shift+Z"} <= redo

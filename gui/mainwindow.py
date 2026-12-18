@@ -132,7 +132,17 @@ class MainWindow(QMainWindow, HostBase):
         a = QAction(tr(text), self)
         if shortcut:
             if isinstance(shortcut, (list, tuple)):
-                a.setShortcuts([QKeySequence(s) for s in shortcut])
+                # a sequence twice on one action is "ambiguous" for Qt and then does nothing:
+                # QKeySequence.Redo already holds Ctrl+Y on Windows, so Ctrl+Y did not redo
+                seqs, seen = [], set()
+                for item in shortcut:
+                    for ks in (QKeySequence.keyBindings(item) if isinstance(item, QKeySequence.StandardKey)
+                               else [QKeySequence(item)]):
+                        text = ks.toString(QKeySequence.PortableText)
+                        if text and text not in seen:
+                            seen.add(text)
+                            seqs.append(ks)
+                a.setShortcuts(seqs)
             else:
                 a.setShortcut(QKeySequence(shortcut))
         if tip:
@@ -788,8 +798,9 @@ class MainWindow(QMainWindow, HostBase):
             return self.import_python(path, ask=False)
         try:
             doc = SketchDocument.load(path)
-        except (OSError, DocumentError, ValueError) as exc:
-            self.dialogs.error(tr("Cannot open file"), f"{path}\n\n{exc}")
+        except (OSError, DocumentError, ValueError, RecursionError) as exc:
+            text = str(exc) if path in str(exc) else f"{path}\n\n{exc}"
+            self.dialogs.error(tr("Cannot open file"), text)
             self.settings.remove_recent(path)
             return False
         self._replace_document(doc)
@@ -871,17 +882,24 @@ class MainWindow(QMainWindow, HostBase):
         """Run a sketch script through codegen.from_python and show the result (unsaved)."""
         if ask and not self.maybe_save():
             return False
+        import tokenize
+        from .code_panel import script_timeout
+        error = None
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            with open(path, encoding="utf-8") as f:
+            with tokenize.open(path) as f:        # BOM and "# -*- coding: ... -*-" as Python reads them
                 code = f.read()
-            sketch = from_python(code, filename=path)
+            sketch = from_python(code, filename=path, timeout=script_timeout(self.settings))
+            doc = SketchDocument(sketch)
         except ScriptError as exc:
-            self.dialogs.error(tr("Script error"), str(exc))
+            error = (tr("Script error"), str(exc))
+        except (OSError, SyntaxError, ValueError) as exc:    # unreadable, undecodable, not a sketch
+            error = (tr("Cannot open file"), f"{path}\n\n{exc}")
+        finally:
+            QApplication.restoreOverrideCursor()
+        if error is not None:
+            self.dialogs.error(*error)
             return False
-        except OSError as exc:
-            self.dialogs.error(tr("Cannot open file"), str(exc))
-            return False
-        doc = SketchDocument(sketch)
         self._replace_document(doc)
         self.settings.set("last_dir", os.path.dirname(os.path.abspath(path)))
         if doc.load_report:
@@ -929,28 +947,32 @@ class MainWindow(QMainWindow, HostBase):
         return None
 
     def offer_recovery(self):
-        """Offer autosaved sketches of crashed editors; returns True if one was opened."""
-        opened = False
-        for path, data in autosave.orphans():
+        """Offer autosaved sketches of crashed editors, newest first; returns True if one was opened.
+
+        A declined sketch is deleted. Once one is opened in this window, the
+        others are kept and offered at the next start (they used to be deleted
+        without being offered, when two editors had crashed).
+        """
+        orphans = sorted(autosave.orphans(), key=lambda pd: str(pd[1].get("time", "")), reverse=True)
+        for path, data in orphans:
             name = data.get("name") or tr("Recovered sketch")
-            if not opened and self.dialogs.ask_yes_no(
+            if not self.dialogs.ask_yes_no(
                     tr("Recover unsaved work"),
-                    tr("The editor was not closed properly. Recover the sketch '%s' from %s?")
-                    % (name, data.get("time", "?"))):
-                doc = SketchDocument(name=name)
-                try:
-                    doc.replace(data.get("sketch") or {"objects": []},
-                                label="Recover unsaved work")
-                    doc.path = data.get("autosave_of")
-                    self._replace_document(doc)
-                    opened = True
-                except (DocumentError, ValueError):
-                    pass
+                    tr("The editor was not closed properly. Recover the sketch '%s' from %s? "
+                       "(No deletes the recovery file.)") % (name, data.get("time", "?"))):
+                _unlink(path)
+                continue
+            doc = SketchDocument(name=name)
             try:
-                os.unlink(path)
-            except OSError:
-                pass
-        return opened
+                doc.replace(data.get("sketch") or {"objects": []}, label="Recover unsaved work")
+            except (DocumentError, ValueError, RecursionError) as exc:
+                self.dialogs.error(tr("Recover unsaved work"), f"{path}\n\n{exc}")
+                continue                     # keep the file: it may help to recover by hand
+            doc.path = data.get("autosave_of")
+            self._replace_document(doc)
+            _unlink(path)
+            return True
+        return False
 
     def show_manual(self):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1018,6 +1040,13 @@ class MainWindow(QMainWindow, HostBase):
     def _note_shown(self, note):
         self.show_status(tr("Agent: %s") % note["text"].splitlines()[0])
         self.dock_agent.show()
+
+def _unlink(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
 
 def _safe_name(name):
     import re

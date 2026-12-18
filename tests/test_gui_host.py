@@ -41,11 +41,11 @@ def test_state(host):
     st = host.state()
     assert set(st) == STATE_KEYS
     assert st["name"] == "Balken" and st["n_objects"] == 3 and st["tool"] == "select"
-    assert st["undo"] == "Add pinned_support" and st["redo"] is None   # SketchDocument.add's label
+    assert st["undo"] == "Add Pinned support" and st["redo"] is None   # display name, as in the editor
     v = st["view"]
     assert v["x0"] < 0 < 200 < v["x1"] and v["pixels_per_unit"] > 0
     host.document.undo()
-    assert host.state()["redo"] == "Add pinned_support"
+    assert host.state()["redo"] == "Add Pinned support"
 
 
 def test_window_tool_names():
@@ -214,3 +214,26 @@ def test_main_thread_invoker():
     stop = threading.Event()
     threading.Timer(0.2, stop.set).start()
     inv.serve(stop, poll=0.02)                               # returns when stop is set
+
+
+def test_picture_with_ids_of_a_large_sketch_is_quick(monkeypatch):
+    """show_ids compared every tag with every placed tag (quadratic): 5 s with the window frozen for
+    3000 objects. Count the box comparisons: they must grow linearly."""
+    from PyQt5.QtCore import QRectF
+    from MechanicsSketches.document import SketchDocument
+    from MechanicsSketches.gui import overlay
+    calls = [0]
+
+    class CountingRect(QRectF):
+        def intersects(self, other):
+            calls[0] += 1
+            return QRectF.intersects(self, other)
+    monkeypatch.setattr(overlay, "QRectF", CountingRect)
+    n = 1500
+    doc = SketchDocument()
+    doc.apply([{"op": "add", "type": "hinge", "params": {"cx": (i % 50) * 40.0, "cy": (i // 50) * 40.0}}
+               for i in range(n)])
+    h = HeadlessHost(doc)
+    pic = h.picture(what="sketch", width=3000, show_ids=True)
+    assert pic["width"] == 3000 and len(pic["png"]) > 1000
+    assert calls[0] < 40 * n, calls[0]

@@ -278,6 +278,32 @@ def test_run_script_error_changes_nothing():
         run_script(doc, "pass", expect_revision=rev + 7)
 
 
+def test_run_script_endless_loop_is_stopped_by_the_time_limit():
+    """The editor runs scripts on its window's thread: an endless loop froze it for good."""
+    import time
+    doc = SketchDocument()
+    doc.add("hinge")
+    rev = doc.revision
+    t0 = time.monotonic()
+    with pytest.raises(ScriptError, match="longer than 0.5 s") as exc:
+        run_script(doc, "add_hinge(sketch, 5, 5)\nwhile True:\n    pass\n", timeout=0.5)
+    assert time.monotonic() - t0 < 5
+    assert exc.value.error == "Timeout" and exc.value.lineno in (2, 3)
+    assert doc.revision == rev and doc.ids() == ["e1"]
+    # "except Exception" in the script does not swallow it
+    code = "while True:\n    try:\n        sum(range(1000))\n    except Exception:\n        pass\n"
+    with pytest.raises(ScriptError, match="longer than"):
+        run_script(doc, code, timeout=0.5)
+    with pytest.raises(ScriptError, match="longer than"):
+        from_python("sketch = create_sketch('x')\nwhile 1: pass\n", timeout=0.5)
+    # a script that ends in time works, and nothing fires later in this thread
+    r = run_script(doc, "add_hinge(sketch, 1, 1)", timeout=0.5)
+    assert r.event is not None
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 1.5:
+        sum(range(1000))
+
+
 def test_run_script_noop_creates_no_undo_step():
     doc = SketchDocument()
     doc.add("hinge")

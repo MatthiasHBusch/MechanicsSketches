@@ -70,7 +70,7 @@ def test_stdio_session_with_an_editor(tmp_path):
             st = answer_json(server.call("ms_status"))
             ed = st["editors"][0]
             assert ed["editor"] == os.getpid() and ed["objects"][0][1] == "beam"
-            wait_for(lambda: [a["name"] for a in bridge.connected_agents()] == ["pytest-stdio 1.0"],
+            wait_for(lambda: [a["name"] for a in bridge.connected_agents()] == ["pytest-stdio"],
                      what="the agent's name")
             wrong = answer_json(server.call("ms_catalogue", {"names": ["line_load"]}))
             assert "distributed_load" in wrong["message"]                # the error suggests the right name
@@ -80,7 +80,7 @@ def test_stdio_session_with_an_editor(tmp_path):
                                         "operations": [
                 {"op": "add", "type": "pinned_support", "params": {"cx": 0, "cy": 0, "scale_factor": 30}},
                 {"op": "add", "type": "roller_support", "params": {"cx": 180, "cy": 0, "scale_factor": 30}},
-                {"op": "add", "type": "distributed_load", "params": {"cx": 90, "cy": 12, "length": 180,
+                {"op": "add", "type": "distributed_load", "params": {"cx": 90, "cy": 0, "length": 180,
                                                                     "distribution": -0.5, "scale_factor": 30,
                                                                     "annotation": "$q_0$"},
                  "ref": "q"},
@@ -194,7 +194,7 @@ def test_start_editor(tmp_path, monkeypatch):
         a = core.call("ms_start_editor", {"wait_seconds": 30})
         assert a.data.get("started") and a.data["done"], a.data
         pid = a.data["editor"]
-        assert pid == core._started[0].pid and a.data["name"] == "Gestartet"
+        assert pid == core._started[0][0].pid and a.data["name"] == "Gestartet"
         assert answer_of(core.call("ms_describe", {}))["name"] == "Gestartet"
         rel = core.call("ms_start_editor", {"path": "relative.msketch"})
         assert rel.error and "absolute" in rel.data["message"]
@@ -203,7 +203,30 @@ def test_start_editor(tmp_path, monkeypatch):
         assert off.data["refused"] and len(core._started) == 1
     finally:
         core.close()
-        for p in core._started:                                    # only the processes started here
+        for p, _path in core._started:                             # only the processes started here
+            p.kill()
+            p.wait(15)
+        home.close()
+
+
+def test_start_editor_twice_while_it_is_still_starting(tmp_path, monkeypatch):
+    """The first call gave up waiting (a slow machine); the second call opened a second window
+    instead of waiting for the first."""
+    home = Home(tmp_path / "home")
+    core = mcp_server.Core()
+    try:
+        helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_helper_editor.py")
+        monkeypatch.setattr(common, "editor_command", lambda path=None: (
+            [sys.executable, helper, "Langsam", "--delay", "8", "--seconds", "60"], child_env()))
+        first = core.call("ms_start_editor", {"wait_seconds": 5})
+        assert not first.data["done"] and "call ms_start_editor again" in first.data["message"], first.data
+        second = core.call("ms_start_editor", {"wait_seconds": 60})
+        assert second.data["done"] and second.data["name"] == "Langsam", second.data
+        assert len(core._started) == 1 and second.data["editor"] == core._started[0][0].pid
+        assert "still starting" in second.data["message"]
+    finally:
+        core.close()
+        for p, _path in core._started:
             p.kill()
             p.wait(15)
         home.close()

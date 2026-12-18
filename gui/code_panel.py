@@ -59,6 +59,15 @@ class PythonHighlighter(QSyntaxHighlighter):
                 self.setFormat(m.capturedStart(), m.capturedLength(), f)
 
 
+def script_timeout(settings):
+    """Seconds a script of the code panel or a Python import may run (setting, default 30)."""
+    try:
+        value = float(settings.get("script_timeout_seconds") or 30)
+    except (TypeError, ValueError):
+        value = 30.0
+    return value if value > 0 else 30.0
+
+
 class CodePanel(QWidget):
     """The Code dock widget; see the module docstring."""
 
@@ -187,18 +196,27 @@ class CodePanel(QWidget):
         self.refresh(force=True)
 
     def apply(self):
-        """Run the code against the document (one undo step). Returns True on success."""
+        """Run the code against the document (one undo step). Returns True on success.
+
+        The script runs on the window's thread; it is stopped after the
+        setting ``script_timeout_seconds`` (default 30 s), so an endless loop
+        cannot freeze the editor for good.
+        """
+        from PyQt5.QtWidgets import QApplication
         code = self.text()
         self._clear_error()
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             result = run_script(self.core.document, code, author="user", label="Apply code",
-                                filename="<code panel>")
+                                filename="<code panel>", timeout=script_timeout(self.win.settings))
         except ScriptError as exc:
             self._show_error(str(exc), exc.lineno)
             return False
         except (DocumentError, ValueError) as exc:
             self._show_error(str(exc), None)
             return False
+        finally:
+            QApplication.restoreOverrideCursor()
         self._edited = False
         self.banner.setVisible(False)
         self.refresh(force=True)

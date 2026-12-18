@@ -247,6 +247,87 @@ def test_load_rejects_non_sketch(tmp_path):
         SketchDocument.load(str(p))
 
 
+def test_load_accepts_a_byte_order_mark(tmp_path):
+    doc, b, a, f = beam_doc()
+    text = json.dumps(doc.to_sketch())
+    p = tmp_path / "bom.msketch"
+    p.write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))      # e.g. saved by Notepad/PowerShell
+    assert SketchDocument.load(str(p)).ids() == [b, a, f]
+    p.write_bytes(b"\xff\xfe{")                               # UTF-16 garbage: a clear refusal
+    with pytest.raises(DocumentError, match="not a sketch file"):
+        SketchDocument.load(str(p))
+
+
+def test_load_replaces_parameter_values_an_element_cannot_draw(tmp_path):
+    """A text where a number belongs crashed the code panel (and the editor); a negative
+    scale_factor loaded silently and drew with Qt pen warnings. Such values are replaced
+    by the defaults and listed in the load report; valid values stay untouched."""
+    doc, b, a, f = beam_doc()
+    sk = doc.to_sketch()
+    sk["objects"][2]["c_params"]["scale_factor"] = "big"
+    sk["objects"][2]["c_params"]["angle_deg"] = float("nan")
+    sk["objects"][1]["c_params"]["scale_factor"] = -13.5
+    sk["objects"][0]["c_params"]["ax"] = "zero"                  # required: kept, reported
+    p = tmp_path / "bad_values.msketch"
+    p.write_text(json.dumps(sk), encoding="utf-8")
+    doc2 = SketchDocument.load(str(p))
+    report = "\n".join(doc2.load_report)
+    assert "scale_factor: expected a number" in report and "scale_factor: -13.5" in report
+    assert "angle_deg" in report and "ax" in report, report
+    force = doc2.get(f)["c_params"]
+    assert force["scale_factor"] == 1.0 and force["angle_deg"] == 0.0
+    assert force["annotation"] == "$F$" and force["cx"] == 5 * S       # untouched
+    assert doc2.get(a)["c_params"]["scale_factor"] == 1.0
+    assert doc2.get(f)["objects"]                                     # regenerated
+    from MechanicsSketches.codegen import to_python
+    code = to_python(doc2)                                            # used to raise TypeError
+    assert "add_force(" in code
+
+
+def test_load_drops_primitives_without_usable_geometry(tmp_path):
+    sk = base.create_sketch("prims")
+    sk["objects"] += [base.make_line(0, 0, 10, 10),
+                      {"type": "line", "x0": 0, "y0": 0, "x1": 1, "y1": 1},   # not the stored form
+                      {"type": "circle", "x": 0, "y": 0},                      # no radius
+                      dict(base.make_circle(5, 5, 2), lw="thick"),
+                      {"type": "spline", "pts": [[0, 0]]}]                     # unknown: kept
+    p = tmp_path / "prims.json"
+    p.write_text(json.dumps(sk), encoding="utf-8")
+    doc = SketchDocument.load(str(p))
+    types = [o["type"] for o in doc.objects()]
+    assert types == ["line", "circle", "spline"], types
+    report = "\n".join(doc.load_report)
+    assert "dropped a line" in report and "dropped a circle" in report and "lw" in report
+    assert doc.objects()[1]["lw"] == 1.0
+    assert doc.bounds() is not None
+
+
+def test_load_refuses_groups_nested_too_deeply(tmp_path):
+    from MechanicsSketches.document import MAX_NESTING
+    def nested(depth):
+        root = cur = {"type": "group", "name": "g0", "objects": []}
+        for i in range(1, depth):
+            nxt = {"type": "group", "name": f"g{i}", "objects": []}
+            cur["objects"].append(nxt)
+            cur = nxt
+        cur["objects"].append(base.make_line(0, 0, 10, 10))
+        return {"format": 2, "name": "deep", "objects": [root]}
+    p = tmp_path / "deep.msketch"
+    p.write_text(json.dumps(nested(MAX_NESTING)), encoding="utf-8")
+    doc = SketchDocument.load(str(p))
+    assert doc.bounds() == (0, 0, 10, 10) or doc.bounds() is not None
+    from MechanicsSketches.codegen import to_python
+    assert "make_line" in to_python(doc)
+    p.write_text(json.dumps(nested(MAX_NESTING + 1)), encoding="utf-8")
+    with pytest.raises(DocumentError, match="nested"):
+        SketchDocument.load(str(p))
+    n = 5000                                                          # deeper than json's own limit
+    p.write_text('{"objects": [' + '{"type": "group", "objects": [' * n + "]}" * n + "]}",
+                 encoding="utf-8")
+    with pytest.raises(DocumentError, match="nested"):
+        SketchDocument.load(str(p))
+
+
 def test_queries_find_describe_bounds():
     doc, b, a, f = beam_doc()
     assert doc.find(type="force") == [f]
@@ -284,3 +365,68 @@ def test_invalid_author_and_op_keys():
         doc.add("hinge", author="robot")
     with pytest.raises(OperationError, match="unknown key"):
         doc.apply({"op": "move", "ids": ["e1"], "dz": 1})
+
+
+def test_move_equals_regenerating_every_element():
+    """move translates components instead of regenerating them (speed); the result must be what
+    regenerating from the moved anchors gives, name included, for every element type."""
+    import copy as _copy
+    from test_registry import sample_params
+    doc = SketchDocument()
+    originals = {}
+    for c_type in registry.element_names(kind="component"):
+        spec = registry.get_spec(c_type)
+        params = dict(sample_params(spec), scale_factor=13.5)
+        if "annotation" in spec.param_names:
+            params["annotation"] = "$F$"
+        oid = doc.add(c_type, params)
+        originals[oid] = _copy.deepcopy(doc.get(oid))
+    g = doc.group(list(originals)[:3], name="G")
+    doc.move(doc.ids(), 37.25, -12.5)
+
+    def norm(o):
+        return json.loads(json.dumps(o), parse_float=lambda s: round(float(s), 6))
+    for oid, before in originals.items():
+        expected = registry.translate_component(before, 37.25, -12.5)
+        got = doc.get(oid)
+        assert norm(got["objects"]) == norm(expected["objects"]), before["c_type"]
+        assert norm(got["c_params"]) == norm(expected["c_params"]), before["c_type"]
+        assert got["name"] == expected["name"], before["c_type"]
+    assert doc.parent_of(list(originals)[0]) == g
+    doc.undo()
+    for oid, before in originals.items():
+        assert doc.get(oid)["c_params"] == before["c_params"] and doc.get(oid)["name"] == before["name"]
+
+
+def test_queries_and_batches_do_not_walk_the_tree_per_object(monkeypatch):
+    """get/has/parent_of walked the whole tree per call and remove re-walked after every removal:
+    selecting 3000 objects in the editor took 47 s, deleting them 22 s."""
+    from MechanicsSketches import document as docmod
+    doc = SketchDocument()
+    doc.apply([{"op": "add", "type": "hinge", "params": {"cx": i, "cy": 0}} for i in range(300)])
+    ids = doc.ids()
+    g = doc.group(ids[:10], name="G")
+    walks = []
+    real_walk = docmod._walk
+
+    def counting_walk(objects, parent=None, path=()):
+        if parent is None and not path:
+            walks.append(1)
+        return real_walk(objects, parent, path)
+    monkeypatch.setattr(docmod, "_walk", counting_walk)
+    for i in ids:
+        assert doc.has(i) and doc.get(i)["id"] == i
+        doc.parent_of(i)
+    assert len(walks) <= 2, len(walks)
+    del walks[:]
+    doc.move(doc.ids(), 5, 0)
+    doc.remove(doc.ids())
+    assert len(walks) <= 12, len(walks)          # a few per batch, not one per object
+    assert doc.ids() == []
+    doc.undo()
+    assert doc.parent_of(ids[0]) == g and len(doc.ids()) == 291
+    # removing a group and then one of its children is still refused (as before)
+    with pytest.raises(OperationError):
+        doc.remove([g, ids[0]])
+    doc.remove([ids[0], g])            # the child first, then its group: fine
+    assert not doc.has(g) and not doc.has(ids[0])

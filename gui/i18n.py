@@ -116,8 +116,14 @@ GERMAN = {
     "Agents get no answer.": "Agenten erhalten keine Antwort.",
     "Agents may read the sketch and get pictures.": "Agenten dürfen die Skizze lesen und Bilder abrufen.",
     "Also select, zoom, mark and leave notes.": "Zusätzlich auswählen, zoomen, markieren, Hinweise geben.",
-    "Also change, save and export the sketch (always undoable).":
-        "Zusätzlich die Skizze ändern, speichern, exportieren (immer rückgängig zu machen).",
+    "Also change the sketch (each change can be undone), save, export and open files, and run "
+    "Python scripts in the editor with your rights - not a sandbox.":
+        "Zusätzlich die Skizze ändern (jede Änderung lässt sich rückgängig machen), Dateien speichern, "
+        "exportieren und öffnen und Python-Skripte im Editor mit Ihren Rechten ausführen - keine "
+        "abgeschottete Umgebung.",
+    "done": "erledigt", "refused": "abgelehnt", "error": "Fehler",
+    "Internal error: %s - the editor goes on; details in %s. Save your work.":
+        "Interner Fehler: %s - der Editor läuft weiter; Einzelheiten in %s. Bitte speichern Sie Ihre Arbeit.",
     "Agents are not available in this installation: %s":
         "Agenten sind in dieser Installation nicht verfügbar: %s",
     "No agent connected.": "Kein Agent verbunden.", "Agent connected: %s": "Agent verbunden: %s",
@@ -135,8 +141,10 @@ GERMAN = {
     "Export failed": "Export fehlgeschlagen", "Exported to %s": "Exportiert nach %s",
     "Saved %s": "Gespeichert: %s", "Script error": "Fehler im Skript",
     "Recover unsaved work": "Ungespeicherte Arbeit wiederherstellen",
-    "The editor was not closed properly. Recover the sketch '%s' from %s?":
-        "Der Editor wurde nicht ordnungsgemäß beendet. Skizze '%s' vom %s wiederherstellen?",
+    "The editor was not closed properly. Recover the sketch '%s' from %s? "
+    "(No deletes the recovery file.)":
+        "Der Editor wurde nicht ordnungsgemäß beendet. Skizze '%s' vom %s wiederherstellen? "
+        "(Nein löscht die Wiederherstellungsdatei.)",
     "Rotate": "Drehen", "Angle in degrees (counter-clockwise):": "Winkel in Grad (gegen den Uhrzeigersinn):",
     "Grid spacing in sketch units:": "Rasterweite in Skizzeneinheiten:",
     "Language changes take effect after a restart.": "Die Sprache wird nach einem Neustart umgestellt.",
@@ -144,6 +152,8 @@ GERMAN = {
     "Free parameters of the sketch (name and value):": "Freie Parameter der Skizze (Name und Wert):",
     "Add": "Hinzufügen", "Remove": "Entfernen", "Value": "Wert",
     "Click to place %s. Esc: back to Select.": "Klicken, um %s zu platzieren. Esc: zurück zu Auswählen.",
+    "Drag along the span to place %s (or click). Esc: back to Select.":
+        "Entlang der Spannweite ziehen, um %s zu platzieren (oder klicken). Esc: zurück zu Auswählen.",
     "Click start point and end point (or drag) of %s. Shift: 15° steps.":
         "Anfangs- und Endpunkt von %s klicken (oder ziehen). Umschalt: 15°-Schritte.",
     "Click the points of %s; double-click or Enter finishes, Backspace removes the last point.":

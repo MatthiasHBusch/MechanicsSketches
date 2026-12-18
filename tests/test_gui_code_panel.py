@@ -4,7 +4,6 @@ applied as ONE undo step that keeps the ids of unchanged objects; errors are
 shown with their line and change nothing; Revert; Ctrl+Enter."""
 import pytest
 from PyQt5.QtCore import Qt
-from PyQt5.QtTest import QTest
 
 from gui_helpers import assert_scene_matches, close_window, gui_guard, make_window, process  # noqa: F401
 
@@ -94,6 +93,8 @@ def test_revert_and_external_change_while_editing(win):
 
 
 def test_ctrl_enter_applies(win):
+    # a QShortcut only fires through QtTest's key events (the installer's runtime has no QtTest)
+    QTest = pytest.importorskip("PyQt5.QtTest").QTest
     code = win.code
     code.set_code("from MechanicsSketches import *\nsketch = create_sketch('k')\n"
                   "add_force(sketch, cx=1, cy=2)\n")
@@ -102,6 +103,22 @@ def test_ctrl_enter_applies(win):
     process()
     assert [win.document.get(i)["c_type"] for i in win.document.ids()] == ["force"]
     assert not code.edited
+
+
+def test_endless_loop_is_stopped_and_changes_nothing(win):
+    """The script runs on the window's thread: an endless loop froze the editor for good."""
+    import time
+    win.settings.set("script_timeout_seconds", 0.5)
+    code = win.code
+    win.place_at("beam", 0, 0)
+    before = (win.document.revision, win.document.ids())
+    code.set_code(code.text() + "\nadd_hinge(sketch, cx=0, cy=0)\nwhile True:\n    pass\n")
+    t0 = time.monotonic()
+    assert code.apply() is False
+    assert time.monotonic() - t0 < 10
+    assert (win.document.revision, win.document.ids()) == before
+    assert "longer than 0.5 s" in code.error.text() and code.edited
+    assert code.error_line() is not None
 
 
 def test_hidden_panel_postpones_work(win):

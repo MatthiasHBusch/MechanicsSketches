@@ -70,14 +70,23 @@ def placement_params(spec, settings, anchors):
         params["scale_factor"] = float(settings.get("new_scale_factor") or 13.5)
     if spec.name == "text":
         params["fontsize"] = float(settings.get("new_fontsize") or 20.0)
+    if spec.name in SPAN_ELEMENTS and "length" not in params:
+        # the element default (5 units) gave a sliver with one arrow; a span like a placed beam's
+        params["length"] = 4 * float(settings.get("new_scale_factor") or 13.5)
     if spec.kind == "primitive" and "lw" in names:
         params["lw"] = float(settings.get("new_linewidth") or 1.0)
     params.update(PLACE_OVERRIDES.get(spec.name, {}))
     return params
 
 
-#: Element-specific starting values (beyond PLACE_DEFAULTS).
-PLACE_OVERRIDES = {"arc": {"width": 60.0, "height": 60.0, "theta2": 180.0}}
+#: Element-specific starting values (beyond PLACE_DEFAULTS). A distributed load is placed
+#: pointing towards the beam (the element's default points away from it).
+PLACE_OVERRIDES = {"arc": {"width": 60.0, "height": 60.0, "theta2": 180.0},
+                   "distributed_load": {"distribution": -0.5}}
+
+#: Elements with a span (centre cx, cy; length; angle 0 = horizontal): a drag from one end of the
+#: span to the other sets centre, length and direction; a click places a span of 4 symbol sizes.
+SPAN_ELEMENTS = ("distributed_load", "shear_distributed_load", "ground_hatching")
 
 
 def _size_by_drag(name, params, a, b):
@@ -96,10 +105,14 @@ def _size_by_drag(name, params, a, b):
         params["radius"] = d
         params["theta2"] = params.get("theta1", 0.0) + max(15.0, (math.degrees(
             math.atan2(dy, dx)) - params.get("theta1", 0.0)) % 360.0)
+    elif name in SPAN_ELEMENTS:
+        params["cx"], params["cy"] = a[0] + dx / 2, a[1] + dy / 2
+        params["length"] = d
+        params["angle_deg"] = round(math.degrees(math.atan2(dy, dx)), 9) + 0.0
     return params
 
 
-SIZED_BY_DRAG = {"circle", "ellipse", "arc", "angle_arc"}
+SIZED_BY_DRAG = {"circle", "ellipse", "arc", "angle_arc"} | set(SPAN_ELEMENTS)
 
 
 class Tool:
@@ -527,7 +540,9 @@ class PlaceTool(Tool):
     def activate(self):
         super().activate()
         lbl = label_of(self.spec)
-        if self.mode == "point":
+        if self.mode == "point" and self.element in SPAN_ELEMENTS:
+            msg = tr("Drag along the span to place %s (or click). Esc: back to Select.") % lbl
+        elif self.mode == "point":
             msg = tr("Click to place %s. Esc: back to Select.") % lbl
         elif self.mode == "two_points":
             msg = tr("Click start point and end point (or drag) of %s. Shift: 15° steps.") % lbl

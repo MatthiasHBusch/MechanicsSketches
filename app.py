@@ -16,13 +16,24 @@ Importing ``MechanicsSketches`` as a library switches Qt to "offscreen" (but
 creates no QApplication); ``main`` undoes that before it creates the
 QApplication, so the window appears on the real display. The named mutex
 ``platform_util.EDITOR_MUTEX`` is held while the editor runs.
+
+Errors: the editor logs to ``<data folder>/logs/editor.log`` (a window started
+with ``pythonw.exe`` has no console) and installs :func:`install_error_handler`:
+an exception that escapes a Qt slot or event handler is logged and shown in
+the status bar - without it PyQt5 ends the whole process (``qFatal``) and the
+user loses the unsaved sketch.
 """
 
 import argparse
+import logging
 import os
 import sys
+import traceback
 
 APP_USER_MODEL_ID = "MatthiasHBusch.MechanicsSketches"
+LOG_NAME = "editor.log"
+LOG_MAX_BYTES = 2_000_000
+log = logging.getLogger("MechanicsSketches.editor")
 
 
 def _parse(argv):
@@ -50,6 +61,11 @@ def _matplotlib_home():
         os.environ["MPLCONFIGDIR"] = os.path.join(app_data_dir(), "matplotlib")
 
 
+def _version():
+    from . import __version__
+    return __version__
+
+
 def _set_app_user_model_id():
     """Windows: group the window under the shortcut's icon in the taskbar."""
     if sys.platform != "win32":
@@ -59,6 +75,91 @@ def _set_app_user_model_id():
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
     except (AttributeError, OSError):
         pass
+
+
+def log_path():
+    """``<data folder>/logs/editor.log``."""
+    from .platform_util import app_data_dir
+    return os.path.join(app_data_dir(), "logs", LOG_NAME)
+
+
+def setup_logging():
+    """Log warnings and errors of the editor (and of the agent bridge) to :func:`log_path`.
+
+    The file is shared by all editor windows (lines carry the process id); one
+    that has grown beyond :data:`LOG_MAX_BYTES` is renamed to ``editor.log.1``
+    first. Without a console (``pythonw.exe``) stderr goes there, too. Returns
+    the path, or None if the folder is not writable (the editor runs anyway).
+    """
+    path = log_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.exists(path) and os.path.getsize(path) > LOG_MAX_BYTES:
+            os.replace(path, path + ".1")
+    except OSError:
+        pass                       # another editor has the file open: keep appending
+    try:
+        handler = logging.FileHandler(path, encoding="utf-8", delay=True)
+    except OSError:
+        return None
+    handler.setFormatter(logging.Formatter(
+        "%(asctime)s [%(process)d] %(name)s %(levelname)s %(message)s"))
+    handler.setLevel(logging.INFO)
+    root = logging.getLogger()
+    root.addHandler(handler)
+    if root.level > logging.INFO or root.level == logging.NOTSET:
+        root.setLevel(logging.INFO)
+    if sys.stderr is None:         # pythonw.exe: tracebacks must not vanish
+        try:
+            sys.stderr = open(path, "a", encoding="utf-8", buffering=1)
+        except OSError:
+            pass
+    return path
+
+
+def install_error_handler(status=None):
+    """Keep the editor alive when Python code called by Qt raises.
+
+    PyQt5 ends the process on an exception that escapes a slot or an event
+    handler unless ``sys.excepthook`` is replaced. This hook logs the
+    exception (the same traceback at most 5 times) and hands a one-line
+    message to ``status(text)`` - the status bar of the window, by default.
+
+    Args:
+        status: ``f(text)`` that shows a message, or None for the status bar
+            of the first editor window.
+    """
+    seen = {}
+
+    def show(text):
+        if status is not None:
+            status(text)
+            return
+        from PyQt5.QtWidgets import QApplication
+        from .gui.mainwindow import MainWindow
+        for w in QApplication.topLevelWidgets():
+            if isinstance(w, MainWindow):
+                w.show_status(text, error=True)
+                break
+
+    def hook(exc_type, exc, tb):
+        if issubclass(exc_type, KeyboardInterrupt):
+            sys.__excepthook__(exc_type, exc, tb)
+            return
+        frames = traceback.extract_tb(tb)
+        key = (exc_type.__name__, tuple((f.filename, f.lineno) for f in frames[-6:]))
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] <= 5:
+            log.error("unhandled exception (the editor goes on)", exc_info=(exc_type, exc, tb))
+        try:
+            from .gui.i18n import tr
+            show(tr("Internal error: %s - the editor goes on; details in %s. Save your work.")
+                 % (f"{exc_type.__name__}: {str(exc)[:200]}", log_path()))
+        except Exception:  # noqa: BLE001 - the hook itself must never raise
+            pass
+
+    sys.excepthook = hook
+    return hook
 
 
 class _NoDialogs:
@@ -106,6 +207,9 @@ def main(argv=None):
 
     _real_display()
     _set_app_user_model_id()
+    setup_logging()
+    log.info("editor %s starting (Python %s, %s)", _version(), sys.version.split()[0], sys.executable)
+    install_error_handler()
 
     from PyQt5.QtCore import Qt, QTimer
     from PyQt5.QtGui import QIcon

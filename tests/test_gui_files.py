@@ -269,6 +269,15 @@ def test_python_export_and_import(win, tmp_path):
     err = win.dialogs.messages("error")[-1]
     assert "ZeroDivisionError" in err[2] and "line 3" in err[2]
     assert [doc.get(i)["c_type"] for i in win.document.ids()] == ["beam", "force"]
+    # an endless loop is stopped after the time limit instead of freezing the window
+    win.settings.set("script_timeout_seconds", 0.5)
+    loop = tmp_path / "schleife.py"
+    loop.write_text("# -*- coding: utf-8 -*-\nfrom MechanicsSketches import *\n"
+                    "sketch = create_sketch('Träger')\nwhile True:\n    pass\n", encoding="utf-8-sig")
+    assert win.import_python(str(loop)) is False
+    err = win.dialogs.messages("error")[-1]
+    assert "longer than 0.5 s" in err[2], err
+    assert [doc.get(i)["c_type"] for i in win.document.ids()] == ["beam", "force"]
 
 
 def test_autosave_and_recovery(tmp_path):
@@ -299,6 +308,46 @@ def test_autosave_and_recovery(tmp_path):
         assert not os.path.exists(autosave.autosave_path())
     finally:
         close_window(w)
+
+
+def test_two_crashed_editors_lose_nothing(tmp_path):
+    """Two autosave files of crashed editors: the second was deleted without being offered."""
+    w = make_window()
+    try:
+        files = []
+        for pid, name, when in ((999991, "Erste", "2026-12-18 10:00:00"),
+                                (999992, "Zweite", "2026-12-18 11:00:00")):
+            doc = SketchDocument(name=name)
+            doc.add("hinge", {"cx": 0, "cy": 0})
+            data = {"autosave_of": None, "name": name, "time": when, "pid": pid,
+                    "sketch": doc.to_sketch()}
+            path = os.path.join(autosave.autosave_dir(), f"autosave-{pid}.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            files.append(path)
+        w.dialogs.answers["ask_yes_no"] = [True]
+        assert w.offer_recovery() is True
+        assert w.document.name == "Zweite"                 # the newest first
+        assert not os.path.exists(files[1]) and os.path.exists(files[0])   # kept for the next start
+        w.document._saved_token = w.document._token
+        w.dialogs.answers["ask_yes_no"] = [False]           # declined: deleted
+        assert w.offer_recovery() is False
+        assert not os.path.exists(files[0])
+    finally:
+        close_window(w)
+
+
+def test_settings_of_two_windows_do_not_overwrite_each_other(tmp_path):
+    path = str(tmp_path / "s.json")
+    a, b = Settings(path), Settings(path)
+    a.set("language", "de")
+    b.set("show_grid", False)                  # used to write b's stale "language": "en" back
+    a.add_recent(str(tmp_path / "eins.msketch"))
+    b.add_recent(str(tmp_path / "zwei.msketch"))
+    raw = json.load(open(path, encoding="utf-8"))
+    assert raw["language"] == "de" and raw["show_grid"] is False
+    assert raw["recent_files"] == [str(tmp_path / "zwei.msketch"), str(tmp_path / "eins.msketch")]
+    assert Settings(path).get("language") == "de"
 
 
 def test_settings_and_layout_persist(tmp_path):
