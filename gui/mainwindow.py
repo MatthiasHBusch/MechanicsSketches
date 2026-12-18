@@ -132,7 +132,17 @@ class MainWindow(QMainWindow, HostBase):
         a = QAction(tr(text), self)
         if shortcut:
             if isinstance(shortcut, (list, tuple)):
-                a.setShortcuts([QKeySequence(s) for s in shortcut])
+                # a sequence twice on one action is "ambiguous" for Qt and then does nothing:
+                # QKeySequence.Redo already holds Ctrl+Y on Windows, so Ctrl+Y did not redo
+                seqs, seen = [], set()
+                for item in shortcut:
+                    for ks in (QKeySequence.keyBindings(item) if isinstance(item, QKeySequence.StandardKey)
+                               else [QKeySequence(item)]):
+                        text = ks.toString(QKeySequence.PortableText)
+                        if text and text not in seen:
+                            seen.add(text)
+                            seqs.append(ks)
+                a.setShortcuts(seqs)
             else:
                 a.setShortcut(QKeySequence(shortcut))
         if tip:

@@ -786,3 +786,18 @@ def test_property_rows_use_readable_labels_and_keep_the_raw_name(win, monkeypatc
     monkeypatch.delattr(ParamSpec, "label_for")
     reselect()
     assert panel._labels["angle_deg"].text() == "angle_deg"
+
+
+def test_no_keyboard_shortcut_is_ambiguous(win):
+    """Ctrl+Y sat twice on Redo (QKeySequence.Redo already holds it on Windows): Qt called it
+    ambiguous and Ctrl+Y - as the manual and the Edit menu promise - did nothing."""
+    from collections import defaultdict
+    from PyQt5.QtGui import QKeySequence
+    from PyQt5.QtWidgets import QAction
+    owners = defaultdict(list)
+    for a in win.findChildren(QAction):
+        for ks in a.shortcuts():
+            owners[ks.toString(QKeySequence.PortableText)].append(a.text())
+    assert not {k: v for k, v in owners.items() if len(v) > 1}
+    redo = {ks.toString(QKeySequence.PortableText) for ks in win.a_redo.shortcuts()}
+    assert {"Ctrl+Y", "Ctrl+Shift+Z"} <= redo
