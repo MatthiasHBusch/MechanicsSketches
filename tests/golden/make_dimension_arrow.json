@@ -1,0 +1,241 @@
+{
+"annot": [
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.9,
+"type": "line",
+"x": [
+289.92,
+10.08
+],
+"y": [
+-42.15,
+-42.15
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.9,
+"points": [
+[
+298.92,
+-42.15
+],
+[
+289.92,
+-39.0
+],
+[
+289.92,
+-45.3
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.9,
+"points": [
+[
+1.08,
+-42.15
+],
+[
+10.08,
+-39.0
+],
+[
+10.08,
+-45.3
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.45,
+"type": "line",
+"x": [
+300.0,
+300.0
+],
+"y": [
+-48.45,
+-10.0
+]
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.45,
+"type": "line",
+"x": [
+0.0,
+0.0
+],
+"y": [
+-48.45,
+5.0
+]
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$l$",
+"type": "text",
+"va": "center",
+"x": 150.0,
+"y": -57.9
+}
+],
+"default": [
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+0.06,
+-0.06
+],
+"y": [
+0.675,
+0.675
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.05,
+"points": [
+[
+-0.44,
+0.675
+],
+[
+0.06,
+0.5
+],
+[
+0.06,
+0.85
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.05,
+"points": [
+[
+0.44,
+0.675
+],
+[
+-0.06,
+0.5
+],
+[
+-0.06,
+0.85
+]
+],
+"type": "polygon"
+}
+],
+"vertical": [
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.6,
+"type": "line",
+"x": [
+-8.1,
+-8.1
+],
+"y": [
+-38.28,
+38.28
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.6,
+"points": [
+[
+-8.1,
+-44.28
+],
+[
+-6.0,
+-38.28
+],
+[
+-10.2,
+-38.28
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.6,
+"points": [
+[
+-8.1,
+44.28
+],
+[
+-6.0,
+38.28
+],
+[
+-10.2,
+38.28
+]
+],
+"type": "polygon"
+},
+{
+"color": "black",
+"fontsize": 14.4,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 90.0,
+"text": "$h$",
+"type": "text",
+"va": "center",
+"x": -21.6,
+"y": 1.0
+}
+]
+}

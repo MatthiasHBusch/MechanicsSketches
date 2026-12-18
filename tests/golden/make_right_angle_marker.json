@@ -1,0 +1,61 @@
+{
+"default": [
+{
+"angle": 0.0,
+"edgecolor": "black",
+"height": 1.6,
+"l": 6,
+"linestyle": "solid",
+"lw": 0.03,
+"theta1": 0.0,
+"theta2": 90.0,
+"type": "arc",
+"width": 1.6,
+"x": 0.0,
+"y": 0.0
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 6,
+"linestyle": "solid",
+"lw": 0.03,
+"r": 0.05,
+"type": "circle",
+"x": 0.318198051534,
+"y": 0.318198051534
+}
+],
+"square": [
+{
+"edgecolor": "black",
+"l": 6,
+"linestyle": "solid",
+"lw": 0.9,
+"type": "line",
+"x": [
+24.2894191624,
+16.0394191624
+],
+"y": [
+13.25,
+27.5394191624
+]
+},
+{
+"edgecolor": "black",
+"l": 6,
+"linestyle": "solid",
+"lw": 0.9,
+"type": "line",
+"x": [
+16.0394191624,
+1.75
+],
+"y": [
+27.5394191624,
+19.2894191624
+]
+}
+]
+}

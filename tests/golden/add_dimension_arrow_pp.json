@@ -1,0 +1,167 @@
+{
+"annot": [
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.75,
+"type": "line",
+"x": [
+-3.06,
+46.86
+],
+"y": [
+12.795,
+79.355
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.75,
+"points": [
+[
+-7.56,
+6.795
+],
+[
+-0.96,
+11.22
+],
+[
+-5.16,
+14.37
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.75,
+"points": [
+[
+51.36,
+85.355
+],
+[
+48.96,
+77.78
+],
+[
+44.76,
+80.93
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.375,
+"type": "line",
+"x": [
+-12.3,
+8.0
+],
+"y": [
+9.225,
+-6.0
+]
+},
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.375,
+"type": "line",
+"x": [
+47.7,
+68.0
+],
+"y": [
+89.225,
+74.0
+]
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$a$",
+"type": "text",
+"va": "center",
+"x": 11.4,
+"y": 53.95
+}
+],
+"default": [
+{
+"edgecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+0.56,
+149.44
+],
+"y": [
+-29.325,
+-29.325
+]
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.05,
+"points": [
+[
+0.06,
+-29.325
+],
+[
+0.56,
+-29.5
+],
+[
+0.56,
+-29.15
+]
+],
+"type": "polygon"
+},
+{
+"edgecolor": "black",
+"facecolor": "black",
+"l": 8,
+"linestyle": "solid",
+"lw": 0.05,
+"points": [
+[
+149.94,
+-29.325
+],
+[
+149.44,
+-29.5
+],
+[
+149.44,
+-29.15
+]
+],
+"type": "polygon"
+}
+]
+}

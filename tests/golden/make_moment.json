@@ -1,0 +1,142 @@
+{
+"annot": [
+{
+"angle": 0.0,
+"edgecolor": "black",
+"height": 120.0,
+"l": 8,
+"linestyle": "solid",
+"lw": 1.5,
+"theta1": 10.0,
+"theta2": 90.0,
+"type": "arc",
+"width": 120.0,
+"x": 180.0,
+"y": 0.0
+},
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 9,
+"linestyle": "solid",
+"lw": 1.5,
+"points": [
+[
+241.2,
+0.0
+],
+[
+230.167330121,
+19.3786014808
+],
+[
+244.939446417,
+21.9833241458
+]
+],
+"type": "polygon"
+},
+{
+"color": "black",
+"fontsize": 30.0,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 0.0,
+"text": "$M$",
+"type": "text",
+"va": "center",
+"x": 137.573593129,
+"y": 63.6396103068
+}
+],
+"custom": [
+{
+"angle": 0.0,
+"edgecolor": "black",
+"height": 60.0,
+"l": 8,
+"linestyle": "solid",
+"lw": 0.75,
+"theta1": 145.0,
+"theta2": 225.0,
+"type": "arc",
+"width": 60.0,
+"x": 0.0,
+"y": 0.0
+},
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 9,
+"linestyle": "solid",
+"lw": 0.75,
+"points": [
+[
+-21.6374675043,
+21.6374675043
+],
+[
+-24.5881999199,
+10.885459403
+],
+[
+-30.7318402521,
+15.1872826756
+]
+],
+"type": "polygon"
+},
+{
+"color": "black",
+"fontsize": 20.0,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 20.0,
+"text": "$M_0$",
+"type": "text",
+"va": "center",
+"x": -5.5,
+"y": -40.5
+}
+],
+"default": [
+{
+"angle": 0.0,
+"edgecolor": "black",
+"height": 4.0,
+"l": 8,
+"linestyle": "solid",
+"lw": 0.05,
+"theta1": -35.0,
+"theta2": 45.0,
+"type": "arc",
+"width": 4.0,
+"x": 0.0,
+"y": 0.0
+},
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 9,
+"linestyle": "solid",
+"lw": 0.05,
+"points": [
+[
+1.44249783362,
+-1.44249783362
+],
+[
+1.63921332799,
+-0.725697293531
+],
+[
+2.04878935014,
+-1.01248551171
+]
+],
+"type": "polygon"
+}
+]
+}

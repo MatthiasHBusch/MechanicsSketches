@@ -1,0 +1,50 @@
+{
+"default": [
+{
+"edgecolor": "black",
+"facecolor": "white",
+"l": 5,
+"linestyle": "solid",
+"lw": 1.0,
+"points": [
+[
+0.0,
+0.0
+],
+[
+1.0,
+2.0
+],
+[
+3.0,
+1.0
+]
+],
+"type": "polygon"
+}
+],
+"styled": [
+{
+"edgecolor": "blue",
+"facecolor": "lightgray",
+"l": 5,
+"linestyle": "dashdot",
+"lw": 0.1,
+"points": [
+[
+0.0,
+0.0
+],
+[
+4.0,
+0.0
+],
+[
+4.0,
+1.0
+]
+],
+"type": "polygon"
+}
+]
+}

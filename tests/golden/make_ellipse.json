@@ -1,0 +1,32 @@
+{
+"default": [
+{
+"angle": 0.0,
+"edgecolor": "black",
+"facecolor": "white",
+"l": 5,
+"linestyle": "solid",
+"lw": 1.0,
+"rx": 2.0,
+"ry": 1.0,
+"type": "ellipse",
+"x": 0.0,
+"y": 0.0
+}
+],
+"rotated": [
+{
+"angle": 30.0,
+"edgecolor": "black",
+"facecolor": "none",
+"l": 5,
+"linestyle": "solid",
+"lw": 1.0,
+"rx": 1.0,
+"ry": 0.5,
+"type": "ellipse",
+"x": 3.0,
+"y": -2.0
+}
+]
+}

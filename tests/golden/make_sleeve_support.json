@@ -1,0 +1,246 @@
+{
+"default": [
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+-0.4,
+-0.4
+],
+"y": [
+-1.2,
+1.2
+]
+},
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+-0.4,
+0.59
+],
+"y": [
+0.55,
+0.55
+]
+},
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+-0.4,
+0.59
+],
+"y": [
+-0.55,
+-0.55
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.05,
+"type": "line",
+"x": [
+-0.55,
+-0.55
+],
+"y": [
+-1.2,
+1.2
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.025,
+"type": "line",
+"x": [
+-1.15,
+-0.55
+],
+"y": [
+-0.6,
+-1.2
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.025,
+"type": "line",
+"x": [
+-1.15,
+-0.55
+],
+"y": [
+0.0,
+-0.6
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.025,
+"type": "line",
+"x": [
+-1.15,
+-0.55
+],
+"y": [
+0.6,
+0.0
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.025,
+"type": "line",
+"x": [
+-1.15,
+-0.55
+],
+"y": [
+1.2,
+0.6
+]
+}
+],
+"rot_scaled": [
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 1.5,
+"type": "line",
+"x": [
+64.0,
+136.0
+],
+"y": [
+62.0,
+62.0
+]
+},
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 1.5,
+"type": "line",
+"x": [
+116.5,
+116.5
+],
+"y": [
+62.0,
+32.3
+]
+},
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 1.5,
+"type": "line",
+"x": [
+83.5,
+83.5
+],
+"y": [
+62.0,
+32.3
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 1.5,
+"type": "line",
+"x": [
+64.0,
+136.0
+],
+"y": [
+66.5,
+66.5
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.75,
+"type": "line",
+"x": [
+82.0,
+64.0
+],
+"y": [
+84.5,
+66.5
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.75,
+"type": "line",
+"x": [
+100.0,
+82.0
+],
+"y": [
+84.5,
+66.5
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.75,
+"type": "line",
+"x": [
+118.0,
+100.0
+],
+"y": [
+84.5,
+66.5
+]
+},
+{
+"edgecolor": "black",
+"l": 3,
+"linestyle": "solid",
+"lw": 0.75,
+"type": "line",
+"x": [
+136.0,
+118.0
+],
+"y": [
+84.5,
+66.5
+]
+}
+]
+}

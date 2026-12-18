@@ -1,0 +1,47 @@
+{
+"default": [
+{
+"color": "black",
+"fontsize": 10,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 0,
+"text": "$A$",
+"type": "text",
+"va": "center",
+"x": 1.0,
+"y": 2.0
+}
+],
+"scaled": [
+{
+"color": "black",
+"fontsize": 30.0,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 15,
+"text": "$F$",
+"type": "text",
+"va": "center",
+"x": 10.0,
+"y": 20.0
+}
+],
+"sized": [
+{
+"color": "black",
+"fontsize": 20,
+"ha": "center",
+"l": 10,
+"render_mode": null,
+"rotation": 0,
+"text": "Lager",
+"type": "text",
+"va": "center",
+"x": 0.0,
+"y": 0.0
+}
+]
+}

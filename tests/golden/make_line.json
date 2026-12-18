@@ -1,0 +1,39 @@
+{
+"default": [
+{
+"edgecolor": "black",
+"l": 5,
+"linestyle": "solid",
+"lw": 1.0,
+"type": "line",
+"x": [
+0.0,
+10.0
+],
+"y": [
+0.0,
+5.0
+]
+}
+],
+"styled": [
+{
+"edgecolor": "#cc0000",
+"l": 3,
+"linestyle": [
+6,
+4
+],
+"lw": 2.5,
+"type": "line",
+"x": [
+-3.0,
+7.5
+],
+"y": [
+2.0,
+-1.0
+]
+}
+]
+}
