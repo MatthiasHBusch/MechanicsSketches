@@ -5,11 +5,14 @@
 __pycache__/
 *.pyc
 *.pyo
+.venv/
+venv/
 
 # Editor
 .vscode/
 
-# Build / packaging
+# Build / packaging (installer/build_installer.py: downloads, stage and environments in build/installer/, the Setup
+# in dist/, unless --work-dir or MECHANICSSKETCHES_BUILD_DIR puts them elsewhere)
 dist/
 build/
 *.egg-info/

@@ -1,0 +1,10 @@
+# Text files are stored with LF; the checkout gets the platform's line ending (core.autocrlf).
+* text=auto
+# binary files: never converted
+*.png binary
+*.ico binary
+*.pdf binary
+# Windows-only files keep CRLF in every checkout
+*.iss text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
