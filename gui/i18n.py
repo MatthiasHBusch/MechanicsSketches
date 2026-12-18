@@ -141,8 +141,10 @@ GERMAN = {
     "Export failed": "Export fehlgeschlagen", "Exported to %s": "Exportiert nach %s",
     "Saved %s": "Gespeichert: %s", "Script error": "Fehler im Skript",
     "Recover unsaved work": "Ungespeicherte Arbeit wiederherstellen",
-    "The editor was not closed properly. Recover the sketch '%s' from %s?":
-        "Der Editor wurde nicht ordnungsgemäß beendet. Skizze '%s' vom %s wiederherstellen?",
+    "The editor was not closed properly. Recover the sketch '%s' from %s? "
+    "(No deletes the recovery file.)":
+        "Der Editor wurde nicht ordnungsgemäß beendet. Skizze '%s' vom %s wiederherstellen? "
+        "(Nein löscht die Wiederherstellungsdatei.)",
     "Rotate": "Drehen", "Angle in degrees (counter-clockwise):": "Winkel in Grad (gegen den Uhrzeigersinn):",
     "Grid spacing in sketch units:": "Rasterweite in Skizzeneinheiten:",
     "Language changes take effect after a restart.": "Die Sprache wird nach einem Neustart umgestellt.",

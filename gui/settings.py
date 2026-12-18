@@ -7,6 +7,10 @@ installation keeps everything in one folder the uninstaller knows.
 
 Unknown keys are kept; broken files are replaced by the defaults (a copy of
 the broken file is kept as ``editor_settings.json.bad``).
+
+Several editor windows (processes) share the file: saving writes only the
+keys this window changed and takes the others from the file as it is now, so
+one window does not undo another's changes (language, recent files, ...).
 """
 
 import copy
@@ -49,11 +53,13 @@ class Settings:
     def __init__(self, path=None):
         self.path = path or os.path.join(app_data_dir(), FILE_NAME)
         self.data = copy.deepcopy(DEFAULTS)
+        self._changed = set()        # keys set here and not yet written
         self.load()
 
-    def load(self):
+    def _read(self):
+        """The stored dict, or None if there is no usable file (a broken one is set aside)."""
         if not os.path.exists(self.path):
-            return
+            return None
         try:
             with open(self.path, encoding="utf-8") as f:
                 stored = json.load(f)
@@ -64,12 +70,23 @@ class Settings:
                 os.replace(self.path, self.path + ".bad")
             except OSError:
                 pass
-            return
-        for k, v in stored.items():
+            return None
+        return stored
+
+    def load(self):
+        stored = self._read()
+        for k, v in (stored or {}).items():
             self.data[k] = v
 
     def save(self):
-        """Write the file atomically; failures are ignored (settings are not precious)."""
+        """Write the keys changed here atomically, keeping what other windows stored meanwhile.
+
+        Failures are ignored (settings are not precious).
+        """
+        stored = self._read() or {}
+        for k, v in stored.items():
+            if k not in self._changed:
+                self.data[k] = v
         try:
             folder = os.path.dirname(self.path)
             os.makedirs(folder, exist_ok=True)
@@ -77,6 +94,7 @@ class Settings:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(self.data, f, indent=1)
             os.replace(tmp, self.path)
+            self._changed.clear()
         except OSError:
             pass
 
@@ -87,11 +105,21 @@ class Settings:
 
     def set(self, key, value, save=True):
         self.data[key] = value
+        self._changed.add(key)
         if save:
             self.save()
 
     # ----------------------------------------------------------- recent files
+    def _refresh(self, key):
+        """Take ``key`` from the file (another window may have changed it), unless set here."""
+        if key in self._changed:
+            return
+        stored = self._read() or {}
+        if key in stored:
+            self.data[key] = stored[key]
+
     def recent_files(self):
+        self._refresh("recent_files")
         files = self.data.get("recent_files") or []
         return [f for f in files if isinstance(f, str)]
 

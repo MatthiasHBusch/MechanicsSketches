@@ -937,28 +937,32 @@ class MainWindow(QMainWindow, HostBase):
         return None
 
     def offer_recovery(self):
-        """Offer autosaved sketches of crashed editors; returns True if one was opened."""
-        opened = False
-        for path, data in autosave.orphans():
+        """Offer autosaved sketches of crashed editors, newest first; returns True if one was opened.
+
+        A declined sketch is deleted. Once one is opened in this window, the
+        others are kept and offered at the next start (they used to be deleted
+        without being offered, when two editors had crashed).
+        """
+        orphans = sorted(autosave.orphans(), key=lambda pd: str(pd[1].get("time", "")), reverse=True)
+        for path, data in orphans:
             name = data.get("name") or tr("Recovered sketch")
-            if not opened and self.dialogs.ask_yes_no(
+            if not self.dialogs.ask_yes_no(
                     tr("Recover unsaved work"),
-                    tr("The editor was not closed properly. Recover the sketch '%s' from %s?")
-                    % (name, data.get("time", "?"))):
-                doc = SketchDocument(name=name)
-                try:
-                    doc.replace(data.get("sketch") or {"objects": []},
-                                label="Recover unsaved work")
-                    doc.path = data.get("autosave_of")
-                    self._replace_document(doc)
-                    opened = True
-                except (DocumentError, ValueError):
-                    pass
+                    tr("The editor was not closed properly. Recover the sketch '%s' from %s? "
+                       "(No deletes the recovery file.)") % (name, data.get("time", "?"))):
+                _unlink(path)
+                continue
+            doc = SketchDocument(name=name)
             try:
-                os.unlink(path)
-            except OSError:
-                pass
-        return opened
+                doc.replace(data.get("sketch") or {"objects": []}, label="Recover unsaved work")
+            except (DocumentError, ValueError, RecursionError) as exc:
+                self.dialogs.error(tr("Recover unsaved work"), f"{path}\n\n{exc}")
+                continue                     # keep the file: it may help to recover by hand
+            doc.path = data.get("autosave_of")
+            self._replace_document(doc)
+            _unlink(path)
+            return True
+        return False
 
     def show_manual(self):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1026,6 +1030,13 @@ class MainWindow(QMainWindow, HostBase):
     def _note_shown(self, note):
         self.show_status(tr("Agent: %s") % note["text"].splitlines()[0])
         self.dock_agent.show()
+
+def _unlink(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
 
 def _safe_name(name):
     import re
