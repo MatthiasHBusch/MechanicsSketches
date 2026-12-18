@@ -177,7 +177,9 @@ agent steps marked as such; click a step to go back (or forward) to it.
 An AI agent such as Claude can work in the open window with you: read the sketch, show you things (select,
 zoom, mark, leave a note) and change it - each change one undo step labelled "Agent: ...". The **Agent** panel
 sets how far it may go (off / look / steer / edit), lists what agents did, undoes the last agent step and has
-copy buttons for connecting a client. Marks from an agent are drawn in orange with a small x to dismiss them;
+copy buttons for connecting a client. At **edit** - the level of a new installation - an agent may also save,
+export and open files (a file it overwrites cannot be restored with Undo) and run Python scripts inside the
+editor with your rights; that is not a sandbox. Choose **steer** if an agent should only point at things. Marks from an agent are drawn in orange with a small x to dismiss them;
 they are never exported. Details: [docs_mcp.md](docs_mcp.md).
 
 ## Settings and language

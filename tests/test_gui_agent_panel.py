@@ -3,6 +3,7 @@
 connected agents, activity, Undo of the last agent edit, notes and marks,
 copy buttons, and the status when agents are unavailable or the bridge failed."""
 import pytest
+from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QApplication
 
 from gui_helpers import FakeBridge, close_window, gui_guard, make_window, process  # noqa: F401
@@ -24,6 +25,32 @@ def test_levels(win):
     assert b.level == "look" and p.level_buttons["look"].isChecked()
     b.set_level("off")                       # changed elsewhere: the panel follows
     assert p.level_buttons["off"].isChecked() and not p.level_buttons["look"].isChecked()
+
+
+def test_level_names_are_readable_in_a_narrow_dock_and_edit_warns_about_scripts(win):
+    """In the default 330 px dock the names were clipped to "of", "lool", "stee", "edi", and the edit
+    text said "always undoable" - although edit lets an agent overwrite files and run Python."""
+    p = win.agent_panel
+    win.dock_agent.show()
+    win.dock_agent.raise_()
+    win.resizeDocks([win.dock_agent], [300], Qt.Horizontal)
+    process()
+    for lvl, rb in p.level_buttons.items():
+        assert rb.width() >= rb.sizeHint().width(), (lvl, rb.width(), rb.sizeHint().width())
+        text = p.level_texts[lvl]
+        assert text.isVisible() and text.height() >= text.heightForWidth(text.width()) - 2, lvl
+    edit = p.level_texts["edit"].text()
+    assert "Python" in edit and "not a sandbox" in edit and "always undoable" not in edit
+    assert p.level_buttons["edit"].toolTip() == edit
+
+
+def test_activity_shows_the_time_of_day(win):
+    p, b = win.agent_panel, win.bridge
+    b.entries.append({"time": "2026-12-18 20:49:28", "agent": "claude-code", "tool": "edit",
+                      "summary": "Agent: Balken", "level": "edit", "outcome": "done", "revision": 3})
+    b._emit("activity")
+    it = p.activity.topLevelItem(0)
+    assert it.text(0) == "20:49:28" and it.toolTip(0) == "2026-12-18 20:49:28"
 
 
 def test_agents_activity_and_status_bar(win):

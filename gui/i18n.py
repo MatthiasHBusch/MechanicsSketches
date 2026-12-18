@@ -116,8 +116,14 @@ GERMAN = {
     "Agents get no answer.": "Agenten erhalten keine Antwort.",
     "Agents may read the sketch and get pictures.": "Agenten dürfen die Skizze lesen und Bilder abrufen.",
     "Also select, zoom, mark and leave notes.": "Zusätzlich auswählen, zoomen, markieren, Hinweise geben.",
-    "Also change, save and export the sketch (always undoable).":
-        "Zusätzlich die Skizze ändern, speichern, exportieren (immer rückgängig zu machen).",
+    "Also change the sketch (each change can be undone), save, export and open files, and run "
+    "Python scripts in the editor with your rights - not a sandbox.":
+        "Zusätzlich die Skizze ändern (jede Änderung lässt sich rückgängig machen), Dateien speichern, "
+        "exportieren und öffnen und Python-Skripte im Editor mit Ihren Rechten ausführen - keine "
+        "abgeschottete Umgebung.",
+    "done": "erledigt", "refused": "abgelehnt", "error": "Fehler",
+    "Internal error: %s - the editor goes on; details in %s. Save your work.":
+        "Interner Fehler: %s - der Editor läuft weiter; Einzelheiten in %s. Bitte speichern Sie Ihre Arbeit.",
     "Agents are not available in this installation: %s":
         "Agenten sind in dieser Installation nicht verfügbar: %s",
     "No agent connected.": "Kein Agent verbunden.", "Agent connected: %s": "Agent verbunden: %s",

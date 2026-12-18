@@ -70,7 +70,7 @@ def test_stdio_session_with_an_editor(tmp_path):
             st = answer_json(server.call("ms_status"))
             ed = st["editors"][0]
             assert ed["editor"] == os.getpid() and ed["objects"][0][1] == "beam"
-            wait_for(lambda: [a["name"] for a in bridge.connected_agents()] == ["pytest-stdio 1.0"],
+            wait_for(lambda: [a["name"] for a in bridge.connected_agents()] == ["pytest-stdio"],
                      what="the agent's name")
             wrong = answer_json(server.call("ms_catalogue", {"names": ["line_load"]}))
             assert "distributed_load" in wrong["message"]                # the error suggests the right name

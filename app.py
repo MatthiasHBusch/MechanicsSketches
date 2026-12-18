@@ -152,8 +152,9 @@ def install_error_handler(status=None):
         if seen[key] <= 5:
             log.error("unhandled exception (the editor goes on)", exc_info=(exc_type, exc, tb))
         try:
-            show(f"Internal error: {exc_type.__name__}: {str(exc)[:200]} - the editor goes on; "
-                 f"details in {log_path()}. Save your work.")
+            from .gui.i18n import tr
+            show(tr("Internal error: %s - the editor goes on; details in %s. Save your work.")
+                 % (f"{exc_type.__name__}: {str(exc)[:200]}", log_path()))
         except Exception:  # noqa: BLE001 - the hook itself must never raise
             pass
 

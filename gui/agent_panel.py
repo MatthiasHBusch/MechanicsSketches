@@ -20,7 +20,8 @@ from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor
 from PyQt5.QtWidgets import (QApplication, QButtonGroup, QGroupBox, QHBoxLayout, QHeaderView,
                              QLabel, QListWidget, QListWidgetItem, QPushButton, QRadioButton,
-                             QScrollArea, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                             QScrollArea, QSizePolicy, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+                             QWidget)
 
 from ..agent_api import LEVELS
 from .i18n import tr
@@ -29,7 +30,8 @@ LEVEL_TEXT = {
     "off": "Agents get no answer.",
     "look": "Agents may read the sketch and get pictures.",
     "steer": "Also select, zoom, mark and leave notes.",
-    "edit": "Also change, save and export the sketch (always undoable).",
+    "edit": "Also change the sketch (each change can be undone), save, export and open files, and run "
+            "Python scripts in the editor with your rights - not a sandbox.",
 }
 OUTCOME_COLOR = {"done": QColor(0, 120, 0), "refused": QColor(170, 110, 0),
                  "error": QColor(190, 0, 0)}
@@ -68,18 +70,23 @@ class AgentPanel(QScrollArea):
         bl = QVBoxLayout(box)
         self.level_group = QButtonGroup(self)
         self.level_buttons = {}
+        bl.setSpacing(2)
+        self.level_texts = {}
         for i, lvl in enumerate(LEVELS):
+            # the name on its own line, the explanation wrapped below it: in a narrow dock a
+            # name beside the text was squeezed to "of", "lool", "stee", "edi"
             rb = QRadioButton(f"{tr(lvl)}")
             rb.setToolTip(tr(LEVEL_TEXT[lvl]))
+            rb.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
             self.level_group.addButton(rb, i)
             self.level_buttons[lvl] = rb
-            row = QHBoxLayout()
-            row.addWidget(rb)
+            bl.addWidget(rb)
             exp = QLabel(tr(LEVEL_TEXT[lvl]))
-            exp.setStyleSheet("color: #556;")
+            exp.setStyleSheet("color: #556; margin-left: 22px; margin-bottom: 3px;")
             exp.setWordWrap(True)
-            row.addWidget(exp, 1)
-            bl.addLayout(row)
+            exp.setTextFormat(Qt.PlainText)
+            bl.addWidget(exp)
+            self.level_texts[lvl] = exp
         self.level_group.buttonClicked.connect(self._level_clicked)
         lay.addWidget(box)
         self.level_box = box
@@ -98,7 +105,7 @@ class AgentPanel(QScrollArea):
         bl = QVBoxLayout(box)
         self.activity = QTreeWidget()
         self.activity.setRootIsDecorated(False)
-        self.activity.setHeaderLabels([tr("Time"), "Agent", tr("Tool"), tr("Summary"),
+        self.activity.setHeaderLabels([tr("Time"), tr("Agent"), tr("Tool"), tr("Summary"),
                                        tr("Outcome")])
         self.activity.header().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.activity.header().setStretchLastSection(False)
@@ -248,12 +255,15 @@ class AgentPanel(QScrollArea):
         entries = self._safe(self.bridge.activity if self.bridge else list, [])
         self.activity.clear()
         for e in entries:
-            it = QTreeWidgetItem([str(e.get("time", "")), str(e.get("agent", "")),
+            when = str(e.get("time", ""))
+            # "2026-12-18 20:49:28" -> "20:49:28" (the date is in the tooltip): the dock is narrow
+            it = QTreeWidgetItem([when.split(" ")[-1], str(e.get("agent", "")),
                                   str(e.get("tool", "")), str(e.get("summary", "")),
-                                  str(e.get("outcome", ""))])
+                                  tr(str(e.get("outcome", "")))])
             color = OUTCOME_COLOR.get(e.get("outcome"))
             if color is not None:
                 it.setForeground(4, QBrush(color))
+            it.setToolTip(0, when)
             it.setToolTip(3, str(e.get("summary", "")))
             self.activity.addTopLevelItem(it)
         if entries:

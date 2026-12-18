@@ -1148,11 +1148,12 @@ def read_resource(uri):
 
 # ===================================================================================== MCP wiring
 def _client_name(ctx):
-    """'name version' of the MCP client from a request context (SDK 1.x and 2.x), or None."""
+    """The MCP client's display name (its ``title``, else its ``name``; no version number - the editor
+    shows it to the user) from a request context (SDK 1.x and 2.x), or None."""
     try:
         params = ctx.session.client_params
         info = getattr(params, "client_info", None) or getattr(params, "clientInfo", None)
-        return f"{info.name} {info.version or ''}".strip()
+        return str(getattr(info, "title", None) or info.name).strip() or None
     except Exception:  # noqa: BLE001
         return None
 
