@@ -56,6 +56,19 @@ _ICON_PARAMS = {
 }
 
 
+def _plain_texts(obj):
+    """Icons never start LaTeX (a LaTeX run per label would make the start slow):
+    labels are drawn as plain Qt text without the $ signs."""
+    import re
+    if obj.get("type") == "text":
+        t = re.sub(r"\\[a-zA-Z]+", "", str(obj.get("text", "")))
+        obj["text"] = re.sub(r"[${}^_\\]", "", t) or " "
+        obj["render_mode"] = "qt"
+    for child in obj.get("objects", []) or []:
+        _plain_texts(child)
+    return obj
+
+
 def element_object(name):
     """An example object of the element for its icon."""
     spec = registry.get_spec(name)
@@ -83,7 +96,7 @@ def element_icon(name, size=ICON_SIZE):
     image.fill(QColor(0, 0, 0, 0))
     try:
         scene = SketchScene()
-        scene.load_sketch({"name": name, "objects": [element_object(name)]})
+        scene.load_sketch({"name": name, "objects": [_plain_texts(element_object(name))]})
         bounds = scene.itemsBoundingRect()
         if bounds.width() <= 0 or bounds.height() <= 0:
             raise ValueError("empty")

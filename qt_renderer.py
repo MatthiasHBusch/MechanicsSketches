@@ -213,6 +213,31 @@ def render_scene_to_pdf(scene, filename, margin=0.05):
     painter.end()
 
 
+def _save_with_pillow(image, filename):
+    """Fallback for formats this Qt cannot write (a Qt build without the JPEG
+    plugin): encode as PNG in memory and let Pillow (a matplotlib dependency)
+    write the file. Returns True on success."""
+    try:
+        from io import BytesIO
+        from PIL import Image
+        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+    except ImportError:
+        return False
+    data = QByteArray()
+    buf = QBuffer(data)
+    buf.open(QIODevice.WriteOnly)
+    ok = image.save(buf, "PNG")
+    buf.close()
+    if not ok:
+        return False
+    try:
+        with Image.open(BytesIO(bytes(data))) as im:
+            im.convert("RGB").save(filename, quality=95)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def render_scene_to_image(scene, filename, dpi=300, margin=0.05):
     """
     Render a QGraphicsScene to raster image (PNG, JPG).
@@ -255,7 +280,7 @@ def render_scene_to_image(scene, filename, dpi=300, margin=0.05):
     scene.render(painter, target_rect, bounds)
     painter.end()
     
-    if not image.save(filename):
+    if not image.save(filename) and not _save_with_pillow(image, filename):
         raise RenderError(
             f"Failed to save image to '{filename}'. "
             f"Check that the path is writable and the format is supported."

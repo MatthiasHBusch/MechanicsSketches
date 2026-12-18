@@ -171,8 +171,15 @@ def draw_marks(painter, mapper, marks, rect_of, font=None, with_close=True):
     return closers
 
 
+#: Distinct colours for id tags and their object frames (cycled).
+ID_COLORS = [QColor(120, 40, 160), QColor(0, 110, 160), QColor(170, 60, 0), QColor(0, 130, 70),
+             QColor(190, 0, 110), QColor(90, 90, 20), QColor(40, 70, 200), QColor(150, 20, 20)]
+
+
 def draw_id_labels(painter, mapper, labelled, font=None, device_rect=None):
-    """Small id tags at the top-left corner of each object, avoiding each other.
+    """Id tags for objects: a faint dashed frame around each object and its id
+    in the same colour at the frame's top-left corner, so a tag is never read
+    as belonging to a neighbour. Tags avoid each other.
 
     Args:
         labelled: ``[(id, sketch QRectF)]`` in drawing order.
@@ -183,24 +190,32 @@ def draw_id_labels(painter, mapper, labelled, font=None, device_rect=None):
     painter.save()
     painter.setFont(font)
     placed = []
-    color = QColor(120, 40, 160)
-    for oid, r in labelled:
+    for k, (oid, r) in enumerate(labelled):
         if r is None:
             continue
-        d = mapper.rect(r)
+        color = ID_COLORS[k % len(ID_COLORS)]
+        d = mapper.rect(r).adjusted(-2, -2, 2, 2)
+        frame = QColor(color)
+        frame.setAlpha(110)
+        painter.setPen(_cosmetic(frame, 1, Qt.DashLine))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRect(d)
         w, h = fm.horizontalAdvance(oid) + 6, fm.height() + 2
-        x, y = d.left() - 2, d.top() - h - 2      # just above the top-left corner
+        x, y = d.left(), d.top() - h               # on the frame's top-left corner
         if device_rect is not None:
             x = min(max(x, device_rect.left()), device_rect.right() - w)
             y = min(max(y, device_rect.top()), device_rect.bottom() - h)
         box = QRectF(x, y, w, h)
-        for _ in range(12):                        # shift down until free
+        for step in range(16):                     # slide along the top edge, then down
             if not any(box.intersects(b) for b in placed):
                 break
-            box.translate(0, h + 1)
+            if step < 8 and box.right() + w + 1 <= max(d.right(), box.right() + 1):
+                box.translate(w + 1, 0)
+            else:
+                box.translate(0, h + 1)
         placed.append(box)
         painter.setPen(_cosmetic(color, 1))
-        painter.setBrush(QBrush(QColor(255, 255, 255, 215)))
+        painter.setBrush(QBrush(QColor(255, 255, 255, 225)))
         painter.drawRect(box)
         painter.setPen(QPen(color))
         painter.drawText(box, Qt.AlignCenter, oid)

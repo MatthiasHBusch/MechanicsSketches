@@ -164,7 +164,11 @@ def _typeset(mode, text, fontsize, color):
     if mode == "mpl_mathtext":
         return render_mpl_svg(text, fontsize, color, use_latex=False)
     if mode == "typst":
-        return render_typst(text, fontsize, color)
+        result = render_typst(text, fontsize, color)
+        if result is None and "$" in str(text):
+            # no Typst: simple math ($F_1$) reads the same in mathtext
+            result = render_mpl_svg(text, fontsize, color, use_latex=False, fontset="cm")
+        return result
     return None
 
 
