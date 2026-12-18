@@ -360,6 +360,8 @@ class _Working:
 
     def __init__(self, doc):
         self.doc = doc
+        if doc._adopt_untracked:
+            doc._track_untracked()
         self.objects = list(doc._sketch["objects"])
         self.name = doc._sketch.get("name", "Sketch")
         self.parameters = doc._sketch.get("parameters", {})
@@ -671,8 +673,29 @@ class SketchDocument:
                 for e in reversed(self._redo)]
 
     # ----------------------------------------------------------------- queries
+    #: Set by ``codegen.run_script`` on the script's working document: there the
+    #: script may append objects to ``sketch["objects"]`` directly
+    #: (``add_force(sketch, ...)``); they get an id as soon as the document is
+    #: asked or changed, so ``doc.find``/``doc.get``/``doc.update`` see them.
+    _adopt_untracked = False
+
+    def _track_untracked(self, objects=None):
+        """Give ids to objects that were put into the live sketch dict directly."""
+        for obj in (self._sketch["objects"] if objects is None else objects):
+            if not isinstance(obj, dict):
+                continue
+            if not isinstance(obj.get("id"), str):
+                obj["id"] = self._new_id()
+            if (obj.get("type") == "group" and isinstance(obj.get("objects"), list)
+                    and _registry.object_kind(obj) != "component"):
+                self._track_untracked(obj["objects"])
+
     def _current_objects(self):
-        return self._tx.objects if self._tx is not None else self._sketch["objects"]
+        if self._tx is not None:
+            return self._tx.objects
+        if self._adopt_untracked:
+            self._track_untracked()
+        return self._sketch["objects"]
 
     def _unknown_id_message(self, ident, objects):
         ids = [o.get("id") for o, _p, _path in _walk(objects)]

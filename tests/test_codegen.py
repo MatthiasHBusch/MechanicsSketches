@@ -284,3 +284,23 @@ def test_run_script_noop_creates_no_undo_step():
     n = len(doc.undo_stack_labels())
     r = run_script(doc, "x = 1")
     assert r.event is None and len(doc.undo_stack_labels()) == n
+
+
+def test_run_script_doc_sees_objects_added_through_the_sketch_dict():
+    # add_*(sketch, ...) and doc.* can be mixed in one script (used to raise KeyError: 'id')
+    doc = SketchDocument()
+    beam = doc.add("beam", {"ax": 0, "ay": 0, "bx": 100, "by": 0})
+    code = ("add_hinge(sketch, 50, 0)\n"
+            "hinges = doc.find(type='hinge')\n"
+            "assert len(hinges) == 1 and doc.get(hinges[0])['c_params']['cx'] == 50\n"
+            "doc.update(hinges[0], {'cx': 70})\n"
+            "add_to_sketch(sketch, make_group([make_line(0, 0, 1, 1)], name='G'))\n"
+            "assert len(doc.ids(nested=True)) == 4\n"
+            "assert doc.find(type='beam') == ['" + beam + "']\n")
+    r = run_script(doc, code)
+    assert len(r.event.added) >= 2 and doc.ids()[0] == beam
+    hinge = doc.find(type="hinge")
+    assert len(hinge) == 1 and doc.get(hinge[0])["c_params"]["cx"] == 70
+    assert len(set(doc.ids(nested=True))) == 4
+    doc.undo()
+    assert doc.ids() == [beam]

@@ -61,7 +61,7 @@ path = "__init__.py"
 # the wheel: every folder in it must be a package (have an __init__.py).
 [tool.hatch.build.targets.wheel]
 ignore-vcs = true
-include = ["/*.py", "/*/"]
+include = ["/*.py", "/*/", "/docs*.md"]
 exclude = [
     "/.*",
     "/tests",

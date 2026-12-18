@@ -1070,9 +1070,9 @@ SCRIPTING = """\
 - `doc`: a SketchDocument on that same copy - `doc.find(type="force")`, `doc.get("e3")`, `doc.update("e3",
   {"angle_deg": 45})`, `doc.add("hinge", {"cx": 60, "cy": 0})` (returns the new id), `doc.remove(["e5"])`,
   `doc.bounds()`. After a `doc` call re-read `sketch["objects"]` instead of keeping an old list.
-- Objects added with `add_*(sketch, ...)` get their ids only when the script ends, and `doc.find`/`doc.get`
-  fail on them until then: query with `doc` first and add afterwards, or add with `doc.add(type, params)` when
-  you need the id inside the script.
+- Objects added with `add_*(sketch, ...)` can be found and changed through `doc` in the same script
+  (`doc.find(type="hinge")` lists them), but the ids they have inside the script are provisional: the ids they
+  keep are in the answer's `added` list. Use `doc.add(type, params)` when the script needs to work with the id.
 
 On success the result replaces the sketch as ONE undo step "Agent: <label>": objects that survive keep their ids,
 untouched objects stay identical, new objects get new ids. On any error nothing changes and the answer gives the

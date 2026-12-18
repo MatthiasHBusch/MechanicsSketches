@@ -484,6 +484,7 @@ def run_script(document, code, author="script", label="Run script", filename="<s
         raise ConflictError(document.revision, expect_revision)
     working = document.to_sketch()
     temp = SketchDocument(working)
+    temp._adopt_untracked = True       # objects appended by add_*(sketch, ...) are visible to doc.* at once
     with _Capture():
         ns = _library_namespace()          # inside: render & co. are the neutralised versions
         ns.update(__name__="__main__", __file__=filename, __builtins__=__builtins__, math=math,
