@@ -96,6 +96,37 @@ def test_editor_compat_module():
     assert set(ed.COMPONENT_ADD_FUNCTIONS) == set(ed.COMPONENT_FACTORIES)
 
 
+def test_exception_in_a_slot_does_not_end_the_editor(tmp_path):
+    """PyQt5 aborts the process on an exception that escapes a slot, unless
+    sys.excepthook is replaced: the editor installs a hook that logs it and
+    shows it in the status bar, so the user keeps the window (and the sketch)."""
+    home = str(tmp_path / "home")
+    p = subprocess.run([sys.executable, "-c", textwrap.dedent("""
+        import os
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        from MechanicsSketches import app
+        from MechanicsSketches.gui.qtutil import ensure_qapp
+        from PyQt5.QtCore import QTimer
+        qapp = ensure_qapp()
+        path = app.setup_logging()
+        shown = []
+        app.install_error_handler(status=shown.append)
+        def boom():
+            raise RuntimeError("slot exploded")
+        QTimer.singleShot(0, boom)
+        QTimer.singleShot(50, qapp.quit)
+        qapp.exec_()
+        print("alive", len(shown), shown[0][:60] if shown else "")
+        import logging; logging.shutdown()
+        print("logged", "slot exploded" in open(path, encoding="utf-8").read())
+        """)], capture_output=True, text=True, env=_env(MECHANICSSKETCHES_HOME=home), timeout=120)
+    assert p.returncode == 0, p.stdout + p.stderr
+    lines = p.stdout.strip().splitlines()
+    assert lines[-2].startswith("alive 1 Internal error: RuntimeError: slot exploded"), p.stdout
+    assert lines[-1] == "logged True", p.stdout
+    assert os.path.isfile(os.path.join(home, "logs", "editor.log"))
+
+
 def test_labels_without_latex_and_typst(tmp_path):
     """With only System32 on the PATH: $...$ labels fall back to mathtext (Computer Modern)
     instead of showing the dollar signs."""
