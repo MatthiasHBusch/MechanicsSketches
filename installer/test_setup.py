@@ -1,6 +1,6 @@
 """Tests a built Setup the way a user meets it: silent installation into a folder of its own, the editor started from
-the installation (offscreen smoke tests and a real window), an installation over it (upgrade), the refusal of a
-foreign folder, and the silent removal. Standard library only; Windows:
+the installation (offscreen smoke tests, a real window, Windows' own file dialogs), an installation over it (upgrade),
+the refusal of a foreign folder, and the silent removal. Standard library only; Windows:
 
     python installer/test_setup.py <work>/dist/MechanicsSketches-Setup-<version>.exe --work-dir <work>
 
@@ -11,8 +11,15 @@ removal. The installed Python runs with -I, a PATH of Windows' own folders only 
 and MECHANICSSKETCHES_HOME in the test folder, so the user's profile is not touched. The window check needs a
 desktop session: it starts runtime\\pythonw.exe -I -m MechanicsSketches.app (as the shortcut does), waits for a
 visible top-level window of that process, lists the DLLs it loaded, and then ends that process (by its PID) only; a
-second run with QT_QPA_PLATFORM=windows tells a package that selects the offscreen platform from a broken Qt.
-Exit code 0 when every check passes (--no-gui: without the window checks).
+second run with QT_QPA_PLATFORM=windows tells a package that selects the offscreen platform from a broken Qt. The
+dialog checks (native_dialogs.py) open Save, Open and Export for about a minute in all.
+Exit code 0 when every check passes (--no-gui: without the window and dialog checks).
+
+The AppId is fixed, so Windows knows one installation per user: this test would take over the uninstall entry of a real
+installation of the same user and delete it at the end. It therefore refuses to run (exit code 1, before it starts any
+Setup or uninstaller) while there is an installation in another folder than its own - the one the entry names, or one
+in the default folder (recognised by its marker file, also when its entry is lost already);
+--allow-replacing-installation overrides.
 """
 import argparse
 import ctypes
@@ -26,7 +33,10 @@ import time
 import winreg
 from ctypes import wintypes
 
+import native_dialogs
+
 APP_ID = "413DF04E-C428-4EB4-8807-2482EBD0565C"
+MARKER = "mechanicssketches-installation.txt"            # Marker in mechanicssketches.iss, holds the AppId
 UNINSTALL_KEY = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{{{APP_ID}}}_is1"
 SKETCH = """\
 import sys
@@ -63,6 +73,45 @@ def uninstall_entry() -> str | None:
             return winreg.QueryValueEx(k, "UninstallString")[0]
     except OSError:
         return None
+
+
+def registered_folder() -> str | None:
+    """The folder that the uninstall entry of this user names (or the entry itself when it names none); None without
+    an entry."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as k:
+            values = {winreg.EnumValue(k, i)[0]: winreg.EnumValue(k, i)[1] for i in range(winreg.QueryInfoKey(k)[1])}
+    except FileNotFoundError:
+        return None
+    folder = str(values.get("Inno Setup: App Path") or values.get("InstallLocation") or "").strip('"')
+    return folder or f"an unknown folder (UninstallString {values.get('UninstallString')})"
+
+
+def other_installation(app: pathlib.Path) -> str | None:
+    """The folder of an installation with this AppId that is not app: the registered one, or one in the default folder
+    (DefaultDirName in mechanicssketches.iss)."""
+    registered = registered_folder()
+    if registered and pathlib.Path(registered).resolve() != app.resolve():
+        return registered
+    default = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs" / "MechanicsSketches"
+    try:
+        ours = APP_ID in (default / MARKER).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        ours = False
+    return str(default) if ours and default.resolve() != app.resolve() else None
+
+
+def refuse_other_installation(app: pathlib.Path, allowed: bool) -> None:
+    """Before anything runs: a leftover test installation's uninstaller would delete the shared entry, too."""
+    other = other_installation(app)
+    if other and not allowed:
+        raise SystemExit(f"MechanicsSketches is installed for this user in {other}.\nThe Setup has one fixed AppId: this "
+                         f"test, which installs into {app}, would take over the uninstall entry of that installation "
+                         "and delete it at the end. Nothing was run. Use another Windows account or machine, or "
+                         "uninstall MechanicsSketches first. (--allow-replacing-installation runs the test anyway; "
+                         "install MechanicsSketches again afterwards.)")
+    if other:
+        print(f"WARNING: taking over the uninstall entry of the installation in {other}", flush=True)
 
 
 def run_setup(setup: pathlib.Path, target: pathlib.Path, log: pathlib.Path) -> int:
@@ -167,6 +216,15 @@ def gui_check(app: pathlib.Path, base: pathlib.Path, label: str, platform: str |
               f"{len(modules)} modules; from elsewhere: {foreign[:5] or 'none'}")
 
 
+def dialog_checks(app: pathlib.Path, base: pathlib.Path, label: str) -> None:
+    """Windows' own file dialogs in the installed editor, and the Visual C++ runtime they depend on."""
+    ok, evidence = native_dialogs.mutex_check(app / "runtime", base, clean_env(base))
+    check(f"{label}: Visual C++ runtime for components of a current toolset", ok, evidence)
+    for action in native_dialogs.ACTIONS:
+        ok, evidence = native_dialogs.dialog_check(app / "runtime", base, clean_env(base), action)
+        check(f"{label}: native file dialog ({action})", ok, evidence)
+
+
 def remove(app: pathlib.Path, log: pathlib.Path) -> None:
     unins = app / "unins000.exe"
     if not unins.exists():
@@ -187,11 +245,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("setup", type=pathlib.Path)
     ap.add_argument("--work-dir", type=pathlib.Path, required=True)
-    ap.add_argument("--no-gui", action="store_true", help="skip the window check (no desktop session)")
+    ap.add_argument("--no-gui", action="store_true", help="skip the window and dialog checks (no desktop session)")
+    ap.add_argument("--allow-replacing-installation", action="store_true",
+                    help="run although MechanicsSketches is installed for this user; its uninstall entry is LOST")
     args = ap.parse_args(argv)
     setup = args.setup.resolve()
     base = (args.work_dir / "test-setup").resolve()
     app = base / "install"
+    refuse_other_installation(app, args.allow_replacing_installation)
     if app.exists():
         if (app / "unins000.exe").exists():
             print(f"Removing an earlier test installation in {app}")
@@ -224,6 +285,7 @@ def main(argv=None) -> int:
     if not args.no_gui:
         gui_check(app, base, "installed")
         gui_check(app, base, "installed", platform="windows")
+        dialog_checks(app, base, "installed")
 
     (app / "user-file.txt").write_text("a file the user put next to the program", encoding="utf-8")
     code = run_setup(setup, app, base / "upgrade.log")
