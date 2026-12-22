@@ -264,3 +264,306 @@ def test_a_broken_scale_factor_in_the_settings_does_not_stop_the_tools(tmp_path)
         assert _last(w)["lw"] == 1.5
     finally:
         close_window(w)
+
+
+# =============================================================================
+# dimensions
+# =============================================================================
+
+def _helper_ends(obj):
+    """Lower ends (towards the object) and upper ends of the two helper lines."""
+    lines = [o for o in obj["objects"] if o["type"] == "line"]
+    assert len(lines) == 3                          # arrow line and two helper lines
+    (ax, ay), (bx, by) = [(o["x"][1], o["y"][1]) for o in lines[1:]]
+    return (ax, ay), (bx, by)
+
+
+def _arrow_line(obj):
+    o = [o for o in obj["objects"] if o["type"] == "line"][0]
+    return (o["x"][0], o["y"][0]), (o["x"][1], o["y"][1])
+
+
+@pytest.mark.parametrize("name", ["dimension_arrow", "dimension_arrow_pp"])
+@pytest.mark.parametrize("p, q", [((0, 0), (200, 0)), ((200, 0), (0, 0)), ((50, -40), (50, 60)),
+                                  ((0, 0), (120, 50))])
+def test_dimension_stands_off_with_helper_lines_to_the_clicked_points(win, name, p, q):
+    v = win.view
+    win.set_tool("place:" + name)
+    mouse(v, "move", *p)
+    click(v, *p)
+    mouse(v, "move", *q)
+    click(v, *q)
+    assert not win.document.ids() and win.tool.name == "place:" + name     # now the distance
+    click(v, *q)                                     # not moved: the default distance
+    obj = win.document.get(win.document.ids()[0])
+    ends = _helper_ends(obj)
+    assert sorted(ends) == [pytest.approx(e, abs=1e-5) for e in sorted((p, q))]
+    params = registry.get_params(obj)
+    assert params["helper_line_1_length"] == params["helper_line_2_length"] == 30
+    # the arrow line runs parallel to the measured one, 1.675 scale factors away, above or left
+    length = math.dist(p, q)
+    for x, y in _arrow_line(obj):
+        d = ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])) / length
+        assert abs(d) == pytest.approx(1.675 * 30, abs=1e-4)
+    (x, y), _ = _arrow_line(obj)
+    assert (y > max(p[1], q[1])) if p[1] == q[1] else x < max(p[0], q[0])
+    assert len(win.document.undo_stack_labels()) == 1 and win.tool.name == "select"
+    assert_scene_matches(win.core.scene, win.document)
+
+
+def test_the_mouse_chooses_side_and_distance_of_a_dimension(win):
+    v = win.view
+    win.set_tool("place:dimension_arrow_pp")
+    drag(v, (0, 0), (200, 0))                        # the measured points by dragging
+    assert not win.document.ids()
+    mouse(v, "move", 100, -20)                       # below, nearer than the default: it waits there
+    assert win.tool._dimension()["helper_line_1_length"] == 30
+    assert win.tool._dimension()["ay"] == -30
+    mouse(v, "move", 100, -83)                       # the line is under the mouse, on the grid
+    assert win.tool._dimension()["ay"] == -60
+    assert "60" in win.msg_label.text()
+    mouse(v, "move", 100, -32)                       # once grabbed it also comes closer
+    assert win.tool._dimension()["ay"] == -10
+    mouse(v, "move", 100, -83, mods=Qt.AltModifier)  # Alt: off the grid
+    assert win.tool._dimension()["ay"] == pytest.approx(-83 + 0.675 * 30, abs=0.6)
+    click(v, 100, -113)
+    obj = win.document.get(win.document.ids()[0])
+    assert sorted(_helper_ends(obj)) == [pytest.approx(e, abs=1e-9) for e in ((0, 0), (200, 0))]
+    assert registry.get_params(obj)["helper_line_1_length"] == 90
+    win.undo()
+    assert not win.document.ids()
+
+
+def test_dimension_by_double_click_on_the_second_point_and_escape(win):
+    v = win.view
+    win.set_tool("place:dimension_arrow")
+    click(v, 0, 0)
+    click(v, 200, 0)
+    key_click(v, Qt.Key_Escape)                      # forgets the points, keeps the tool
+    assert win.tool.name == "place:dimension_arrow" and win.tool._b is None
+    click(v, 0, 0)
+    click(v, 200, 0)
+    mouse(v, "double", 200, 0)                       # the second press of a double click
+    mouse(v, "release", 200, 0)
+    p = _last(win)
+    assert (p["cx"], p["cy"], p["length"], p["angle_deg"]) == (100, 30, 200, 0)
+
+
+def test_dropped_dimension_has_helper_lines_too(win):
+    for name in ("dimension_arrow", "dimension_arrow_pp"):
+        win.view.elementDropped.emit(name, 100.0, 50.0)
+        obj = win.document.get(win.document.ids()[-1])
+        assert {y for _x, y in _helper_ends(obj)} == {50.0}
+
+
+def test_thickness_dimension_is_placed_by_two_clicks_as_before(win):
+    win.set_tool("place:dimension_thickness_pp")
+    click(win.view, 0, 0)
+    click(win.view, 0, 30)
+    p = _last(win)
+    assert (p["ax"], p["ay"], p["bx"], p["by"]) == (0, 0, 0, 30)
+
+
+# =============================================================================
+# polygon and polyline
+# =============================================================================
+
+TRIANGLE = [(0, 0), (100, 0), (100, 80)]
+
+
+def _draw(win, name, points):
+    win.set_tool("place:" + name)
+    for p in points:
+        mouse(win.view, "move", *p)
+        click(win.view, *p)
+
+
+@pytest.fixture
+def no_menu(win):
+    asked = []
+    win.view.contextMenuRequested.connect(lambda *a: asked.append(a))
+    yield asked
+    menu = getattr(win, "_last_menu", None)
+    if menu is not None:
+        menu.close()
+
+
+@pytest.mark.parametrize("name", ["polygon", "polyline"])
+@pytest.mark.parametrize("how", ["right click", "enter", "double click"])
+def test_finish_a_polygon(win, no_menu, name, how):
+    v = win.view
+    _draw(win, name, TRIANGLE)
+    before = v.visible_rect()
+    if how == "right click":
+        mouse(v, "move", 40, 90)
+        x, y = to_view(v, 40, 90).x(), to_view(v, 40, 90).y()
+        mouse_px(v, "press", x, y, button=Qt.RightButton)
+        mouse_px(v, "move", x + 2, y + 1, buttons=Qt.RightButton)        # an unsteady hand
+        mouse_px(v, "release", x + 2, y + 1, button=Qt.RightButton)
+    elif how == "enter":
+        key_click(v, Qt.Key_Return)
+    else:
+        mouse(v, "press", 100, 80)
+        mouse(v, "release", 100, 80)
+        mouse(v, "double", 100, 80)
+        mouse(v, "release", 100, 80)
+    process()
+    obj = win.document.get(win.document.ids()[0])
+    assert len(win.document.ids()) == 1
+    assert [tuple(p) for p in registry.get_params(obj)["points"]] == TRIANGLE
+    assert win.tool.name == "select"
+    assert no_menu == [] and v.visible_rect() == before
+    assert len(win.document.undo_stack_labels()) == 1
+    assert_scene_matches(win.core.scene, win.document)
+
+
+def test_right_click_with_too_few_points_goes_on(win, no_menu):
+    """Two points of a polygon used to vanish without a word."""
+    v = win.view
+    _draw(win, "polygon", TRIANGLE[:2])
+    click(v, 100, 0, button=Qt.RightButton)
+    assert no_menu == [] and win.document.ids() == [] and win.tool.name == "place:polygon"
+    assert win.tool._points == TRIANGLE[:2]
+    assert "at least 3 points" in win.msg_label.text()
+    assert any(important and "at least 3 points" in t for t, important in win.tool.hint())
+    click(v, *TRIANGLE[2])
+    assert "at least" not in win.msg_label.text() and "Right click" in win.msg_label.text()
+    click(v, 50, 50, button=Qt.RightButton)
+    assert [tuple(p) for p in _last(win)["points"]] == TRIANGLE
+
+
+def test_right_click_without_a_point_leaves_the_polygon_tool(win, no_menu):
+    win.library.keep.setChecked(True)
+    try:
+        _draw(win, "polygon", TRIANGLE)
+        click(win.view, 0, 0, button=Qt.RightButton)
+        assert len(win.document.ids()) == 1 and win.tool.name == "place:polygon"
+        click(win.view, 0, 0, button=Qt.RightButton)
+        assert win.tool.name == "select" and no_menu == []
+        click(win.view, 300, 200, button=Qt.RightButton)     # now the usual context menu
+        assert len(no_menu) == 1
+    finally:
+        win.library.keep.setChecked(False)
+
+
+def test_right_drag_still_pans_while_drawing_a_polygon(win, no_menu):
+    v = win.view
+    _draw(win, "polygon", TRIANGLE)
+    before = v.visible_rect()
+    mouse_px(v, "press", 300, 200, button=Qt.RightButton)
+    for x in (303, 310, 330, 360):
+        mouse_px(v, "move", x, 200, buttons=Qt.RightButton)
+    mouse_px(v, "release", 360, 200, button=Qt.RightButton)
+    after = v.visible_rect()
+    assert before[0] - after[0] == pytest.approx(60 / v.scale_factor, abs=0.01)
+    assert no_menu == [] and win.document.ids() == [] and win.tool._points == TRIANGLE
+
+
+def test_escape_cancels_a_polygon(win):
+    _draw(win, "polygon", TRIANGLE)
+    key_click(win.view, Qt.Key_Escape)
+    assert win.document.ids() == [] and win.tool._points == []
+    assert win.tool.name == "place:polygon" and not win.core.scene._previews
+    key_click(win.view, Qt.Key_Escape)
+    assert win.tool.name == "select"
+
+
+def test_escape_leaves_a_tool_chosen_in_the_library(win):
+    """The click in the list left the keyboard there: Esc did nothing until a click on the canvas."""
+    from PyQt5.QtTest import QTest
+    tree = win.library.tree
+    win.activateWindow()
+    QTest.mouseClick(tree.viewport(), Qt.LeftButton,
+                     pos=tree.visualItemRect(win.library._items["pinned_support"]).center())
+    assert win.tool.name == "place:pinned_support" and win.view.hasFocus()
+
+
+def test_double_click_in_the_library_places_one_element(win):
+    """The tool stayed active after the double click: the next click placed a second element."""
+    from PyQt5.QtTest import QTest
+    tree = win.library.tree
+    pos = tree.visualItemRect(win.library._items["pinned_support"]).center()
+    QTest.mouseClick(tree.viewport(), Qt.LeftButton, pos=pos)
+    QTest.mouseDClick(tree.viewport(), Qt.LeftButton, pos=pos)
+    assert len(win.document.ids()) == 1 and win.tool.name == "select"
+
+
+@pytest.mark.parametrize("lang, texts", [
+    ("en", ("Right click: finish", "Right click finishes")),
+    ("de", ("Rechtsklick: fertigstellen", "Rechtsklick schließt ab"))])
+def test_the_hint_says_how_to_finish(win, lang, texts):
+    v = win.view
+    i18n.set_language(lang)
+    try:
+        for name in ("polygon", "polyline"):
+            win.set_tool("select")
+            win.set_tool("place:" + name)
+            assert texts[1] in win.msg_label.text()
+            mouse(v, "move", 0, 0)
+            assert any(texts[0] in t for t, _ in win.tool.hint())
+            for p in TRIANGLE:
+                click(v, *p)
+            assert (texts[0], False) in win.tool.hint()
+        # the box is painted beside the cursor
+        mouse(v, "move", 20, 60)
+        process()
+        with_box = v.viewport().grab().toImage()
+        win.tool.leave()
+        process()
+        assert win.tool._mouse is None
+        assert v.viewport().grab().toImage() != with_box
+    finally:
+        i18n.set_language("en")
+
+
+SCALED = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from gui_helpers import *
+from PyQt5.QtCore import QRectF
+w = make_window()
+v = w.view
+assert v.devicePixelRatioF() == float(sys.argv[2]), v.devicePixelRatioF()
+w.set_tool("place:polygon")
+W, H = v.viewport().width(), v.viewport().height()
+for x, y in ((W // 2, H // 2), (W - 3, H // 2), (W - 3, H - 3), (3, H - 3), (3, 3)):
+    mouse_px(v, "move", x, y)
+    process()
+    box = w.tool.hint_box
+    assert box.width() > 60 and QRectF(v.viewport().rect()).contains(box), (x, y, box)
+    assert not box.contains(x, y)
+tree = w.library.tree
+rows = {tree.visualItemRect(it).height() for it in w.library._items.values()}
+assert rows == {tree.iconSize().height() + 4}, rows
+close_window(w)
+print("fine")
+"""
+
+
+@pytest.mark.parametrize("scaling", ["1", "1.5", "2"])
+def test_hint_and_rows_on_scaled_displays(scaling):
+    """At 150 % the canvas counted as two thirds of its size: the box was cut off at its edge."""
+    env = dict(os.environ, QT_SCALE_FACTOR=scaling, QT_QPA_PLATFORM="offscreen")
+    r = subprocess.run([sys.executable, "-c", SCALED, os.path.dirname(os.path.abspath(__file__)),
+                        scaling], env=env, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0 and "fine" in r.stdout, r.stdout + r.stderr
+
+
+def test_the_hint_box_avoids_the_drawing_and_the_edges():
+    from PyQt5.QtGui import QPainter
+    from MechanicsSketches.gui import overlay
+    im = QImage(600, 400, QImage.Format_RGB32)
+    p = QPainter(im)
+    lines = [("Click: next point", False), ("Right click: finish", False), ("Esc: cancel", False)]
+    cursor = QPointF(300, 200)
+    free = overlay.draw_hint(p, cursor, lines)
+    assert free.left() > 300 and free.top() > 200 and not free.contains(cursor)
+    # a line to the lower right: the box goes elsewhere
+    drawn = [QPointF(500, 300), cursor]
+    box = overlay.draw_hint(p, cursor, lines, drawn)
+    assert box != free and overlay._hits(box, drawn) == 0
+    for corner in (QPointF(599, 399), QPointF(1, 399), QPointF(599, 1), QPointF(1, 1)):
+        box = overlay.draw_hint(p, corner, lines)
+        assert box.left() >= 0 and box.top() >= 0 and box.right() <= 600 and box.bottom() <= 400
+        assert not box.contains(corner)
+    p.end()

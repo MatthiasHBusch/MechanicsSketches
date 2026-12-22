@@ -26,6 +26,7 @@ from test_registry import sample_params
 
 ALL = registry.element_names()
 SF = 13.5
+DIMENSIONS = ("dimension_arrow", "dimension_arrow_pp")
 
 
 @pytest.fixture
@@ -65,7 +66,11 @@ def test_place_every_element_with_its_tool(win, name):
     win.set_tool("place:" + name)
     assert win.state()["tool"] == "place:" + name
     v = win.view
-    if spec.placement == "point":
+    if name in DIMENSIONS:           # two measured points, then the place of the dimension line
+        for x, y in ((40, 50), (160, 50), (100, 100)):
+            mouse(v, "move", x, y)
+            click(v, x, y)
+    elif spec.placement == "point":
         mouse(v, "move", 100, 50)
         click(v, 100, 50)
     elif spec.placement == "two_points":
@@ -85,7 +90,11 @@ def test_place_every_element_with_its_tool(win, name):
     expected = spec.stored_type if spec.kind == "primitive" else name
     assert _type_of(obj) == expected
     params = registry.get_params(obj)
-    if spec.placement == "point":
+    if name in DIMENSIONS:           # helper lines of 30 end at the measured points
+        assert (params["helper_line_1_length"], params["helper_line_2_length"]) == (30, 30)
+        assert [tuple(p) for p in registry.anchor_points(obj)][0] == \
+            ((100, 80) if spec.placement == "point" else (40, 80))
+    elif spec.placement == "point":
         (ax, ay), = spec.anchors
         assert (params[ax], params[ay]) == (100, 50)
     elif spec.placement == "two_points" and spec.name != "rectangle":

@@ -57,10 +57,19 @@ circle, polyline and text), then click in the canvas:
   drag from one end of the span to the other - left to right puts the load above the line, pointing down
   onto it; a click places a span of four scale factors. Put loads on the beam's axis: their arrows stop just
   above the beam by themselves.
-- **Two-point elements** (beams, rods, springs, dimensions, lines, ...): drag from start to end, or click the
-  start and then the end.
-- **Polylines and polygons**: click every point; double-click or Enter finishes, Backspace removes the last
-  point.
+- **Two-point elements** (beams, rods, springs, lines, ...): drag from start to end, or click the start and
+  then the end.
+- **Dimensions**: click the two points to measure (or drag from one to the other), then click where the
+  dimension line should be. The line stands off from the object, and two extension lines reach back exactly to
+  the measured points. It waits at a distance of one scale factor, on the side where the mouse is; once the
+  mouse has reached it, it follows, further out or closer in. The extension lines keep to the grid, so that
+  dimensions placed one after the other line up; hold Alt for any distance. Clicking the second point twice
+  places the dimension as it is shown. The thickness dimension has no extension lines: click its two points.
+- **Polylines and polygons**: click the points one after the other; a **right click** finishes, so do Enter and
+  a double-click (which adds its point first). Backspace removes the last point, Esc starts over. A box next to
+  the mouse says so while you draw. A polygon needs three points, a polyline two; if there are too few, the
+  editor says so and you can go on. Without any point, a right click leaves the tool. Dragging with the right
+  button still moves the view.
 - **Text**: click where the text goes; the property panel opens with the text field selected. Text between
   `$...$` is typeset as mathematics (LaTeX if it is installed, otherwise matplotlib's built-in mathtext).
 
@@ -211,6 +220,7 @@ elsewhere.
 | Del, Backspace | Delete the selection |
 | Ctrl+A, Ctrl+Shift+A | Select all, select none |
 | Esc | Cancel the current drag or placement; clear the selection |
+| Enter | Finish the polygon or polyline being drawn; place the dimension as shown |
 | Arrow keys (Shift, Ctrl) | Move the selection one grid step (ten, a tenth) |
 | Ctrl+R, Ctrl+Shift+R | Rotate 90° counter-clockwise, clockwise |
 | Ctrl+] / Ctrl+[ | Forward, backward in the drawing order |
@@ -227,7 +237,7 @@ elsewhere.
 | Ctrl+wheel | Zoom at the cursor |
 | Wheel, Shift+wheel | Scroll up/down, left/right |
 | Right or middle button drag, Space+drag | Pan |
-| Right click | Context menu |
+| Right click | Context menu; while drawing a polygon or polyline: finish it |
 | Shift while drawing or rotating | 15° steps |
 | Alt while placing or dragging | No snapping |
 

@@ -9,7 +9,8 @@ document operation when the gesture ends:
 * drag the rotate handle  -> ``rotate`` about the pivot (an element's anchor
   for a single one-anchor element, else the centre of the selection)
 * rubber band             -> selection only
-* place an element        -> ``add``
+* place an element        -> ``add`` (a dimension: two measured points, then side and distance;
+  polygon and polyline: click the points, right click / Enter / double click finishes)
 
 Changes of the document during a gesture (an agent, the code panel) are
 taken into account: the tool works with ids, re-applies its offsets to
@@ -589,7 +590,12 @@ class SelectTool(Tool):
 # =============================================================================
 
 class PlaceTool(Tool):
-    """Place one element type: one click, two clicks / a drag, or a point sequence."""
+    """Place one element type.
+
+    Modes: "point" - one click (or a drag that sets the size); "two_points" - two clicks or a
+    drag; "dimension" - the two measured points likewise, then a click that sets side and
+    distance; "points" - a sequence of clicks, finished by a right click, Enter or a double click.
+    """
 
     cursor = Qt.CrossCursor
 
@@ -599,14 +605,23 @@ class PlaceTool(Tool):
         self.element = self.spec.name
         self.name = f"place:{self.element}"
         self.mode = self.spec.placement           # point, two_points, points
+        if self.element in DIMENSION_ELEMENTS:
+            self.mode = "dimension"
         self._a = None                            # first point
+        self._b = None                            # dimension: second measured point
         self._pressed = None                      # press position (device)
         self._points = []                         # for polygon/polyline
         self._cursor_pos = None
         self._second = False                      # waiting for the second click
+        self._mouse = None                        # device position for the hint at the cursor
+        self.hint_box = None                      # where it was painted
+        self._too_few = False                     # tried to finish with too few points
+        self._side, self._gap, self._grabbed = 1, None, False      # dimension: see _aim
 
     def activate(self):
         super().activate()
+        # after a click in the library the keys went there: Esc did not leave the tool
+        self.view.setFocus(Qt.OtherFocusReason)
         lbl = label_of(self.spec)
         if self.mode == "point" and self.element in SPAN_ELEMENTS:
             msg = tr("Drag along the span to place %s (or click). Esc: back to Select.") % lbl
@@ -614,9 +629,12 @@ class PlaceTool(Tool):
             msg = tr("Click to place %s. Esc: back to Select.") % lbl
         elif self.mode == "two_points":
             msg = tr("Click start point and end point (or drag) of %s. Shift: 15° steps.") % lbl
+        elif self.mode == "dimension":
+            msg = tr("%s: click the two measured points (or drag), then click on the side and at "
+                     "the distance for the dimension line. Esc cancels.") % lbl
         else:
-            msg = tr("Click the points of %s; double-click or Enter finishes, Backspace "
-                     "removes the last point.") % lbl
+            msg = tr("Click the points of %s one after the other. Right click finishes (also Enter "
+                     "or double click), Backspace removes the last point, Esc cancels.") % lbl
         self.win.show_status(msg, sticky=True)
 
     def deactivate(self):
@@ -624,10 +642,11 @@ class PlaceTool(Tool):
         self.win.show_status("", sticky=True)
 
     def cancel(self):
-        self._a = None
+        self._a = self._b = None
         self._pressed = None
         self._points = []
         self._second = False
+        self._too_few = False
         self.core.scene.clear_previews()
         self.view.viewport().update()
 
@@ -653,30 +672,35 @@ class PlaceTool(Tool):
             self.win.set_tool("select")
 
     def press(self, ev, p):
+        self._mouse = ev.localPos()
+        self._pressed = ev.localPos()
+        if self._b is not None:
+            return                      # dimension line: placed on release
         x, y = self.snap(p, ev=ev, ref=self._a if self._a else
                          (self._points[-1] if self._points else None))
-        self._pressed = ev.localPos()
         if self.mode == "points":
-            self._points.append((x, y))
+            if not self._points or (x, y) != self._points[-1]:      # a double click adds one point
+                self._points.append((x, y))
+            if self._too_few:
+                self._too_few = False
+                self.win.show_status("")
+            self._preview_points((x, y))
             return
-        if self.mode == "two_points" and self._a is not None:
+        if self.mode in ("two_points", "dimension") and self._a is not None:
             return                      # second click: placed on release
         self._a = (x, y)
 
     def move(self, ev, p):
+        self._mouse = ev.localPos()
+        if self._b is not None:
+            self._aim(ev, p)
+            self._preview(self._dimension())
+            self.view.viewport().update()
+            return
         if self.mode == "points":
             ref = self._points[-1] if self._points else None
-            x, y = self.snap(p, ev=ev, ref=ref)
-            self._cursor_pos = (x, y)
-            pts = self._points + [(x, y)]
-            if len(pts) >= 2:
-                self.core.scene.clear_previews()
-                maker = base.make_polygon if self.element == "polygon" else base.make_polyline
-                try:
-                    obj = maker(pts, linewidth=float(self.win.settings.get("new_linewidth") or 1))
-                    self.core.scene.add_preview(obj, opacity=0.5)
-                except (ValueError, TypeError):
-                    pass
+            self._cursor_pos = self.snap(p, ev=ev, ref=ref)
+            self._preview_points(self._cursor_pos)
             self.view.viewport().update()
             return
         x, y = self.snap(p, ev=ev, ref=self._a)
@@ -688,11 +712,17 @@ class PlaceTool(Tool):
             else:
                 params = self._params([(x, y)])
             self._preview(params)
-        else:
-            a = self._a if self._a is not None else (x, y)
-            b = (x, y) if self._a is not None else (x + 60.0, y)
-            if a != b:
-                self._preview(self._params([a, b]))
+        elif self._a is None:
+            unit = positive(self.win.settings, "new_scale_factor")
+            # a dimension measures from the cursor, wherever its reference point is
+            self._preview(dimension_params(self.spec, self.win.settings, (x, y),
+                                           (x + PLACE_SPAN * unit, y))
+                          if self.mode == "dimension" else
+                          params_at(self.spec, self.win.settings, x, y))
+        elif self._a != (x, y):
+            self._preview(dimension_params(self.spec, self.win.settings, self._a, (x, y),
+                                           side=self._upper_side(self._a, (x, y)))
+                          if self.mode == "dimension" else self._params([self._a, (x, y)]))
         self.view.viewport().update()
 
     def release(self, ev, p):
@@ -702,6 +732,12 @@ class PlaceTool(Tool):
         dragged = abs(d.x()) + abs(d.y()) >= DRAG_THRESHOLD_PX
         self._pressed = None
         if self.mode == "points":
+            return
+        if self._b is not None:
+            self._aim(ev, p)
+            params = self._dimension()
+            self._a = self._b = None
+            self._place(params)
             return
         x, y = self.snap(p, ev=ev, ref=self._a)
         if self.mode == "point":
@@ -718,6 +754,13 @@ class PlaceTool(Tool):
             return
         if (dragged or self._second) and math.hypot(x - a[0], y - a[1]) > 1e-9:
             self._second = False
+            if self.mode == "dimension":
+                self._b = (x, y)
+                self._side, self._gap, self._grabbed = self._upper_side(a, self._b), None, False
+                self._snap_mark = None
+                self._preview(self._dimension())
+                self.view.viewport().update()
+                return
             self._a = None
             self._place(self._params([a, (x, y)]))
         else:
@@ -725,22 +768,93 @@ class PlaceTool(Tool):
 
     def double_click(self, ev, p):
         if self.mode == "points":
-            # the double-click's press added a duplicate point
-            if len(self._points) >= 2 and self._points[-1] == self._points[-2]:
-                self._points.pop()
+            self._finish_points()       # the first press of the double click added the point
+        elif self._b is not None:       # on the second measured point: place it as it is shown
+            self._pressed = ev.localPos()
+
+    def right_click(self, ev, p):
+        """A right click (no drag: that pans) on the canvas; True if it was used here, else the
+        view opens the context menu. Finishes a polygon or polyline; without any point it leaves
+        the tool."""
+        if self.mode != "points":
+            return False
+        self._mouse = ev.localPos()
+        if self._points:
             self._finish_points()
+        else:
+            self.win.set_tool("select")
+        return True
+
+    # ---------------------------------------------------------- dimension line
+    @staticmethod
+    def _upper_side(p, q):
+        """The side of p -> q that lies above (for a vertical direction: to the left)."""
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        return 1 if (dx > 1e-9 or (abs(dx) <= 1e-9 and dy > 0)) else -1
+
+    def _aim(self, ev, p):
+        """Side and distance of the dimension line from the mouse.
+
+        The line waits at the default distance on the side of the mouse until the mouse has
+        reached it; from then on it follows, also closer to the object. The helper lines keep
+        to the grid (if snapping to it is on and Alt is not held), so that dimensions placed one
+        after the other line up.
+        """
+        (ax, ay), (bx, by) = self._a, self._b
+        unit = positive(self.win.settings, "new_scale_factor")
+        t = ((bx - ax) * (p.y() - ay) - (by - ay) * (p.x() - ax)) / math.hypot(bx - ax, by - ay)
+        if abs(t) * self.view.scale_factor > DRAG_THRESHOLD_PX:       # not right on the line
+            self._side = 1 if t > 0 else -1
+        gap = abs(t) - DIMENSION_LINE * unit
+        if not self._grabbed and gap < DIMENSION_GAP * unit:
+            return
+        self._grabbed = True
+        free = _mods(ev)[2]
+        step = self.win.snapper.grid_step() if self.win.settings.get("snap_grid") and not free else 0
+        least = 0.0 if free else DIMENSION_GAP_MIN * unit
+        if step:
+            gap, least = round(gap / step) * step, math.ceil(least / step - 1e-9) * step
+        self._gap = max(gap, least)
+        self.win.show_status(tr("Extension lines: %s") % f"{self._gap:.4g}")
+
+    def _dimension(self):
+        return dimension_params(self.spec, self.win.settings, self._a, self._b, self._gap, self._side)
+
+    # ------------------------------------------------------ polygon, polyline
+    def _preview_points(self, cursor):
+        pts = self._points + ([cursor] if not self._points or cursor != self._points[-1] else [])
+        self.core.scene.clear_previews()
+        if len(pts) < 2:
+            return
+        maker = base.make_polygon if self.element == "polygon" else base.make_polyline
+        try:
+            obj = maker(pts, linewidth=positive(self.win.settings, "new_linewidth"))
+            self.core.scene.add_preview(obj, opacity=0.5)
+        except (ValueError, TypeError):
+            pass
+
+    @property
+    def _needed(self):
+        return 3 if self.element == "polygon" else 2
 
     def _finish_points(self):
-        need = 3 if self.element == "polygon" else 2
-        pts = list(self._points)
+        """Create the polygon/polyline from the clicked points; with too few of them say so and
+        go on (they used to be thrown away without a word)."""
+        if len(self._points) < self._needed:
+            self._too_few = True
+            self.win.show_status(self._too_few_text(), error=True)
+            self.view.viewport().update()
+            return
+        pts = [list(q) for q in self._points]
         self._points = []
-        self.core.scene.clear_previews()
-        if len(pts) >= need:
-            params = {"points": [list(q) for q in pts],
-                      "lw": float(self.win.settings.get("new_linewidth") or 1.0)}
-            self._place(params)
+        self._too_few = False
+        self._place({"points": pts, "lw": positive(self.win.settings, "new_linewidth")})
         self.view.viewport().update()
 
+    def _too_few_text(self):
+        return tr("%s: at least %d points are needed.") % (label_of(self.spec), self._needed)
+
+    # -------------------------------------------------------------------- keys
     def key_press(self, ev):
         key = ev.key()
         if key == Qt.Key_Escape:
@@ -749,12 +863,22 @@ class PlaceTool(Tool):
             else:
                 self.win.set_tool("select")
             return True
-        if self.mode == "points" and key in (Qt.Key_Return, Qt.Key_Enter):
-            self._finish_points()
-            return True
+        if key in (Qt.Key_Return, Qt.Key_Enter):
+            if self.mode == "points":
+                self._finish_points()
+                return True
+            if self._b is not None:
+                params = self._dimension()
+                self._a = self._b = None
+                self._place(params)
+                return True
         if self.mode == "points" and key == Qt.Key_Backspace and self._points:
             self._points.pop()
-            self.core.scene.clear_previews()
+            self._too_few = False
+            if self._cursor_pos:
+                self._preview_points(self._cursor_pos)
+            else:
+                self.core.scene.clear_previews()
             self.view.viewport().update()
             return True
         return False
@@ -766,12 +890,41 @@ class PlaceTool(Tool):
             Qt.Key_Backspace, Qt.Key_Return, Qt.Key_Enter)
 
     def leave(self):
+        self._mouse = None
         if self._a is None and not self._points:
             self.core.scene.clear_previews()
             self._snap_mark = None
-            self.view.viewport().update()
+        self.view.viewport().update()
+
+    # ---------------------------------------------------------------- painting
+    def hint(self):
+        """``[(text, important)]`` for the box at the cursor; [] = none."""
+        if self.mode == "dimension" and self._b is not None:
+            return [(tr("Click: place the dimension line here"), False)]
+        if self.mode != "points":
+            return []
+        lines = [(tr("Click: next point") if self._points else tr("Click: first point"), False)]
+        if self._too_few:
+            lines.append((self._too_few_text(), True))
+        elif len(self._points) >= self._needed:
+            lines.append((tr("Right click: finish"), False))
+        else:
+            lines.append((tr("Right click: finish (from %d points)") % self._needed, False))
+        lines.append((tr("Esc: cancel"), False))
+        return lines
 
     def paint(self, painter, mapper):
-        if self.mode == "two_points" and self._a is not None and self._cursor_pos:
-            overlay.draw_guide(painter, mapper, self._a, self._cursor_pos)
+        if self.mode in ("two_points", "dimension") and self._a is not None and self._cursor_pos:
+            overlay.draw_guide(painter, mapper, self._a, self._b or self._cursor_pos)
         self.paint_snap(painter, mapper)
+        lines = self.hint() if self._mouse is not None else []
+        if lines:
+            drawn = [mapper.point(*q) for q in self._points]
+            if self._points and self._cursor_pos:
+                drawn.append(mapper.point(*self._cursor_pos))
+            if self.element == "polygon" and len(drawn) > 2:
+                drawn.append(drawn[0])
+            if self._b is not None:
+                drawn = [mapper.point(*self._a), mapper.point(*self._b)]
+            self.hint_box = overlay.draw_hint(painter, self._mouse, lines, drawn,
+                                              bounds=QRectF(self.view.viewport().rect()))

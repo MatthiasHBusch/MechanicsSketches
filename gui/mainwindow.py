@@ -522,8 +522,11 @@ class MainWindow(QMainWindow, HostBase):
         return oid
 
     def place_in_view(self, element):
+        """Place an element in the middle of the view (double click in the library)."""
         c = self.view.center()
         x, y, _k = self.snapper.snap(c.x(), c.y(), self.view.scale_factor)
+        if not self.settings.get("keep_tool"):
+            self.set_tool("select")     # the first click of the double click chose the tool
         return self.place_at(element, x, y)
 
     def _element_dropped(self, element, x, y):
