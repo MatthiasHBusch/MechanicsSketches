@@ -26,6 +26,7 @@ from .. import registry
 from ..document import DocumentError
 from . import widgets
 from .i18n import label_of, language, tr
+from .settings import positive
 
 GROUP_ORDER = ("Geometry", "Annotation", "Style", "Advanced")
 
@@ -195,7 +196,7 @@ class PropertyPanel(QScrollArea):
         lay.addWidget(sec)
         sec2 = _Section(tr("New elements"))
         st = self.win.settings
-        for key, label, integer in (("new_scale_factor", tr("Symbol size (scale_factor)"), False),
+        for key, label, integer in (("new_scale_factor", tr("Scale factor"), False),
                                     ("new_fontsize", tr("Text height"), False),
                                     ("new_linewidth", tr("Line width"), False)):
             e = widgets.NumberEdit(integer=integer, step=0.5)
@@ -315,9 +316,9 @@ class PropertyPanel(QScrollArea):
         st = self.win.settings
         if not self._ids:
             vals = {"__sketch_name": doc.name,
-                    "__new_scale_factor": st.get("new_scale_factor"),
-                    "__new_fontsize": st.get("new_fontsize"),
-                    "__new_linewidth": st.get("new_linewidth")}
+                    "__new_scale_factor": positive(st, "new_scale_factor"),
+                    "__new_fontsize": positive(st, "new_fontsize"),
+                    "__new_linewidth": positive(st, "new_linewidth")}
             for n, v in vals.items():
                 self._set(n, v, False)
             return

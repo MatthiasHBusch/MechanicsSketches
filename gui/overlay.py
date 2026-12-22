@@ -15,6 +15,7 @@ import math
 from PyQt5.QtCore import QLineF, QPointF, QRectF, Qt
 from PyQt5.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QPainterPath, QPen,
                          QPolygonF)
+from PyQt5.QtWidgets import QApplication, QWidget
 
 SELECTION_COLOR = QColor(0, 120, 215)
 HANDLE_SIZE = 8.0
@@ -163,6 +164,8 @@ def _device_rect(painter):
     dev = painter.device()
     if dev is None:
         return None
+    if isinstance(dev, QWidget):           # its size is in logical pixels already
+        return QRectF(dev.rect())
     ratio = dev.devicePixelRatioF() if hasattr(dev, "devicePixelRatioF") else 1.0
     return QRectF(0, 0, dev.width() / (ratio or 1.0), dev.height() / (ratio or 1.0))
 
@@ -424,6 +427,56 @@ def draw_guide(painter, mapper, a, b):
     painter.setPen(_cosmetic(SELECTION_COLOR, 1, Qt.DashLine))
     painter.drawLine(QLineF(mapper.point(*a), mapper.point(*b)))
     painter.restore()
+
+
+def _hits(box, points):
+    """How many segments of the open line through ``points`` (device) run through ``box``."""
+    n = 0
+    edges = [QLineF(box.topLeft(), box.topRight()), QLineF(box.topRight(), box.bottomRight()),
+             QLineF(box.bottomRight(), box.bottomLeft()), QLineF(box.bottomLeft(), box.topLeft())]
+    for a, b in zip(points, points[1:]):
+        s = QLineF(a, b)
+        n += box.contains(a) or box.contains(b) or any(
+            s.intersect(e, QPointF()) == QLineF.BoundedIntersection for e in edges)
+    return n
+
+
+def draw_hint(painter, cursor, lines, drawn=(), font=None, bounds=None):
+    """A box with short instructions beside the cursor, like a tooltip that stays.
+
+    It sits at the lower right of the cursor; at the edge of the canvas, or where it would lie on
+    a line being drawn, it moves to another side of the cursor.
+
+    Args:
+        cursor: Device position of the mouse.
+        lines: ``[(text, important)]``; important lines are red.
+        drawn: Device points of the line being drawn.
+        bounds: Device QRectF the box has to stay in (default: the painter's device).
+
+    Returns:
+        The device QRectF of the box.
+    """
+    font = QFont(font) if font is not None else QFont(QApplication.font())
+    fm = QFontMetricsF(font)
+    w = max(fm.horizontalAdvance(t) for t, _ in lines) + 12
+    h = fm.height() * len(lines) + 8
+    x, y = cursor.x(), cursor.y()
+    bounds = bounds or _device_rect(painter) or QRectF(x - 1e6, y - 1e6, 2e6, 2e6)
+    boxes = [QRectF(x + 16, y + 18, w, h), QRectF(x - 14 - w, y + 18, w, h),
+             QRectF(x + 16, y - 14 - h, w, h), QRectF(x - 14 - w, y - 14 - h, w, h)]
+    boxes = [b for b in boxes if bounds.contains(b)] or boxes[:1]
+    box = min(boxes, key=lambda b: _hits(b, list(drawn)))         # the first of the best ones
+    painter.save()
+    painter.setFont(font)
+    painter.setPen(_cosmetic(QColor(150, 150, 150), 1))
+    painter.setBrush(QBrush(QColor(255, 255, 240, 235)))
+    painter.drawRoundedRect(box, 3, 3)
+    for i, (text, important) in enumerate(lines):
+        painter.setPen(QPen(QColor(192, 0, 0) if important else QColor(50, 50, 50)))
+        painter.drawText(QRectF(box.left() + 6, box.top() + 4 + i * fm.height(), w, fm.height()),
+                         Qt.AlignLeft | Qt.AlignVCenter, text)
+    painter.restore()
+    return box
 
 
 __all__ = ["Mapper", "united", "selection_frame", "draw_selection", "draw_handles", "draw_fixed_point",

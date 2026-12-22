@@ -3,7 +3,8 @@
 * y points up (the view transform is ``scale(s, -s)``); s = pixels per unit;
 * Ctrl+wheel zooms about the cursor, the wheel scrolls (Shift: sideways);
   right or middle button drag pans, so does Space + left drag; a right click
-  without dragging opens the context menu;
+  without dragging goes to the active tool (it finishes a polygon) or opens
+  the context menu;
 * the background shows an optional grid; the foreground shows everything
   that is not part of the sketch (selection, handles, agent marks, flashes,
   rubber band, snap indicator) through :mod:`.overlay`;
@@ -26,6 +27,7 @@ from . import overlay
 LIBRARY_MIME = "application/x-mechanicssketches-element"
 MIN_SCALE, MAX_SCALE = 0.002, 500.0
 FLASH_SECONDS = 1.6
+RIGHT_CLICK_PX = 6        # a right button press that moves less is a click, not a pan
 SCENE_LIMIT = 1.0e6
 
 
@@ -67,8 +69,9 @@ class SketchView(QGraphicsView):
         self.setFrameShape(QGraphicsView.NoFrame)
         self._scale = 2.0
         self._pan_last = None
-        self._pan_moved = 0.0
+        self._pan_start = None
         self._pan_button = None
+        self._panning = False
         self._space = False
         self._mark_closers = {}
         self._flashes = {}               # id -> start time
@@ -215,10 +218,11 @@ class SketchView(QGraphicsView):
 
     # ------------------------------------------------------------------ mouse
     def _start_pan(self, ev, button):
-        self._pan_last = ev.pos()
-        self._pan_moved = 0.0
+        self._pan_last = self._pan_start = ev.pos()
         self._pan_button = button
-        self.viewport().setCursor(Qt.ClosedHandCursor)
+        self._panning = button != Qt.RightButton       # the right button may become a click
+        if self._panning:
+            self.viewport().setCursor(Qt.ClosedHandCursor)
 
     def mousePressEvent(self, ev):
         self.setFocus(Qt.MouseFocusReason)
@@ -245,9 +249,14 @@ class SketchView(QGraphicsView):
         p = self.to_scene(ev.localPos())
         self.cursorMoved.emit(p.x(), p.y())
         if self._pan_last is not None:
+            if not self._panning:
+                if (ev.pos() - self._pan_start).manhattanLength() < RIGHT_CLICK_PX:
+                    ev.accept()
+                    return
+                self._panning = True
+                self.viewport().setCursor(Qt.ClosedHandCursor)
             delta = ev.pos() - self._pan_last
             self._pan_last = ev.pos()
-            self._pan_moved += abs(delta.x()) + abs(delta.y())
             self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - delta.x())
             self.verticalScrollBar().setValue(self.verticalScrollBar().value() - delta.y())
             ev.accept()
@@ -258,13 +267,16 @@ class SketchView(QGraphicsView):
 
     def mouseReleaseEvent(self, ev):
         if self._pan_button is not None and ev.button() == self._pan_button:
-            moved = self._pan_moved
-            button = self._pan_button
-            self._pan_last = None
+            clicked = not self._panning
+            self._pan_last = self._pan_start = None
             self._pan_button = None
+            self._panning = False
             self.viewport().setCursor(self.tool.cursor if self.tool else Qt.ArrowCursor)
-            if button == Qt.RightButton and moved < 4:
-                self.contextMenuRequested.emit(self.to_scene(ev.localPos()), ev.globalPos())
+            if clicked:
+                p = self.to_scene(ev.localPos())
+                right_click = getattr(self.tool, "right_click", None)
+                if right_click is None or not right_click(ev, p):
+                    self.contextMenuRequested.emit(p, ev.globalPos())
             ev.accept()
             return
         if ev.button() == Qt.LeftButton and self.tool is not None:

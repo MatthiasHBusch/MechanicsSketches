@@ -1319,7 +1319,7 @@ PARAM_LABELS = {
     "x1": ("End x", "Ende x"), "y1": ("End y", "Ende y"),
     "x": ("Centre x", "Mittelpunkt x"), "y": ("Centre y", "Mittelpunkt y"),
     "angle_deg": ("Angle (°)", "Winkel (°)"),
-    "scale_factor": ("Symbol size", "Symbolgröße"),
+    "scale_factor": ("Scale factor", "Scale factor"),      # on purpose the same in German
     "length": ("Length", "Länge"),
     "annotation": ("Label", "Beschriftung"),
     "fontsize_scale": ("Label size (factor)", "Schriftgröße (Faktor)"),
