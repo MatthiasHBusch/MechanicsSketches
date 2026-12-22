@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 
 from . import base as _base
 from . import elements as _el
+from . import handles as _handles
 from .expressions import to_serialisable, validate_expr
 
 __all__ = [
@@ -49,7 +50,7 @@ __all__ = [
     "element_names", "get_spec", "spec_for", "is_component_type", "object_kind", "catalogue",
     "create", "regenerate", "validate_params", "get_params", "set_params", "default_name",
     "translate_component", "rotate_component", "scale_component", "scale_params",
-    "anchor_points", "PRIMITIVE_TYPES",
+    "anchor_points", "handles", "drag_handle", "PRIMITIVE_TYPES",
 ]
 
 #: Parameter kinds (how a value is edited and validated).
@@ -1898,6 +1899,53 @@ def anchor_points(obj):
     if spec.name in ("polygon", "polyline"):
         return [tuple(p) for p in params["points"]]
     return [(params[a], params[b]) for a, b in spec.anchors]
+
+
+def handles(obj):
+    """The drag handles of a component or primitive (see :mod:`MechanicsSketches.handles`).
+
+    Args:
+        obj: Object dict.
+
+    Returns:
+        List of :class:`~MechanicsSketches.handles.Handle` (name, kind, x, y,
+        params, fixed, axis, value); ``[]`` for plain groups.
+
+    Example:
+        >>> [(h.name, h.x, h.y) for h in handles(create("arrow", cx=0, cy=0, length=90,
+        ...                                             scale_factor=20))]
+        [('tail', 0.0, 0.0), ('tip', 100.0, 0.0)]
+    """
+    spec = spec_for(obj)
+    return [] if spec is None else _handles.handles_for(spec.name, get_params(obj), spec.anchors)
+
+
+def drag_handle(obj, name, x, y, snap=None):
+    """The parameter changes of dragging the handle ``name`` of ``obj`` to (x, y).
+
+    The object is not changed; pass the result to :func:`set_params` or
+    ``SketchDocument.update``.
+
+    Args:
+        obj: Object dict.
+        name: Name of the handle (:func:`handles`).
+        x, y: Where it is dragged to, in sketch units.
+        snap: Optional function rounding a size or angle (size and angle
+            handles only).
+
+    Raises:
+        ValueError: If the object has no such handle (the message lists them).
+
+    Example:
+        >>> wall = create("fixed_support", cx=0, cy=0, scale_factor=20)     # 50 long, upright
+        >>> drag_handle(wall, "end", 100, -25)["angle_deg"]               # start (0, -25) stays
+        -90.0
+    """
+    for h in handles(obj):
+        if h.name == name:
+            return h.drag(x, y, snap)
+    names = ", ".join(h.name for h in handles(obj)) or "none"
+    raise ValueError(f"no handle {name!r}; this object has: {names}")
 
 
 def translate_component(obj, dx, dy):
