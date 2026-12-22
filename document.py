@@ -34,6 +34,7 @@ Operation reference (JSON form; every op may also be called as a method)::
     {"op": "remove", "ids": ["e7", "e8"]}
     {"op": "move", "ids": [...], "dx": 10, "dy": 0}
     {"op": "rotate", "ids": [...], "angle_deg": 90, "cx": 0, "cy": 0}
+    {"op": "scale", "ids": [...], "factor": 1.5, "cx": 0, "cy": 0}
     {"op": "duplicate", "ids": [...], "dx": 30, "dy": 0} -> creates ids
     {"op": "reorder", "ids": [...], "to": "front" | "back" | "up" | "down" | <int>}
     {"op": "group", "ids": [...], "name": "Lager A"}   -> creates 1 id
@@ -419,6 +420,41 @@ def _translated(obj, dx, dy):
         auto = cached_default_name(spec.name, new_params)
         if auto is None:                       # cannot be built: the slow path reports why
             return _base.translate(obj, dx, dy)
+        out["name"] = auto
+    return out
+
+
+def _scaled(obj, factor, cx, cy):
+    """One object scaled uniformly about (cx, cy), line widths and text sizes included.
+
+    Components stay components: their parameters are scaled
+    (``registry.scale_params``) and their drawing is scaled with them, which
+    gives what regenerating gives (checked for every element) without
+    building each element. Groups are scaled through their children.
+    """
+    kind = _registry.object_kind(obj)
+    if kind in ("group", "unknown_component") and isinstance(obj.get("objects"), list):
+        out = dict(obj)
+        out["objects"] = [_scaled(o, factor, cx, cy) for o in obj["objects"]]
+        return out
+    if kind != "component":
+        return _base.scale(obj, cx, cy, factor, scale_linewidth=True)
+    c_type, old = obj["c_type"], _registry.get_params(obj)
+    try:
+        changes = _registry.scale_params(c_type, old, factor, cx, cy)
+    except TypeError:                          # a stored value is no number
+        raise ValueError(f"scale: {obj.get('id')} ({c_type}) has unusable parameters; correct "
+                         f"them first") from None
+    if not obj.get("objects"):
+        return _registry.set_params(obj, changes)
+    new = dict(old, **changes)
+    out = dict(obj)
+    out["c_params"] = dict(obj.get("c_params") or {}, **new)
+    out["objects"] = _base.scale(obj["objects"], cx, cy, factor, scale_linewidth=True)
+    if obj.get("name", "") in ("", cached_default_name(c_type, old)):
+        auto = cached_default_name(c_type, new)
+        if auto is None:                       # cannot be built: the slow path reports why
+            return _registry.set_params(obj, changes)
         out["name"] = auto
     return out
 
@@ -1504,6 +1540,23 @@ class SketchDocument:
             w.set_at(path, _base.rotate(w.get_path(path), cx, cy, angle))
         return []
 
+    def _op_scale(self, w, op):
+        ids = self._ids_arg(w, op)
+        factor = _num(op, "factor", None)
+        if factor <= 0:
+            raise DocumentError(f"scale: 'factor' must be > 0, got {factor!r}")
+        if "cx" in op or "cy" in op:
+            cx, cy = _num(op, "cx", 0.0), _num(op, "cy", 0.0)
+        else:
+            b = _union(object_bounds(w.get_path(w.path_of(i))) for i in ids)
+            if b is None:
+                raise DocumentError("scale: the objects have no extent; give cx and cy")
+            cx, cy = 0.5 * (b[0] + b[2]), 0.5 * (b[1] + b[3])
+        for i in ids:
+            path = w.path_of(i)
+            w.set_at(path, _scaled(w.get_path(path), factor, cx, cy))
+        return []
+
     def _op_duplicate(self, w, op):
         ids = self._ids_arg(w, op)
         dx, dy = _num(op, "dx", 0.0), _num(op, "dy", 0.0)
@@ -1750,6 +1803,27 @@ class SketchDocument:
             op.update(cx=cx or 0.0, cy=cy or 0.0)
         self._run(op, label or _plural("Rotate", ids), author, expect_revision)
 
+    def scale(self, ids, factor, cx=None, cy=None, label=None, author="user",
+              expect_revision=None):
+        """Scale objects uniformly by ``factor`` about (cx, cy) (default: centre of their bounds).
+
+        Everything the objects draw is scaled: positions, sizes, text heights
+        and line widths. Elements stay elements: ``scale_factor`` and every
+        parameter in sketch units are multiplied, multiples of
+        ``scale_factor`` and angles stay. Groups are scaled with their content.
+
+        Example:
+            >>> doc = SketchDocument(); f = doc.add("force", {"cx": 10, "scale_factor": 20})
+            >>> doc.scale(f, 1.5, 10, 0)
+            >>> doc.get(f)["c_params"]["cx"], doc.get(f)["c_params"]["scale_factor"]
+            (10.0, 30.0)
+        """
+        ids = [ids] if isinstance(ids, str) else list(ids)
+        op = {"op": "scale", "ids": ids, "factor": factor}
+        if cx is not None or cy is not None:
+            op.update(cx=cx or 0.0, cy=cy or 0.0)
+        self._run(op, label or _plural("Scale", ids), author, expect_revision)
+
     def duplicate(self, ids, dx=0.0, dy=0.0, label=None, author="user", expect_revision=None):
         """Duplicate objects (each copy is placed right after its original); returns the new ids."""
         ids = [ids] if isinstance(ids, str) else list(ids)
@@ -1803,6 +1877,7 @@ _OP_KEYS = {
     "remove": {"id", "ids"},
     "move": {"id", "ids", "dx", "dy"},
     "rotate": {"id", "ids", "angle_deg", "cx", "cy"},
+    "scale": {"id", "ids", "factor", "cx", "cy"},
     "duplicate": {"id", "ids", "dx", "dy", "ref"},
     "reorder": {"id", "ids", "to"},
     "group": {"ids", "name", "ref"},
@@ -1844,7 +1919,7 @@ def _default_label(ops):
             return f"Add {_display(op.get('type') or _type_of(op.get('object') or {}))}"
         ids = op.get("ids") or ([op["id"]] if "id" in op else [])
         verb = {"update": "Edit", "remove": "Delete", "move": "Move", "rotate": "Rotate",
-                "duplicate": "Duplicate", "reorder": "Reorder", "group": "Group",
+                "scale": "Scale", "duplicate": "Duplicate", "reorder": "Reorder", "group": "Group",
                 "ungroup": "Ungroup", "rename": "Rename", "set_sketch": "Sketch properties",
                 "replace": "Replace sketch"}.get(kind, kind)
         return _plural(verb, ids) if ids and kind not in ("set_sketch", "replace") else verb

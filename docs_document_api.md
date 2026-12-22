@@ -36,6 +36,7 @@ p.default, p.required, p.optional, p.none_means   # optional: None allowed, none
 p.choices, p.min, p.max, p.min_exclusive, p.step
 p.role      # x y angle length scale offset fontsize annotation color style shape count layer
             #   - for handles, snapping and form widgets
+p.scaling   # "position" | "length" | "" - what a uniform scaling does to the value (see scale_params)
 p.group     # Geometry | Annotation | Style | Advanced  (property form sections)
 p.doc       # one sentence with the unit ("Direction in degrees, CCW; 0 = pointing down ...")
 p.check(value) -> (normalised, problem_or_None)
@@ -54,6 +55,8 @@ registry.default_name(c_type, params)        # the automatic display name
 registry.object_kind(obj)                    # "component" | "primitive" | "group" | "unknown_component" | "unknown"
 registry.anchor_points(obj); registry.translate_component(obj, dx, dy)
 registry.rotate_component(obj, angle_deg, cx, cy)
+registry.scale_component(obj, factor, cx, cy)       # still a component (base.scale gives a plain group)
+registry.scale_params(c_type, params, factor, cx, cy)  # only the parameters that change
 ```
 
 Notes
@@ -100,12 +103,19 @@ the file (`format: 2`, `next_id`) and never reused, not even after undo.
 | `remove(ids)` | `{"op":"remove","ids":["e7"]}` | - |
 | `move(ids, dx, dy)` | `{"op":"move","ids":[...],"dx":10,"dy":0}` | - |
 | `rotate(ids, angle_deg, cx, cy)` | `{"op":"rotate",...}` (centre default: bbox centre) | - |
+| `scale(ids, factor, cx, cy)` | `{"op":"scale","ids":[...],"factor":1.5}` (fixed point default: bbox centre) | - |
 | `duplicate(ids, dx, dy)` | `{"op":"duplicate",...}` | new ids |
 | `reorder(ids, to)` | `to`: `"front"`, `"back"`, `"up"`, `"down"`, index | - |
 | `group(ids, name)` / `ungroup(id, explode=False)` | `explode` turns a component into primitives | group id / child ids |
 | `rename(id, name)` | | - |
 | `set_sketch(name, parameters)` | | - |
 | `replace(sketch)` | keeps ids that still exist; unchanged objects stay identical | - |
+
+`scale` scales everything the objects draw, text heights and line widths
+included. An element stays an element: its coordinates move, `scale_factor`
+and every parameter in sketch units are multiplied; multiples of
+`scale_factor` (`arrow_length`, spring `width` ...), angles and counts stay
+(`ParamSpec.scaling`; `tests/test_scale.py` checks every element).
 
 Every method also takes `label=`, `author=` (`"user"`, `"agent"`,
 `"script"`) and `expect_revision=`.
