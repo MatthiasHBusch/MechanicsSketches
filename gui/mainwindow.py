@@ -37,7 +37,7 @@ from .library_panel import LibraryPanel, element_icon
 from .property_panel import PropertyPanel
 from .settings import Settings
 from .snapping import Snapper
-from .tools import PlaceTool, SelectTool, placement_params
+from .tools import PlaceTool, SelectTool, params_at
 from .tree_panel import ObjectTree
 from .view import SketchView
 
@@ -516,26 +516,17 @@ class MainWindow(QMainWindow, HostBase):
             spec = registry.get_spec(element)
         except KeyError:
             return None
-        if spec.placement == "point":
-            params = placement_params(spec, self.settings, [(x, y)])
-        elif spec.placement == "two_points":
-            length = 4 * float(self.settings.get("new_scale_factor") or 13.5)
-            if spec.kind == "primitive":
-                length = 60.0
-            params = placement_params(spec, self.settings, [(x, y), (x + length, y)])
-        else:
-            d = 30.0
-            pts = ([[x, y], [x + 2 * d, y], [x + d, y + d]] if spec.name == "polygon" else
-                   [[x, y], [x + d, y + d], [x + 2 * d, y]])
-            params = {"points": pts, "lw": float(self.settings.get("new_linewidth") or 1.0)}
-        oid = self.run(self.core.add_element, element, params)
+        oid = self.run(self.core.add_element, element, params_at(spec, self.settings, x, y))
         if oid and element == "text":
             self.focus_properties("text")
         return oid
 
     def place_in_view(self, element):
+        """Place an element in the middle of the view (double click in the library)."""
         c = self.view.center()
         x, y, _k = self.snapper.snap(c.x(), c.y(), self.view.scale_factor)
+        if not self.settings.get("keep_tool"):
+            self.set_tool("select")     # the first click of the double click chose the tool
         return self.place_at(element, x, y)
 
     def _element_dropped(self, element, x, y):
@@ -708,7 +699,7 @@ class MainWindow(QMainWindow, HostBase):
     def zoom_fit(self):
         r = self.core.visual_rect()
         if r is None:
-            self.view.show_rect((-100.0, -75.0, 300.0, 225.0))
+            self.view.show_rect(picture.EMPTY_RECT)
             return
         m = 0.08 * max(r.width(), r.height(), 10.0)
         self.view.show_rect((r.left() - m, r.top() - m, r.right() + m, r.bottom() + m))

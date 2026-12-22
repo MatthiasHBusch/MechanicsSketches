@@ -37,6 +37,23 @@ def label_of(spec):
 
 
 GERMAN = {
+    # scale factor (the same name in both languages), placing dimensions, polygons and polylines
+    "Scale factor": "Scale factor",
+    "Click the points of %s one after the other. Right click finishes (also Enter or double click), "
+    "Backspace removes the last point, Esc cancels.":
+        "Punkte von %s nacheinander klicken. Rechtsklick schließt ab (auch Enter oder Doppelklick), "
+        "Rücktaste entfernt den letzten Punkt, Esc bricht ab.",
+    "Click: first point": "Klick: erster Punkt", "Click: next point": "Klick: nächster Punkt",
+    "Right click: finish": "Rechtsklick: fertigstellen",
+    "Right click: finish (from %d points)": "Rechtsklick: fertigstellen (ab %d Punkten)",
+    "Esc: cancel": "Esc: abbrechen",
+    "%s: at least %d points are needed.": "%s: Es sind mindestens %d Punkte nötig.",
+    "%s: click the two measured points (or drag), then click on the side and at the distance for "
+    "the dimension line. Esc cancels.":
+        "%s: die beiden Messpunkte klicken (oder ziehen), dann auf der Seite und im Abstand der "
+        "Maßlinie klicken. Esc bricht ab.",
+    "Click: place the dimension line here": "Klick: Maßlinie hier platzieren",
+    "Extension lines: %s": "Maßhilfslinien: %s",
     # element categories (registry.CATEGORIES)
     "Supports": "Lager", "Members": "Bauteile", "Joints": "Verbindungen", "Loads": "Lasten",
     "Internal forces & stresses": "Schnittgrößen & Spannungen",
@@ -85,7 +102,7 @@ GERMAN = {
     # property panel
     "Nothing selected": "Nichts ausgewählt", "Sketch": "Skizze", "Name": "Name",
     "Parameters": "Parameter", "Edit...": "Bearbeiten...", "New elements": "Neue Elemente",
-    "Symbol size (scale_factor)": "Symbolgröße (scale_factor)", "Text height": "Texthöhe",
+    "Text height": "Texthöhe",
     "Line width": "Linienbreite", "Geometry": "Geometrie", "Annotation": "Beschriftung",
     "Style": "Darstellung", "Advanced": "Erweitert", "auto": "auto", "(mixed)": "(verschieden)",
     "%d objects selected": "%d Objekte ausgewählt",
@@ -156,7 +173,5 @@ GERMAN = {
         "Entlang der Spannweite ziehen, um %s zu platzieren (oder klicken). Esc: zurück zu Auswählen.",
     "Click start point and end point (or drag) of %s. Shift: 15° steps.":
         "Anfangs- und Endpunkt von %s klicken (oder ziehen). Umschalt: 15°-Schritte.",
-    "Click the points of %s; double-click or Enter finishes, Backspace removes the last point.":
-        "Punkte von %s klicken; Doppelklick oder Enter beendet, Rücktaste entfernt den letzten Punkt.",
     "Agent: %s": "Agent: %s", "Recovered sketch": "Wiederhergestellte Skizze",
 }

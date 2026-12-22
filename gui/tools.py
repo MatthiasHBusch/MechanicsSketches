@@ -9,7 +9,8 @@ document operation when the gesture ends:
 * drag the rotate handle  -> ``rotate`` about the pivot (an element's anchor
   for a single one-anchor element, else the centre of the selection)
 * rubber band             -> selection only
-* place an element        -> ``add``
+* place an element        -> ``add`` (a dimension: two measured points, then side and distance;
+  polygon and polyline: click the points, right click / Enter / double click finishes)
 
 Changes of the document during a gesture (an agent, the code panel) are
 taken into account: the tool works with ids, re-applies its offsets to
@@ -23,16 +24,25 @@ from PyQt5.QtCore import QRectF, Qt
 from .. import base, registry
 from . import overlay
 from .i18n import label_of, tr
+from .settings import positive
 
 DRAG_THRESHOLD_PX = 4
 PICK_TOLERANCE_PX = 4
 ROTATE_HANDLE_PX = 28
 
 #: Values for required, non-anchor parameters of newly placed elements.
-PLACE_DEFAULTS = {
-    "length": 150.0, "radius": 40.0, "theta1": 0.0, "theta2": 60.0, "r": 20.0,
-    "width": 60.0, "height": 40.0, "rx": 40.0, "ry": 20.0, "text": "Text",
-}
+PLACE_DEFAULTS = {"theta1": 0.0, "theta2": 60.0, "text": "Text"}
+#: The same for lengths, in multiples of the scale factor for new elements: whatever that is set
+#: to, a new circle or arc has the size of the supports and forces next to it.
+PLACE_SIZES = {"length": 4.0, "radius": 3.0, "r": 1.5, "width": 4.0, "height": 4.0,
+               "rx": 3.0, "ry": 1.5}
+#: Lengths with a default in the library (1 or 5 units) that would give a sliver, likewise.
+PLACE_LENGTHS = {"distributed_load": {"length": 4.0}, "shear_distributed_load": {"length": 4.0},
+                 "arrow": {"length": 2.5}, "dimension_thickness": {"thickness": 1.0}}
+#: Length of a two-point element placed at one point (drop, double-click), likewise.
+PLACE_SPAN = 4.0
+#: The scale factor of a truss member is the width of its line, not the size of a symbol.
+SCALE_SHARE = {"truss": 0.1}
 
 
 def _mods(ev):
@@ -49,6 +59,7 @@ def placement_params(spec, settings, anchors):
         anchors: List of (x, y) for the spec's anchor pairs.
     """
     params = {}
+    unit = positive(settings, "new_scale_factor")
     for (px, py), (x, y) in zip(spec.anchors, anchors):
         params[px] = float(x)
         params[py] = float(y)
@@ -58,6 +69,8 @@ def placement_params(spec, settings, anchors):
             continue
         if p.name in PLACE_DEFAULTS:
             params[p.name] = PLACE_DEFAULTS[p.name]
+        elif p.name in PLACE_SIZES:
+            params[p.name] = PLACE_SIZES[p.name] * unit
         elif p.kind == "points":
             continue
         elif p.role == "angle":
@@ -65,27 +78,45 @@ def placement_params(spec, settings, anchors):
         elif p.kind in ("text", "str"):
             params[p.name] = "Text"
         else:
-            params[p.name] = 30.0
+            params[p.name] = unit
     if spec.kind == "component" and "scale_factor" in names:
-        params["scale_factor"] = float(settings.get("new_scale_factor") or 13.5)
+        params["scale_factor"] = SCALE_SHARE.get(spec.name, 1.0) * unit
     if spec.name == "text":
-        params["fontsize"] = float(settings.get("new_fontsize") or 20.0)
-    if spec.name in SPAN_ELEMENTS and "length" not in params:
-        # the element default (5 units) gave a sliver with one arrow; a span like a placed beam's
-        params["length"] = 4 * float(settings.get("new_scale_factor") or 13.5)
+        params["fontsize"] = positive(settings, "new_fontsize")
+    for name, size in PLACE_LENGTHS.get(spec.name, {}).items():
+        params[name] = size * unit
     if spec.kind == "primitive" and "lw" in names:
-        params["lw"] = float(settings.get("new_linewidth") or 1.0)
+        params["lw"] = positive(settings, "new_linewidth")
     params.update(PLACE_OVERRIDES.get(spec.name, {}))
+    return params
+
+
+def params_at(spec, settings, x, y):
+    """Parameters of an element placed at one point (drop, double-click, preview before the first
+    click): two-point elements get a second point, polygons and polylines a sample shape."""
+    unit = positive(settings, "new_scale_factor")
+    length = PLACE_SPAN * unit
+    if spec.name in DIMENSION_ELEMENTS:
+        x0 = x if spec.placement == "two_points" else x - length / 2
+        return dimension_params(spec, settings, (x0, y), (x0 + length, y))
+    if spec.placement == "two_points":
+        # a rectangle needs a height, everything else lies horizontal
+        height = 2.5 * unit if spec.name == "rectangle" else 0.0
+        return placement_params(spec, settings, [(x, y), (x + length, y + height)])
+    params = placement_params(spec, settings, [(x, y)])
+    if spec.placement == "points":
+        d = length / 2
+        params["points"] = ([[x, y], [x + 2 * d, y], [x + d, y + d]] if spec.name == "polygon" else
+                            [[x, y], [x + d, y + d], [x + 2 * d, y]])
     return params
 
 
 #: Element-specific starting values (beyond PLACE_DEFAULTS). A distributed load is placed
 #: pointing towards the beam (the element's default points away from it).
-PLACE_OVERRIDES = {"arc": {"width": 60.0, "height": 60.0, "theta2": 180.0},
-                   "distributed_load": {"distribution": -0.5}}
+PLACE_OVERRIDES = {"arc": {"theta2": 180.0}, "distributed_load": {"distribution": -0.5}}
 
 #: Elements with a span (centre cx, cy; length; angle 0 = horizontal): a drag from one end of the
-#: span to the other sets centre, length and direction; a click places a span of 4 symbol sizes.
+#: span to the other sets centre, length and direction; a click places a span of 4 scale factors.
 SPAN_ELEMENTS = ("distributed_load", "shear_distributed_load", "ground_hatching")
 
 
@@ -113,6 +144,44 @@ def _size_by_drag(name, params, a, b):
 
 
 SIZED_BY_DRAG = {"circle", "ellipse", "arc", "angle_arc"} | set(SPAN_ELEMENTS)
+
+#: Dimensions with helper lines: placed by the two measured points, then side and distance.
+DIMENSION_ELEMENTS = ("dimension_arrow", "dimension_arrow_pp")
+#: Distance of the drawn arrow line from the line through the element's end points, in scale
+#: factors (``dy_c`` in ``elements.make_dimension_arrow``).
+DIMENSION_LINE = 0.675
+#: Default and smallest length of the helper lines of a new dimension, in scale factors.
+DIMENSION_GAP, DIMENSION_GAP_MIN = 1.0, 0.25
+
+
+def dimension_params(spec, settings, p, q, gap=None, side=1):
+    """Parameters of a dimension that measures from ``p`` to ``q`` and stands off from them.
+
+    The end points of the element are shifted sideways by ``gap`` and the helper lines get that
+    length: they end exactly at p and q. The arrow line is ``DIMENSION_LINE`` scale factors
+    further out.
+
+    Args:
+        p, q: The measured points (x, y), not equal.
+        gap: Length of the helper lines (default: ``DIMENSION_GAP`` scale factors).
+        side: 1 = to the left of the direction p -> q, -1 = to the right.
+    """
+    gap = DIMENSION_GAP * positive(settings, "new_scale_factor") if gap is None else gap
+    if side < 0:               # the element draws on the left of its direction
+        p, q = q, p
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    length = math.hypot(dx, dy)
+    ox, oy = -dy / length * gap, dx / length * gap
+    a = (round(p[0] + ox, 6) + 0.0, round(p[1] + oy, 6) + 0.0)
+    b = (round(q[0] + ox, 6) + 0.0, round(q[1] + oy, 6) + 0.0)
+    if spec.placement == "two_points":
+        params = placement_params(spec, settings, [a, b])
+    else:
+        params = placement_params(spec, settings, [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)])
+        params["length"] = length
+        params["angle_deg"] = round(math.degrees(math.atan2(dy, dx)), 9) + 0.0
+    params["helper_line_1_length"] = params["helper_line_2_length"] = float(gap)
+    return params
 
 
 class Tool:
@@ -521,7 +590,12 @@ class SelectTool(Tool):
 # =============================================================================
 
 class PlaceTool(Tool):
-    """Place one element type: one click, two clicks / a drag, or a point sequence."""
+    """Place one element type.
+
+    Modes: "point" - one click (or a drag that sets the size); "two_points" - two clicks or a
+    drag; "dimension" - the two measured points likewise, then a click that sets side and
+    distance; "points" - a sequence of clicks, finished by a right click, Enter or a double click.
+    """
 
     cursor = Qt.CrossCursor
 
@@ -531,14 +605,23 @@ class PlaceTool(Tool):
         self.element = self.spec.name
         self.name = f"place:{self.element}"
         self.mode = self.spec.placement           # point, two_points, points
+        if self.element in DIMENSION_ELEMENTS:
+            self.mode = "dimension"
         self._a = None                            # first point
+        self._b = None                            # dimension: second measured point
         self._pressed = None                      # press position (device)
         self._points = []                         # for polygon/polyline
         self._cursor_pos = None
         self._second = False                      # waiting for the second click
+        self._mouse = None                        # device position for the hint at the cursor
+        self.hint_box = None                      # where it was painted
+        self._too_few = False                     # tried to finish with too few points
+        self._side, self._gap, self._grabbed = 1, None, False      # dimension: see _aim
 
     def activate(self):
         super().activate()
+        # after a click in the library the keys went there: Esc did not leave the tool
+        self.view.setFocus(Qt.OtherFocusReason)
         lbl = label_of(self.spec)
         if self.mode == "point" and self.element in SPAN_ELEMENTS:
             msg = tr("Drag along the span to place %s (or click). Esc: back to Select.") % lbl
@@ -546,9 +629,12 @@ class PlaceTool(Tool):
             msg = tr("Click to place %s. Esc: back to Select.") % lbl
         elif self.mode == "two_points":
             msg = tr("Click start point and end point (or drag) of %s. Shift: 15° steps.") % lbl
+        elif self.mode == "dimension":
+            msg = tr("%s: click the two measured points (or drag), then click on the side and at "
+                     "the distance for the dimension line. Esc cancels.") % lbl
         else:
-            msg = tr("Click the points of %s; double-click or Enter finishes, Backspace "
-                     "removes the last point.") % lbl
+            msg = tr("Click the points of %s one after the other. Right click finishes (also Enter "
+                     "or double click), Backspace removes the last point, Esc cancels.") % lbl
         self.win.show_status(msg, sticky=True)
 
     def deactivate(self):
@@ -556,10 +642,11 @@ class PlaceTool(Tool):
         self.win.show_status("", sticky=True)
 
     def cancel(self):
-        self._a = None
+        self._a = self._b = None
         self._pressed = None
         self._points = []
         self._second = False
+        self._too_few = False
         self.core.scene.clear_previews()
         self.view.viewport().update()
 
@@ -585,30 +672,35 @@ class PlaceTool(Tool):
             self.win.set_tool("select")
 
     def press(self, ev, p):
+        self._mouse = ev.localPos()
+        self._pressed = ev.localPos()
+        if self._b is not None:
+            return                      # dimension line: placed on release
         x, y = self.snap(p, ev=ev, ref=self._a if self._a else
                          (self._points[-1] if self._points else None))
-        self._pressed = ev.localPos()
         if self.mode == "points":
-            self._points.append((x, y))
+            if not self._points or (x, y) != self._points[-1]:      # a double click adds one point
+                self._points.append((x, y))
+            if self._too_few:
+                self._too_few = False
+                self.win.show_status("")
+            self._preview_points((x, y))
             return
-        if self.mode == "two_points" and self._a is not None:
+        if self.mode in ("two_points", "dimension") and self._a is not None:
             return                      # second click: placed on release
         self._a = (x, y)
 
     def move(self, ev, p):
+        self._mouse = ev.localPos()
+        if self._b is not None:
+            self._aim(ev, p)
+            self._preview(self._dimension())
+            self.view.viewport().update()
+            return
         if self.mode == "points":
             ref = self._points[-1] if self._points else None
-            x, y = self.snap(p, ev=ev, ref=ref)
-            self._cursor_pos = (x, y)
-            pts = self._points + [(x, y)]
-            if len(pts) >= 2:
-                self.core.scene.clear_previews()
-                maker = base.make_polygon if self.element == "polygon" else base.make_polyline
-                try:
-                    obj = maker(pts, linewidth=float(self.win.settings.get("new_linewidth") or 1))
-                    self.core.scene.add_preview(obj, opacity=0.5)
-                except (ValueError, TypeError):
-                    pass
+            self._cursor_pos = self.snap(p, ev=ev, ref=ref)
+            self._preview_points(self._cursor_pos)
             self.view.viewport().update()
             return
         x, y = self.snap(p, ev=ev, ref=self._a)
@@ -620,11 +712,17 @@ class PlaceTool(Tool):
             else:
                 params = self._params([(x, y)])
             self._preview(params)
-        else:
-            a = self._a if self._a is not None else (x, y)
-            b = (x, y) if self._a is not None else (x + 60.0, y)
-            if a != b:
-                self._preview(self._params([a, b]))
+        elif self._a is None:
+            unit = positive(self.win.settings, "new_scale_factor")
+            # a dimension measures from the cursor, wherever its reference point is
+            self._preview(dimension_params(self.spec, self.win.settings, (x, y),
+                                           (x + PLACE_SPAN * unit, y))
+                          if self.mode == "dimension" else
+                          params_at(self.spec, self.win.settings, x, y))
+        elif self._a != (x, y):
+            self._preview(dimension_params(self.spec, self.win.settings, self._a, (x, y),
+                                           side=self._upper_side(self._a, (x, y)))
+                          if self.mode == "dimension" else self._params([self._a, (x, y)]))
         self.view.viewport().update()
 
     def release(self, ev, p):
@@ -634,6 +732,12 @@ class PlaceTool(Tool):
         dragged = abs(d.x()) + abs(d.y()) >= DRAG_THRESHOLD_PX
         self._pressed = None
         if self.mode == "points":
+            return
+        if self._b is not None:
+            self._aim(ev, p)
+            params = self._dimension()
+            self._a = self._b = None
+            self._place(params)
             return
         x, y = self.snap(p, ev=ev, ref=self._a)
         if self.mode == "point":
@@ -650,6 +754,13 @@ class PlaceTool(Tool):
             return
         if (dragged or self._second) and math.hypot(x - a[0], y - a[1]) > 1e-9:
             self._second = False
+            if self.mode == "dimension":
+                self._b = (x, y)
+                self._side, self._gap, self._grabbed = self._upper_side(a, self._b), None, False
+                self._snap_mark = None
+                self._preview(self._dimension())
+                self.view.viewport().update()
+                return
             self._a = None
             self._place(self._params([a, (x, y)]))
         else:
@@ -657,22 +768,93 @@ class PlaceTool(Tool):
 
     def double_click(self, ev, p):
         if self.mode == "points":
-            # the double-click's press added a duplicate point
-            if len(self._points) >= 2 and self._points[-1] == self._points[-2]:
-                self._points.pop()
+            self._finish_points()       # the first press of the double click added the point
+        elif self._b is not None:       # on the second measured point: place it as it is shown
+            self._pressed = ev.localPos()
+
+    def right_click(self, ev, p):
+        """A right click (no drag: that pans) on the canvas; True if it was used here, else the
+        view opens the context menu. Finishes a polygon or polyline; without any point it leaves
+        the tool."""
+        if self.mode != "points":
+            return False
+        self._mouse = ev.localPos()
+        if self._points:
             self._finish_points()
+        else:
+            self.win.set_tool("select")
+        return True
+
+    # ---------------------------------------------------------- dimension line
+    @staticmethod
+    def _upper_side(p, q):
+        """The side of p -> q that lies above (for a vertical direction: to the left)."""
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        return 1 if (dx > 1e-9 or (abs(dx) <= 1e-9 and dy > 0)) else -1
+
+    def _aim(self, ev, p):
+        """Side and distance of the dimension line from the mouse.
+
+        The line waits at the default distance on the side of the mouse until the mouse has
+        reached it; from then on it follows, also closer to the object. The helper lines keep
+        to the grid (if snapping to it is on and Alt is not held), so that dimensions placed one
+        after the other line up.
+        """
+        (ax, ay), (bx, by) = self._a, self._b
+        unit = positive(self.win.settings, "new_scale_factor")
+        t = ((bx - ax) * (p.y() - ay) - (by - ay) * (p.x() - ax)) / math.hypot(bx - ax, by - ay)
+        if abs(t) * self.view.scale_factor > DRAG_THRESHOLD_PX:       # not right on the line
+            self._side = 1 if t > 0 else -1
+        gap = abs(t) - DIMENSION_LINE * unit
+        if not self._grabbed and gap < DIMENSION_GAP * unit:
+            return
+        self._grabbed = True
+        free = _mods(ev)[2]
+        step = self.win.snapper.grid_step() if self.win.settings.get("snap_grid") and not free else 0
+        least = 0.0 if free else DIMENSION_GAP_MIN * unit
+        if step:
+            gap, least = round(gap / step) * step, math.ceil(least / step - 1e-9) * step
+        self._gap = max(gap, least)
+        self.win.show_status(tr("Extension lines: %s") % f"{self._gap:.4g}")
+
+    def _dimension(self):
+        return dimension_params(self.spec, self.win.settings, self._a, self._b, self._gap, self._side)
+
+    # ------------------------------------------------------ polygon, polyline
+    def _preview_points(self, cursor):
+        pts = self._points + ([cursor] if not self._points or cursor != self._points[-1] else [])
+        self.core.scene.clear_previews()
+        if len(pts) < 2:
+            return
+        maker = base.make_polygon if self.element == "polygon" else base.make_polyline
+        try:
+            obj = maker(pts, linewidth=positive(self.win.settings, "new_linewidth"))
+            self.core.scene.add_preview(obj, opacity=0.5)
+        except (ValueError, TypeError):
+            pass
+
+    @property
+    def _needed(self):
+        return 3 if self.element == "polygon" else 2
 
     def _finish_points(self):
-        need = 3 if self.element == "polygon" else 2
-        pts = list(self._points)
+        """Create the polygon/polyline from the clicked points; with too few of them say so and
+        go on (they used to be thrown away without a word)."""
+        if len(self._points) < self._needed:
+            self._too_few = True
+            self.win.show_status(self._too_few_text(), error=True)
+            self.view.viewport().update()
+            return
+        pts = [list(q) for q in self._points]
         self._points = []
-        self.core.scene.clear_previews()
-        if len(pts) >= need:
-            params = {"points": [list(q) for q in pts],
-                      "lw": float(self.win.settings.get("new_linewidth") or 1.0)}
-            self._place(params)
+        self._too_few = False
+        self._place({"points": pts, "lw": positive(self.win.settings, "new_linewidth")})
         self.view.viewport().update()
 
+    def _too_few_text(self):
+        return tr("%s: at least %d points are needed.") % (label_of(self.spec), self._needed)
+
+    # -------------------------------------------------------------------- keys
     def key_press(self, ev):
         key = ev.key()
         if key == Qt.Key_Escape:
@@ -681,12 +863,22 @@ class PlaceTool(Tool):
             else:
                 self.win.set_tool("select")
             return True
-        if self.mode == "points" and key in (Qt.Key_Return, Qt.Key_Enter):
-            self._finish_points()
-            return True
+        if key in (Qt.Key_Return, Qt.Key_Enter):
+            if self.mode == "points":
+                self._finish_points()
+                return True
+            if self._b is not None:
+                params = self._dimension()
+                self._a = self._b = None
+                self._place(params)
+                return True
         if self.mode == "points" and key == Qt.Key_Backspace and self._points:
             self._points.pop()
-            self.core.scene.clear_previews()
+            self._too_few = False
+            if self._cursor_pos:
+                self._preview_points(self._cursor_pos)
+            else:
+                self.core.scene.clear_previews()
             self.view.viewport().update()
             return True
         return False
@@ -698,12 +890,41 @@ class PlaceTool(Tool):
             Qt.Key_Backspace, Qt.Key_Return, Qt.Key_Enter)
 
     def leave(self):
+        self._mouse = None
         if self._a is None and not self._points:
             self.core.scene.clear_previews()
             self._snap_mark = None
-            self.view.viewport().update()
+        self.view.viewport().update()
+
+    # ---------------------------------------------------------------- painting
+    def hint(self):
+        """``[(text, important)]`` for the box at the cursor; [] = none."""
+        if self.mode == "dimension" and self._b is not None:
+            return [(tr("Click: place the dimension line here"), False)]
+        if self.mode != "points":
+            return []
+        lines = [(tr("Click: next point") if self._points else tr("Click: first point"), False)]
+        if self._too_few:
+            lines.append((self._too_few_text(), True))
+        elif len(self._points) >= self._needed:
+            lines.append((tr("Right click: finish"), False))
+        else:
+            lines.append((tr("Right click: finish (from %d points)") % self._needed, False))
+        lines.append((tr("Esc: cancel"), False))
+        return lines
 
     def paint(self, painter, mapper):
-        if self.mode == "two_points" and self._a is not None and self._cursor_pos:
-            overlay.draw_guide(painter, mapper, self._a, self._cursor_pos)
+        if self.mode in ("two_points", "dimension") and self._a is not None and self._cursor_pos:
+            overlay.draw_guide(painter, mapper, self._a, self._b or self._cursor_pos)
         self.paint_snap(painter, mapper)
+        lines = self.hint() if self._mouse is not None else []
+        if lines:
+            drawn = [mapper.point(*q) for q in self._points]
+            if self._points and self._cursor_pos:
+                drawn.append(mapper.point(*self._cursor_pos))
+            if self.element == "polygon" and len(drawn) > 2:
+                drawn.append(drawn[0])
+            if self._b is not None:
+                drawn = [mapper.point(*self._a), mapper.point(*self._b)]
+            self.hint_box = overlay.draw_hint(painter, self._mouse, lines, drawn,
+                                              bounds=QRectF(self.view.viewport().rect()))
