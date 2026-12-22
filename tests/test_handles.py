@@ -12,7 +12,7 @@ import math
 import pytest
 
 from MechanicsSketches import registry
-from MechanicsSketches.handles import KINDS
+from MechanicsSketches.handles import KINDS, dimension_between
 from test_scale import variants
 
 ALL = registry.element_names()
@@ -22,6 +22,7 @@ BESIDE = {("force", "point"): 0.5, ("moment_arrow", "point"): 0.5,       # the g
           ("distributed_load", "start"): 0.5, ("distributed_load", "end"): 0.5,     # beam axis
           ("shear_distributed_load", "start"): 0.5, ("shear_distributed_load", "end"): 0.5,
           ("dimension_arrow", "start"): 0.7, ("dimension_arrow", "end"): 0.7,       # measured point
+          ("dimension_arrow_pp", "a"): 0.7, ("dimension_arrow_pp", "b"): 0.7,
           ("dimension_thickness", "start"): 0.06, ("dimension_thickness", "end"): 0.06,
           ("curved_beam", "radius"): 0.55, ("deflected_beam", "amplitude"): 0.45,    # beam axis
           ("gear_side", "outer"): 0.03}                                 # flat tooth tip
@@ -108,7 +109,8 @@ def test_handles_are_declared_consistently_and_lie_on_the_drawing(name):
                 assert d <= far + 1e-3 * max(size, 1.0), (where, h.name, d)
     kinds = [h.kind for h in registry.handles(obj)]
     if len(spec.anchors) == 2 and name != "rectangle":
-        assert kinds[:2] == ["anchor", "anchor"]
+        assert kinds[:2] == (["end", "end"] if name == "dimension_arrow_pp" else
+                             ["anchor", "anchor"])
     assert kinds.count("end") in (0, 2)
 
 
@@ -218,6 +220,77 @@ def test_ends_of_forces_and_arrows():
     assert registry.drag_handle(turned, "tip", 90, 0)["angle_deg"] == 360      # no jump to 0
     with pytest.raises(ValueError, match="no handle 'end'.*tail, tip"):
         registry.drag_handle(turned, "end", 0, 0)
+
+
+def _measured(obj):
+    return [(h.x, h.y) for h in registry.handles(obj) if h.kind == "end"]
+
+
+@pytest.mark.parametrize("name", ["dimension_arrow", "dimension_arrow_pp"])
+@pytest.mark.parametrize("gap", [0.0, 25.0])
+def test_dimension_handles_are_the_measured_points(name, gap):
+    """A dimension stands off from the object: its handles sit at the feet of the helper lines,
+    not at the end points of the element; the arrow line keeps its distance from them."""
+    p, q = (10.0, 5.0), (110.0, 5.0)
+    d = registry.create(name, scale_factor=10, annotation="$l$",
+                        **dimension_between(name, p, q, gap))
+    assert _measured(d) == [p, q]
+    names = [h.name for h in registry.handles(d)]
+    new = registry.set_params(d, registry.drag_handle(d, names[1], 70, 85))        # 3-4-5: 100 long
+    got = registry.get_params(new)
+    assert _measured(new)[0] == pytest.approx(p) and _measured(new)[1] == pytest.approx((70, 85))
+    assert got["helper_line_1_length"] == got["helper_line_2_length"] == gap
+    # the arrow line on the same side at the same distance (measured across the new direction)
+    line = next(h for h in registry.handles(new) if h.name == "distance")
+    u = (0.6, 0.8)
+    across = u[0] * (line.y - p[1]) - u[1] * (line.x - p[0])
+    assert across == pytest.approx(gap + 0.675 * 10)
+
+
+@pytest.mark.parametrize("name", ["dimension_arrow", "dimension_arrow_pp"])
+def test_the_dimension_line_moves_without_the_measured_points(name):
+    p, q = (0.0, 0.0), (100.0, 0.0)
+    d = registry.create(name, scale_factor=10, **dimension_between(name, p, q, 20))
+    h = next(h for h in registry.handles(d) if h.name == "distance")
+    assert (h.x, h.y, h.value) == pytest.approx((50, 26.75, 20))
+    for y, gap, side in ((56.75, 50, 1), (6.75, 0, 1), (3, 0, 1), (-36.75, 30, -1), (-3, 0, -1)):
+        new = registry.set_params(d, registry.drag_handle(d, "distance", 77, y))
+        got = registry.get_params(new)
+        assert got["helper_line_1_length"] == got["helper_line_2_length"] == pytest.approx(gap), y
+        assert sorted(_measured(new)) == [pytest.approx(p), pytest.approx(q)], y
+        line = next(k for k in registry.handles(new) if k.name == "distance")
+        assert line.y == pytest.approx(side * (gap + 6.75)), y
+    grid = lambda v: 10 * round(v / 10)
+    assert h.drag(50, 43, snap=grid)["helper_line_1_length"] == 40
+
+
+@pytest.mark.parametrize("name", ["dimension_arrow", "dimension_arrow_pp"])
+def test_helper_lines_of_different_length_keep_the_direction(name):
+    """The horizontal distance of two points at different heights (as existing scripts draw it)."""
+    place = dimension_between(name, (0, 0), (100, 0), 0)
+    d = registry.create(name, scale_factor=10, **dict(place, helper_line_1_length=10,
+                                                      helper_line_2_length=40))
+    assert _measured(d) == [(0, -10), (100, -40)]
+    second = [h.name for h in registry.handles(d)][1]
+    new = registry.set_params(d, registry.drag_handle(d, second, 130, -60))
+    assert _measured(new) == [pytest.approx((0, -10)), pytest.approx((130, -60))]
+    assert registry.direction(new) == 0 and registry.get_params(new)["helper_line_1_length"] == 10
+    up = registry.set_params(d, registry.drag_handle(d, "distance", 0, 36.75))
+    assert _measured(up) == [pytest.approx((0, -10)), pytest.approx((100, -40))]
+    got = registry.get_params(up)
+    assert (got["helper_line_1_length"], got["helper_line_2_length"]) == (40, 70)
+
+
+def test_connection_points():
+    def points(name, **p):
+        return [tuple(round(v, 6) for v in q) for q in registry.connection_points(
+            registry.create(name, **p))]
+    assert points("hinge", cx=1, cy=2) == [(1, 2)]
+    assert points("force", cx=1, cy=2, scale_factor=20) == [(1, 2)]            # not its tail
+    assert points("dimension_arrow", cx=50, cy=30, length=100, scale_factor=10,
+                  helper_line_1_length=30, helper_line_2_length=30) == [(0, 0), (100, 0)]
+    assert points("wall_hatching", cx=0, cy=0, length=40) == [(0, 0), (0, -20), (0, 20)]
+    assert registry.connection_points({"type": "group", "name": "g", "objects": []}) == []
 
 
 def test_gear_sizes_are_independent():

@@ -83,6 +83,12 @@ class Snapper:
                 return round(x / step) * step, round(y / step) * step, "grid"
         return x, y, None
 
+    def on_grid(self, point):
+        """True if ``point`` (x, y) is a grid point (or there is none to compare with)."""
+        step = self.grid_step()
+        return point is None or step <= 0 or all(
+            abs(c / step - round(c / step)) < 1e-6 for c in point)
+
     def object_point(self, x, y, scale, exclude=()):
         """The nearest point (px, py) of another object within the tolerance, or None
         (also if snapping to objects is off)."""

@@ -16,7 +16,7 @@ import pytest
 from PyQt5.QtCore import QPointF, Qt
 
 from gui_helpers import (assert_scene_matches, click, close_window, drag, gui_guard,  # noqa: F401
-                         key, make_window, mouse, process)
+                         key, make_window, mouse, mouse_px, process, to_view)
 from MechanicsSketches import registry, to_python
 from MechanicsSketches.document import SketchDocument
 from MechanicsSketches.gui import overlay, tools
@@ -64,7 +64,9 @@ def example(name):
     more = {"arrow": dict(length=80, angle_deg=20), "distributed_load": dict(length=120, angle_deg=10),
             "shear_distributed_load": dict(length=120), "ground_hatching": dict(cx=0, cy=0, length=80),
             "wall_hatching": dict(cx=0, cy=0, length=80, angle_deg=30),
-            "fixed_support": dict(angle_deg=90), "dimension_arrow": dict(length=90, angle_deg=45),
+            "fixed_support": dict(angle_deg=90),
+            "dimension_arrow": dict(length=90, angle_deg=45, helper_line_1_length=20,
+                                    helper_line_2_length=20),
             "dimension_thickness": dict(thickness=50), "force": dict(cx=10, cy=5, angle_deg=30),
             "angle_arc": dict(cx=0, cy=0, radius=60, theta1=10, theta2=80),
             "right_angle_marker": dict(cx=0, cy=0), "torsion_spring": dict(cx=0, cy=0),
@@ -196,6 +198,50 @@ def test_object_points_win_over_angle_steps(win):
     tip = shown(win)["tip"]
     assert (tip[1], tip[2]) == pytest.approx((151, 53), abs=1e-4)
     assert params_of(win, a)["angle_deg"] == pytest.approx(math.degrees(math.atan2(53, 151)))
+
+
+@pytest.mark.parametrize("name", ["dimension_arrow", "dimension_arrow_pp"])
+def test_dimension_placed_dragged_and_moved(win, name):
+    """From placing to editing: the clicked points stay the points one drags."""
+    v = win.view
+    b = win.document.add("beam", {"ax": 0, "ay": 0, "bx": 203, "by": 0, "scale_factor": 30})
+    win.set_tool("place:" + name)
+    for x, y in ((0, 0), (203, 0), (100, 60)):
+        mouse(v, "move", x, y)
+        click(v, x, y)
+    d = win.core.selection[0]
+    feet = lambda: [q for h in registry.handles(win.document.get(d)) if h.kind == "end"
+                    for q in (h.x, h.y)]
+    assert feet() == pytest.approx([0, 0, 203, 0])
+    gap = params_of(win, d)["helper_line_1_length"]
+    drag(v, (0, 0), (52, 3))                                # to the grid point (50, 0) ...
+    # ... but (203, 0) is off the grid: the direction stays horizontal
+    assert feet() == pytest.approx([50, 0, 203, 0])
+    assert params_of(win, d)["helper_line_1_length"] == gap
+    n = len(win.document.undo_stack_labels())
+    h = shown(win)["distance"]
+    drag(v, (h[1], h[2]), (h[1], h[2] + 33))
+    assert params_of(win, d)["helper_line_1_length"] == params_of(win, d)["helper_line_2_length"] == \
+        pytest.approx(gap + 35)                              # steps of 5 at this zoom
+    assert feet() == pytest.approx([50, 0, 203, 0])
+    assert len(win.document.undo_stack_labels()) == n + 1
+    assert win.document.undo_stack_labels()[-1]["label"].startswith("Change extension lines of")
+    h = shown(win)["distance"]
+    drag(v, (h[1], h[2]), (h[1], -80.25))                    # across the beam: to the other side
+    assert sorted(feet()) == pytest.approx(sorted([50, 0, 203, 0]))
+    assert shown(win)["distance"][2] == pytest.approx(-(60 + 0.675 * 30))
+    drag(v, (h[1] - 40, -80.25), (h[1] - 40 - 48, -78))      # moved as a whole: the near foot snaps
+    assert min(feet()[0], feet()[2]) == pytest.approx(0) and b
+    assert_scene_matches(win.core.scene, win.document)
+
+
+def test_a_dimension_foot_takes_grid_points_from_a_grid_point(win):
+    add(win, "dimension_arrow", cx=50, cy=0, length=100, scale_factor=SF)
+    drag(win.view, (100, 0), (131, 42))
+    h = shown(win)["end"]
+    assert (h[1], h[2]) == pytest.approx((130, 40), abs=1e-4)
+    drag(win.view, (h[1], h[2]), (131, 42), mods=SHIFT)
+    assert params_of(win, win.core.selection[0])["angle_deg"] == pytest.approx(15)
 
 
 def test_beam_ends_still_take_grid_points(win):
@@ -383,6 +429,49 @@ def test_frame_drag_escape_shift_alt_and_limits(win):
     assert 0 < params_of(win, s)["scale_factor"] < SF
     r = win.core.visual_rect([s])
     assert max(r.width(), r.height()) * win.view.scale_factor > 5      # still visible
+
+
+def test_right_button_during_a_drag(win):
+    """A right click cancels the drag; a right drag only moves the view."""
+    c = add(win, "circle", x=0, y=0, r=30)
+    rev = win.document.revision
+    x0, y0, x1, y1 = frame(win)
+    for start in ((x1, y1), (30, 0), (0, 30)):           # frame, radius handle, the circle's line
+        drag(win.view, start, (start[0] + 20, start[1] + 20), release=False)
+        assert win.tool._state in ("scale", "handle", "moving")
+        click(win.view, start[0] + 20, start[1] + 20, button=Qt.RightButton)
+        assert win.tool._state is None and getattr(win, "_last_menu", None) is None
+        mouse(win.view, "release", start[0] + 20, start[1] + 20)
+        assert win.document.revision == rev and win.core.selection == [c]
+    assert_scene_matches(win.core.scene, win.document)
+    drag(win.view, (30, 0), (50, 0), release=False)
+    before, q = win.view.center().x(), to_view(win.view, 50, 0)
+    mouse_px(win.view, "press", q.x(), q.y(), button=Qt.RightButton)
+    for k in range(1, 7):
+        mouse_px(win.view, "move", q.x() + 15 * k, q.y(), buttons=Qt.LeftButton | Qt.RightButton)
+    mouse_px(win.view, "release", q.x() + 90, q.y(), button=Qt.RightButton)
+    assert win.view.center().x() == pytest.approx(before - 30, abs=1)
+    mouse(win.view, "move", 50, 0, buttons=Qt.LeftButton)
+    mouse(win.view, "release", 50, 0)
+    assert params_of(win, c)["r"] == 50 and win.document.revision == rev + 1
+
+
+def test_hovering_and_scaling_many_objects_stays_fast(win):
+    import time
+    win.document.apply([{"op": "add", "type": "force", "params": {
+        "cx": 30 * (k % 40), "cy": 90 * (k // 40), "scale_factor": SF, "annotation": "F"}}
+        for k in range(600)])
+    win.core.select_all()
+    process()
+    x0, y0, x1, y1 = frame(win)
+    t0 = time.monotonic()
+    for k in range(50):
+        mouse(win.view, "move", x1 - k, y1)
+    t_hover = time.monotonic() - t0
+    t0 = time.monotonic()
+    drag(win.view, (x1, y1), (x1 + 100, y1 + 100), steps=10)
+    t_scale = time.monotonic() - t0
+    assert t_hover < 2 and t_scale < 8, (t_hover, t_scale)
 
 
 def test_an_agent_edits_during_a_frame_drag(win):

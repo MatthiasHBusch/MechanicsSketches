@@ -25,6 +25,7 @@ from PyQt5.QtCore import QPointF, QRectF, Qt
 
 from .. import base, registry
 from ..document import _walk
+from ..handles import DIMENSION_LINE, dimension_between
 from . import overlay
 from .i18n import label_of, language, tr
 from .settings import positive
@@ -163,9 +164,6 @@ SIZED_BY_DRAG = {"circle", "ellipse", "arc", "angle_arc"} | set(SPAN_ELEMENTS)
 
 #: Dimensions with helper lines: placed by the two measured points, then side and distance.
 DIMENSION_ELEMENTS = ("dimension_arrow", "dimension_arrow_pp")
-#: Distance of the drawn arrow line from the line through the element's end points, in scale
-#: factors (``dy_c`` in ``elements.make_dimension_arrow``).
-DIMENSION_LINE = 0.675
 #: Default and smallest length of the helper lines of a new dimension, in scale factors.
 DIMENSION_GAP, DIMENSION_GAP_MIN = 1.0, 0.25
 
@@ -173,9 +171,8 @@ DIMENSION_GAP, DIMENSION_GAP_MIN = 1.0, 0.25
 def dimension_params(spec, settings, p, q, gap=None, side=1):
     """Parameters of a dimension that measures from ``p`` to ``q`` and stands off from them.
 
-    The end points of the element are shifted sideways by ``gap`` and the helper lines get that
-    length: they end exactly at p and q. The arrow line is ``DIMENSION_LINE`` scale factors
-    further out.
+    See :func:`MechanicsSketches.handles.dimension_between`, which the handles of a dimension use
+    as well.
 
     Args:
         p, q: The measured points (x, y), not equal.
@@ -183,20 +180,9 @@ def dimension_params(spec, settings, p, q, gap=None, side=1):
         side: 1 = to the left of the direction p -> q, -1 = to the right.
     """
     gap = DIMENSION_GAP * positive(settings, "new_scale_factor") if gap is None else gap
-    if side < 0:               # the element draws on the left of its direction
-        p, q = q, p
-    dx, dy = q[0] - p[0], q[1] - p[1]
-    length = math.hypot(dx, dy)
-    ox, oy = -dy / length * gap, dx / length * gap
-    a = (round(p[0] + ox, 6) + 0.0, round(p[1] + oy, 6) + 0.0)
-    b = (round(q[0] + ox, 6) + 0.0, round(q[1] + oy, 6) + 0.0)
-    if spec.placement == "two_points":
-        params = placement_params(spec, settings, [a, b])
-    else:
-        params = placement_params(spec, settings, [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)])
-        params["length"] = length
-        params["angle_deg"] = round(math.degrees(math.atan2(dy, dx)), 9) + 0.0
-    params["helper_line_1_length"] = params["helper_line_2_length"] = float(gap)
+    place = dimension_between(spec.name, p, q, gap, side)
+    params = placement_params(spec, settings, [(place[x], place[y]) for x, y in spec.anchors])
+    params.update(place)
     return params
 
 
@@ -517,14 +503,14 @@ class SelectTool(Tool):
         self.view.viewport().update()
 
     def _grab_point(self, p):
-        """The point that snaps while moving: the anchor of the dragged objects nearest to the
-        grabbed place, wherever that is (so a support moved at its hatching still lands with its
-        hinge on the grid or on a beam end); p itself for objects without anchors."""
+        """The point that snaps while moving: the connection point of the dragged objects nearest to
+        the grabbed place, wherever that is (so a support moved at its hatching still lands with
+        its hinge on the grid or on a beam end); p itself for objects without one."""
         best, best_d = (p.x(), p.y()), math.inf
         for oid in self._drag_ids:
             for obj, _parent, _path in _walk([self.core.document.get(oid)]):
                 try:
-                    pts = registry.anchor_points(obj)
+                    pts = registry.connection_points(obj)
                     near = min((math.hypot(x - p.x(), y - p.y()), x, y) for x, y in pts)
                 except (TypeError, ValueError):                  # no points, or unusable ones
                     continue
@@ -547,7 +533,8 @@ class SelectTool(Tool):
         if h.kind in ("size", "angle"):
             changes = self._size_changes(h, target, oid, ev)
         else:
-            x, y = self.snap(target, exclude=[oid], ref=h.fixed, ev=ev, along=h.kind == "end")
+            along = h.kind == "end" and not (h.measured and self.win.snapper.on_grid(h.fixed))
+            x, y = self.snap(target, exclude=[oid], ref=h.fixed, ev=ev, along=along)
             changes = h.drag(x, y)
         try:
             preview = registry.set_params(obj, changes)
@@ -584,12 +571,13 @@ class SelectTool(Tool):
             shown = [n for n in h.params if n not in ("cx", "cy")]
             return "   ".join(self._param_text(h, n, params[n]) for n in shown)
         parts = [f"x = {now.x:.4g}   y = {now.y:.4g}"]
-        if h.kind == "end":
-            parts += [self._param_text(h, n, params[n]) for n in h.params if n not in ("cx", "cy")]
+        if h.kind == "end" and (not h.fixed or "angle_deg" in h.params):
+            names = ("cx", "cy", "ax", "ay", "bx", "by")
+            parts += [self._param_text(h, n, params[n]) for n in h.params[:2] if n not in names]
         elif h.name.startswith("corner"):                   # of a rectangle: its two sizes
             parts += [f"{self._label(q, 'points')} = {_value_text(q)}" for q in handles
                       if q.name in ("edge2", "edge3")]
-        elif h.fixed:
+        elif h.fixed:                                       # between two points
             dx, dy = now.x - h.fixed[0], now.y - h.fixed[1]
             if h.name in ("a", "start"):                    # always the direction A -> B
                 dx, dy = -dx, -dy
@@ -712,6 +700,14 @@ class SelectTool(Tool):
         finally:
             self._reset()
             self.view.viewport().update()
+
+    def right_click(self, ev, p):
+        """A right click during a drag cancels it (instead of opening the context menu, which would
+        swallow the release of the left button)."""
+        if self._state is None:
+            return False
+        self.cancel()
+        return True
 
     def double_click(self, ev, p):
         """Double-click selects the innermost object (inside plain groups)."""

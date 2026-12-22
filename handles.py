@@ -14,8 +14,9 @@ Kinds of handles:
 * ``anchor`` - a point the element is defined by (beam ends, the point of a
   support); dragging moves that point only;
 * ``end`` - an end of an element that is stored as point + angle + length
-  (arrows, loads, dimensions, walls); dragging it leaves the other end where
-  it is and changes length and angle, and the stored point as needed;
+  (arrows, loads, walls) or of a dimension (the measured point at the foot of
+  its helper line); dragging it leaves the other end where it is and changes
+  length and angle, and the stored point as needed;
 * ``point`` - a corner of a polygon or polyline (a rectangle stays one);
 * ``size`` - one size: a radius, a width, the length of an axis;
 * ``angle`` - the start or end angle of an arc.
@@ -34,7 +35,8 @@ from dataclasses import dataclass
 
 from .expressions import as_function
 
-__all__ = ["Handle", "KINDS", "handles_for", "is_rectangle"]
+__all__ = ["Handle", "KINDS", "handles_for", "is_rectangle", "DIMENSION_LINE", "dimension_between",
+           "dimension_feet"]
 
 KINDS = ("anchor", "end", "point", "size", "angle")
 
@@ -56,6 +58,9 @@ class Handle:
             ``angle``), else None.
         label: (English, German) name of the value where the parameter's own
             form label does not fit, else ().
+        measured: True for an ``end`` that is a point to be met (the foot of a
+            dimension): it belongs on grid points. False: the direction from
+            the fixed end is what matters (an arrow), it takes angle steps.
     """
 
     name: str
@@ -67,6 +72,7 @@ class Handle:
     axis: tuple = None
     value: float = None
     label: tuple = ()
+    measured: bool = False
     move: object = None         # (x, y) -> changes               (anchor, end, point)
     measure: object = None      # (x, y) -> value                 (size, angle)
     change: object = None       # value -> changes                (size, angle)
@@ -165,7 +171,7 @@ def _anchors(p, pairs):
     return out
 
 
-def _ends(names, p0, p1, params, shortest, build):
+def _ends(names, p0, p1, params, shortest, build, measured=False):
     """Two end handles; ``build(p0, p1)`` gives the parameters of the element between them.
 
     The dragged end comes no nearer to the fixed one than ``shortest``.
@@ -184,7 +190,8 @@ def _ends(names, p0, p1, params, shortest, build):
                         dx, dy, d = 1.0, 0.0, 1.0
                 x, y = fixed[0] + dx / d * shortest, fixed[1] + dy / d * shortest
             return build((x, y), fixed) if i == 0 else build(fixed, (x, y))
-        return Handle(names[i], "end", here[0], here[1], params, fixed=fixed, move=move)
+        return Handle(names[i], "end", here[0], here[1], params, fixed=fixed, move=move,
+                      measured=measured)
     return [handle(0), handle(1)]
 
 
@@ -435,6 +442,136 @@ def _spring_support(p):
                 "angle_deg": _near(math.degrees(math.atan2(u[0], -u[1])), p["angle_deg"])}
     return _ends(("point", "ground"), f.out(0.0, 0.0), f.out(0.0, -p["spring_length"] * sf),
                  ("spring_length", "angle_deg", "cx", "cy"), 1.0 * sf, build)
+
+
+# =============================================================================
+# Dimensions with helper lines
+# =============================================================================
+
+#: Distance of the drawn arrow line from the line through the element's end points, in scale
+#: factors (``dy_c`` in ``elements.make_dimension_arrow``).
+DIMENSION_LINE = 0.675
+
+
+def dimension_between(name, p, q, gap, side=1):
+    """Position parameters of a dimension that measures from ``p`` to ``q`` and stands off.
+
+    The end points of the element are shifted sideways by ``gap`` and the helper lines get that
+    length: they end exactly at p and q. The arrow line is :data:`DIMENSION_LINE` scale factors
+    further out.
+
+    Args:
+        name: "dimension_arrow" (centre, length, angle) or "dimension_arrow_pp" (two points).
+        p, q: The measured points (x, y), not equal.
+        gap: Length of the helper lines in sketch units.
+        side: 1 = to the left of the direction p -> q, -1 = to the right.
+
+    Returns:
+        The parameters that say where the dimension is, helper lines included.
+
+    Example:
+        >>> d = dimension_between("dimension_arrow_pp", (0, 0), (90, 0), 20)
+        >>> d["ay"], d["by"], d["helper_line_1_length"]
+        (20.0, 20.0, 20.0)
+    """
+    if side < 0:               # the element draws on the left of its direction
+        p, q = q, p
+    (ux, uy), length = _between(p, q)
+    a = (_c(p[0] - uy * gap), _c(p[1] + ux * gap))
+    b = (_c(q[0] - uy * gap), _c(q[1] + ux * gap))
+    if name == "dimension_arrow_pp":
+        out = {"ax": a[0], "ay": a[1], "bx": b[0], "by": b[1]}
+    else:
+        out = {"length": _c(length), "angle_deg": _c(math.degrees(math.atan2(uy, ux))),
+               "cx": _c((a[0] + b[0]) / 2), "cy": _c((a[1] + b[1]) / 2)}
+    out["helper_line_1_length"] = out["helper_line_2_length"] = _c(gap)
+    return out
+
+
+def dimension_feet(params):
+    """The two measured points of a dimension: where its helper lines end.
+
+    Without helper lines these are the end points of the element.
+    """
+    f, length = _dimension_frame(params)
+    return (f.out(0.0, -params["helper_line_1_length"]),
+            f.out(length, -params["helper_line_2_length"]))
+
+
+def _dimension_frame(p):
+    """(frame at the first end point with x along the dimension, its length)."""
+    if "ax" in p:
+        return _ab_frame(p)
+    x, y = _point_frame(p).out(-0.5 * p["length"], 0.0)
+    return _Frame(x, y, p["angle_deg"]), p["length"]
+
+
+def _dimension(name):
+    """The feet of the helper lines (the measured points) and the distance of the arrow line.
+
+    A foot takes the arrow line with it at the same distance. If the helper lines differ in
+    length, the dimension measures along a direction of its own (the horizontal distance of two
+    points at different heights): then the arrow line keeps its place and direction.
+    """
+    two_points = name == "dimension_arrow_pp"
+    names = ("a", "b") if two_points else ("start", "end")
+    helpers = ("helper_line_1_length", "helper_line_2_length")
+    place = ("ax", "ay", "bx", "by") if two_points else ("length", "angle_deg", "cx", "cy")
+
+    def provider(p):
+        sf = p["scale_factor"]
+        f, length = _dimension_frame(p)
+        if length <= 0:
+            return _anchors(p, _AB if two_points else _CXY)
+        h1, h2 = (float(p[h]) for h in helpers)
+        feet = dimension_feet(p)
+        shortest, line = 1.2 * sf, DIMENSION_LINE * sf
+        even = abs(h1 - h2) <= 1e-6 * sf
+        least = min(h1, h2)
+
+        def between(a, b, gap, side=1):
+            out = dimension_between(name, a, b, gap, side)
+            if not two_points:
+                out["angle_deg"] = _near(out["angle_deg"], p["angle_deg"])
+            return out
+
+        def foot(i):                            # lengths differ: one foot on its own
+            def move(x, y):
+                lx, ly = f.into(x, y)
+                a, b = (min(lx, length - shortest), length) if i == 0 else (0.0, max(lx, shortest))
+                a, b = f.out(a, 0.0), f.out(b, 0.0)
+                out = {helpers[i]: _c(-ly)}
+                if two_points:
+                    out.update({"ax": _c(a[0]), "ay": _c(a[1])} if i == 0 else
+                               {"bx": _c(b[0]), "by": _c(b[1])})
+                else:
+                    out.update(length=_c(math.hypot(b[0] - a[0], b[1] - a[1])),
+                               cx=_c((a[0] + b[0]) / 2), cy=_c((a[1] + b[1]) / 2))
+                return out
+            own = place[2 * i:2 * i + 2] if two_points else ("length", "cx", "cy")
+            return Handle(names[i], "end", feet[i][0], feet[i][1], (helpers[i],) + own, move=move,
+                          measured=True)
+
+        def shift(v):                           # v: length of the (shorter) helper line
+            if even:                            # negative: on the other side of the object
+                return between(feet[0], feet[1], abs(v), 1 if math.copysign(1.0, v) > 0 else -1)
+            d = max(v, 0.0) - least
+            x, y = f.out(0.0, d)
+            dx, dy = x - f.x, y - f.y
+            out = {n: _c(p[n] + (dx if n.endswith("x") else dy)) for n in place if n[-1] in "xy"}
+            out.update({helpers[0]: _c(h1 + d), helpers[1]: _c(h2 + d)})
+            return out
+
+        def measure(_lx, ly):
+            t = ly + least                      # from the measured points to the mouse
+            return math.copysign(max(abs(t) - line, 0.0), t)
+        ends = _ends(names, feet[0], feet[1], place + helpers, shortest,
+                     lambda a, b: between(a, b, h1), measured=True) if even else [foot(0), foot(1)]
+        return ends + [_size("distance", f, (0.5 * length, line), (0.0, 1.0), helpers[0], least,
+                             measure, shift, -math.inf, params=helpers + place,
+                             label=("Extension lines", "Maßhilfslinien"),
+                             fixed=(0.5 * length, -least))]
+    return provider
 
 
 # =============================================================================
@@ -762,7 +899,9 @@ _PROVIDERS = {
     "distributed_load": _span("length", 1.0), "shear_distributed_load": _span("length", 1.0),
     "ground_hatching": _span("length", 0.6), "wall_hatching": _span("length", 0.6, upright=True),
     "fixed_support": _span("abs_length", 0.6, upright=True),
-    "dimension_arrow": _span("length", 1.2), "dimension_thickness": _span("thickness", 0.1),
+    "dimension_arrow": _dimension("dimension_arrow"),
+    "dimension_arrow_pp": _dimension("dimension_arrow_pp"),
+    "dimension_thickness": _span("thickness", 0.1),
     "spring_support": _spring_support,
     # a point and sizes
     "coordinate_system": _coordinate_system, "moment": _moment, "angle_arc": _angle_arc,

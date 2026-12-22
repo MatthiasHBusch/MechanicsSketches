@@ -50,7 +50,7 @@ __all__ = [
     "element_names", "get_spec", "spec_for", "is_component_type", "object_kind", "catalogue",
     "create", "regenerate", "validate_params", "get_params", "set_params", "default_name",
     "translate_component", "rotate_component", "scale_component", "scale_params",
-    "anchor_points", "direction", "handles", "drag_handle", "PRIMITIVE_TYPES",
+    "anchor_points", "connection_points", "direction", "handles", "drag_handle", "PRIMITIVE_TYPES",
 ]
 
 #: Parameter kinds (how a value is edited and validated).
@@ -1973,6 +1973,29 @@ def drag_handle(obj, name, x, y, snap=None):
             return h.drag(x, y, snap)
     names = ", ".join(h.name for h in handles(obj)) or "none"
     raise ValueError(f"no handle {name!r}; this object has: {names}")
+
+
+def connection_points(obj):
+    """The points of an object that belong onto points of other objects, as a list of (x, y).
+
+    The anchor points; for loads, ground and wall hatchings and thickness dimensions also the
+    ends of the span; for a dimension the measured points at the feet of its helper lines. The
+    editor snaps these points when an object is moved, and snaps other objects to them.
+
+    Example:
+        >>> connection_points(create("distributed_load", cx=50, cy=0, length=100))
+        [(50, 0), (0.0, 0.0), (100.0, 0.0)]
+    """
+    spec = spec_for(obj)
+    if spec is None:
+        return []
+    if spec.name in ("dimension_arrow", "dimension_arrow_pp"):
+        return list(_handles.dimension_feet(get_params(obj)))
+    points = anchor_points(obj)
+    if spec.name in ("distributed_load", "shear_distributed_load", "ground_hatching",
+                     "wall_hatching", "dimension_thickness"):
+        points += [(h.x, h.y) for h in handles(obj)]
+    return points
 
 
 def direction(obj):

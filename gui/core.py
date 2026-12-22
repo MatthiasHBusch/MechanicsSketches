@@ -500,7 +500,7 @@ class EditorCore(QObject):
 
     # ----------------------------------------------------------------- snapping
     def snap_points(self, exclude=()):
-        """Characteristic points of all objects (anchors, bbox centres, mid points).
+        """Characteristic points of all objects (connection points, bbox centres, mid points).
 
         Returns:
             List of ``(x, y, kind)`` with kind "anchor", "center" or "mid".
@@ -514,7 +514,7 @@ class EditorCore(QObject):
             if oid in excl:
                 continue
             try:
-                anchors = registry.anchor_points(obj)
+                anchors = registry.connection_points(obj)
             except Exception:  # noqa: BLE001 - odd objects of old files
                 anchors = []
             for x, y in anchors:
@@ -525,7 +525,7 @@ class EditorCore(QObject):
             spec = registry.spec_for(obj)
             if obj.get("type") == "line":
                 pass
-            elif spec is None or len(anchors) != 1:
+            elif spec is None or spec.placement != "point":
                 from ..document import object_bounds
                 b = object_bounds(obj)
                 if b is not None:
