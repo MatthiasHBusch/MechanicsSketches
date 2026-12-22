@@ -54,7 +54,7 @@ folder that a Nextcloud/ownCloud client synchronises (it looks for the client's 
 
 Time and size (December 2026, a desktop PC with a fast connection): under 3 minutes from a fresh clone and an empty
 work folder, the downloads (about 150 MB: Python 49 MB, the wheels, the two source archives) included; ISCC takes
-under a minute of that. Setup about 68 MB; installed about 290 MB (without the trimming it would be about 400 MB).
+under a minute of that. The native file dialogs add about a minute. Setup about 68 MB; installed about 290 MB (without the trimming it would be about 400 MB).
 
 The build stops loudly on: a hash that does not match, a wheel that holds more than the package, a dependency
 conflict (`pip check`), a file of a package that differs from its RECORD, a binary whose imports no longer resolve
