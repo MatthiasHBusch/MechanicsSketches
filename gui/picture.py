@@ -47,11 +47,16 @@ def check_rect(rect, what="rect"):
     return (x0, y0, x1, y1)
 
 
+#: What a view of an empty sketch shows: room for a beam of 6 to 12 scale factors (of 30, the
+#: default for new elements) with its supports, loads and dimensions.
+EMPTY_RECT = (-200.0, -150.0, 600.0, 450.0)
+
+
 def sketch_rect(core, margin=0.05):
     """The whole drawing (as drawn) plus a margin; a default rect for an empty sketch."""
     r = core.visual_rect()
     if r is None:
-        return (-100.0, -100.0, 100.0, 100.0)
+        return EMPTY_RECT
     m = margin * max(r.width(), r.height(), 1.0)
     return check_rect((r.left() - m, r.top() - m, r.right() + m, r.bottom() + m))
 

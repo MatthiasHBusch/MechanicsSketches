@@ -23,16 +23,25 @@ from PyQt5.QtCore import QRectF, Qt
 from .. import base, registry
 from . import overlay
 from .i18n import label_of, tr
+from .settings import positive
 
 DRAG_THRESHOLD_PX = 4
 PICK_TOLERANCE_PX = 4
 ROTATE_HANDLE_PX = 28
 
 #: Values for required, non-anchor parameters of newly placed elements.
-PLACE_DEFAULTS = {
-    "length": 150.0, "radius": 40.0, "theta1": 0.0, "theta2": 60.0, "r": 20.0,
-    "width": 60.0, "height": 40.0, "rx": 40.0, "ry": 20.0, "text": "Text",
-}
+PLACE_DEFAULTS = {"theta1": 0.0, "theta2": 60.0, "text": "Text"}
+#: The same for lengths, in multiples of the scale factor for new elements: whatever that is set
+#: to, a new circle or arc has the size of the supports and forces next to it.
+PLACE_SIZES = {"length": 4.0, "radius": 3.0, "r": 1.5, "width": 4.0, "height": 4.0,
+               "rx": 3.0, "ry": 1.5}
+#: Lengths with a default in the library (1 or 5 units) that would give a sliver, likewise.
+PLACE_LENGTHS = {"distributed_load": {"length": 4.0}, "shear_distributed_load": {"length": 4.0},
+                 "arrow": {"length": 2.5}, "dimension_thickness": {"thickness": 1.0}}
+#: Length of a two-point element placed at one point (drop, double-click), likewise.
+PLACE_SPAN = 4.0
+#: The scale factor of a truss member is the width of its line, not the size of a symbol.
+SCALE_SHARE = {"truss": 0.1}
 
 
 def _mods(ev):
@@ -49,6 +58,7 @@ def placement_params(spec, settings, anchors):
         anchors: List of (x, y) for the spec's anchor pairs.
     """
     params = {}
+    unit = positive(settings, "new_scale_factor")
     for (px, py), (x, y) in zip(spec.anchors, anchors):
         params[px] = float(x)
         params[py] = float(y)
@@ -58,6 +68,8 @@ def placement_params(spec, settings, anchors):
             continue
         if p.name in PLACE_DEFAULTS:
             params[p.name] = PLACE_DEFAULTS[p.name]
+        elif p.name in PLACE_SIZES:
+            params[p.name] = PLACE_SIZES[p.name] * unit
         elif p.kind == "points":
             continue
         elif p.role == "angle":
@@ -65,27 +77,45 @@ def placement_params(spec, settings, anchors):
         elif p.kind in ("text", "str"):
             params[p.name] = "Text"
         else:
-            params[p.name] = 30.0
+            params[p.name] = unit
     if spec.kind == "component" and "scale_factor" in names:
-        params["scale_factor"] = float(settings.get("new_scale_factor") or 13.5)
+        params["scale_factor"] = SCALE_SHARE.get(spec.name, 1.0) * unit
     if spec.name == "text":
-        params["fontsize"] = float(settings.get("new_fontsize") or 20.0)
-    if spec.name in SPAN_ELEMENTS and "length" not in params:
-        # the element default (5 units) gave a sliver with one arrow; a span like a placed beam's
-        params["length"] = 4 * float(settings.get("new_scale_factor") or 13.5)
+        params["fontsize"] = positive(settings, "new_fontsize")
+    for name, size in PLACE_LENGTHS.get(spec.name, {}).items():
+        params[name] = size * unit
     if spec.kind == "primitive" and "lw" in names:
-        params["lw"] = float(settings.get("new_linewidth") or 1.0)
+        params["lw"] = positive(settings, "new_linewidth")
     params.update(PLACE_OVERRIDES.get(spec.name, {}))
+    return params
+
+
+def params_at(spec, settings, x, y):
+    """Parameters of an element placed at one point (drop, double-click, preview before the first
+    click): two-point elements get a second point, polygons and polylines a sample shape."""
+    unit = positive(settings, "new_scale_factor")
+    length = PLACE_SPAN * unit
+    if spec.name in DIMENSION_ELEMENTS:
+        x0 = x if spec.placement == "two_points" else x - length / 2
+        return dimension_params(spec, settings, (x0, y), (x0 + length, y))
+    if spec.placement == "two_points":
+        # a rectangle needs a height, everything else lies horizontal
+        height = 2.5 * unit if spec.name == "rectangle" else 0.0
+        return placement_params(spec, settings, [(x, y), (x + length, y + height)])
+    params = placement_params(spec, settings, [(x, y)])
+    if spec.placement == "points":
+        d = length / 2
+        params["points"] = ([[x, y], [x + 2 * d, y], [x + d, y + d]] if spec.name == "polygon" else
+                            [[x, y], [x + d, y + d], [x + 2 * d, y]])
     return params
 
 
 #: Element-specific starting values (beyond PLACE_DEFAULTS). A distributed load is placed
 #: pointing towards the beam (the element's default points away from it).
-PLACE_OVERRIDES = {"arc": {"width": 60.0, "height": 60.0, "theta2": 180.0},
-                   "distributed_load": {"distribution": -0.5}}
+PLACE_OVERRIDES = {"arc": {"theta2": 180.0}, "distributed_load": {"distribution": -0.5}}
 
 #: Elements with a span (centre cx, cy; length; angle 0 = horizontal): a drag from one end of the
-#: span to the other sets centre, length and direction; a click places a span of 4 symbol sizes.
+#: span to the other sets centre, length and direction; a click places a span of 4 scale factors.
 SPAN_ELEMENTS = ("distributed_load", "shear_distributed_load", "ground_hatching")
 
 
@@ -113,6 +143,44 @@ def _size_by_drag(name, params, a, b):
 
 
 SIZED_BY_DRAG = {"circle", "ellipse", "arc", "angle_arc"} | set(SPAN_ELEMENTS)
+
+#: Dimensions with helper lines: placed by the two measured points, then side and distance.
+DIMENSION_ELEMENTS = ("dimension_arrow", "dimension_arrow_pp")
+#: Distance of the drawn arrow line from the line through the element's end points, in scale
+#: factors (``dy_c`` in ``elements.make_dimension_arrow``).
+DIMENSION_LINE = 0.675
+#: Default and smallest length of the helper lines of a new dimension, in scale factors.
+DIMENSION_GAP, DIMENSION_GAP_MIN = 1.0, 0.25
+
+
+def dimension_params(spec, settings, p, q, gap=None, side=1):
+    """Parameters of a dimension that measures from ``p`` to ``q`` and stands off from them.
+
+    The end points of the element are shifted sideways by ``gap`` and the helper lines get that
+    length: they end exactly at p and q. The arrow line is ``DIMENSION_LINE`` scale factors
+    further out.
+
+    Args:
+        p, q: The measured points (x, y), not equal.
+        gap: Length of the helper lines (default: ``DIMENSION_GAP`` scale factors).
+        side: 1 = to the left of the direction p -> q, -1 = to the right.
+    """
+    gap = DIMENSION_GAP * positive(settings, "new_scale_factor") if gap is None else gap
+    if side < 0:               # the element draws on the left of its direction
+        p, q = q, p
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    length = math.hypot(dx, dy)
+    ox, oy = -dy / length * gap, dx / length * gap
+    a = (round(p[0] + ox, 6) + 0.0, round(p[1] + oy, 6) + 0.0)
+    b = (round(q[0] + ox, 6) + 0.0, round(q[1] + oy, 6) + 0.0)
+    if spec.placement == "two_points":
+        params = placement_params(spec, settings, [a, b])
+    else:
+        params = placement_params(spec, settings, [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)])
+        params["length"] = length
+        params["angle_deg"] = round(math.degrees(math.atan2(dy, dx)), 9) + 0.0
+    params["helper_line_1_length"] = params["helper_line_2_length"] = float(gap)
+    return params
 
 
 class Tool:

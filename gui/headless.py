@@ -18,7 +18,7 @@ connection threads call the host, pass a :class:`MainThreadInvoker`::
 Example:
     >>> from MechanicsSketches.gui.headless import HeadlessHost
     >>> host = HeadlessHost()
-    >>> fid = host.document.add("force", {"cx": 0, "cy": 0, "scale_factor": 13.5})
+    >>> fid = host.document.add("force", {"cx": 0, "cy": 0, "scale_factor": 30})
     >>> host.set_selection([fid]); host.state()["selection"]
     ['e1']
     >>> pic = host.picture("sketch", width=600, show_ids=True)

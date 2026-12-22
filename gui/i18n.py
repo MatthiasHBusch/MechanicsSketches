@@ -37,6 +37,8 @@ def label_of(spec):
 
 
 GERMAN = {
+    # the same name in both languages
+    "Scale factor": "Scale factor",
     # element categories (registry.CATEGORIES)
     "Supports": "Lager", "Members": "Bauteile", "Joints": "Verbindungen", "Loads": "Lasten",
     "Internal forces & stresses": "Schnittgrößen & Spannungen",
@@ -85,7 +87,7 @@ GERMAN = {
     # property panel
     "Nothing selected": "Nichts ausgewählt", "Sketch": "Skizze", "Name": "Name",
     "Parameters": "Parameter", "Edit...": "Bearbeiten...", "New elements": "Neue Elemente",
-    "Symbol size (scale_factor)": "Symbolgröße (scale_factor)", "Text height": "Texthöhe",
+    "Text height": "Texthöhe",
     "Line width": "Linienbreite", "Geometry": "Geometrie", "Annotation": "Beschriftung",
     "Style": "Darstellung", "Advanced": "Erweitert", "auto": "auto", "(mixed)": "(verschieden)",
     "%d objects selected": "%d Objekte ausgewählt",

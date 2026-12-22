@@ -111,11 +111,11 @@ def element_object(name):
     spec = registry.get_spec(name)
     params = dict(_ICON_PARAMS.get(name, {}))
     if not params:
-        from .tools import PLACE_DEFAULTS
+        from .tools import PLACE_DEFAULTS, PLACE_SIZES
         for p in spec.params:
             if p.required:
                 params[p.name] = PLACE_DEFAULTS.get(p.name, 0.0 if p.role in ("x", "y", "angle")
-                                                    else 30.0)
+                                                    else 10.0 * PLACE_SIZES.get(p.name, 3.0))
         if "scale_factor" in spec.param_names:
             params["scale_factor"] = 10.0
     return registry.create(name, **params)

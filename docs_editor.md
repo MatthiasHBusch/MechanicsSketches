@@ -55,7 +55,7 @@ circle, polyline and text), then click in the canvas:
 - **Point elements** (supports, forces, moments, hinges, ...): one click places the element at that point.
   Circles, ellipses, arcs and angle arcs: drag to set their size. **Distributed loads** (and ground hatching):
   drag from one end of the span to the other - left to right puts the load above the line, pointing down
-  onto it; a click places a span of four symbol sizes. Put loads on the beam's axis: their arrows stop just
+  onto it; a click places a span of four scale factors. Put loads on the beam's axis: their arrows stop just
   above the beam by themselves.
 - **Two-point elements** (beams, rods, springs, dimensions, lines, ...): drag from start to end, or click the
   start and then the end.
@@ -68,8 +68,12 @@ While placing, a preview follows the mouse. Esc cancels. After placing, the new 
 select tool is active again - unless **Keep Tool Active** (below the library) is checked.
 
 You can also drag an element from the library onto the canvas, or double-click it to place it in the middle
-of the view. New elements get the symbol size, text height and line width set under **New elements** in the
-property panel (shown when nothing is selected).
+of the view. New elements get the scale factor, text height and line width set under **New elements** in the
+property panel (shown when nothing is selected): 30, 30 and 1.5 unless you change them. The scale factor sets
+the size of supports, forces, labels and so on; sizes that a single click has to choose (the radius of a
+circle, the length of an arrow) follow it. For a truss member the scale factor is the width of its line, so a
+new one gets a tenth of the value. The library function `add_...()` keeps its own default of 1: scripts are not
+affected by this setting.
 
 ### Snapping
 
@@ -105,7 +109,7 @@ Each move, rotation or point drag is one undo step, made when you release the mo
 The panel shows every parameter of the selected element, in sections (Geometry, Annotation, Style, Advanced).
 Hover over a name for what it means and its unit.
 
-- Numbers accept arithmetic and a decimal comma: `2*13.5`, `180/4`, `pi/6`, `1,5`. Up/Down (or the mouse wheel
+- Numbers accept arithmetic and a decimal comma: `1.5*30`, `180/4`, `pi/6`, `1,5`. Up/Down (or the mouse wheel
   while the field has the focus) steps the value. A change is applied when you press Enter or leave the field.
 - Invalid values are refused with a red message under the field; the sketch keeps the old value.
 - Parameters with an **auto** box (for example `fontsize`) follow another parameter while it is checked.
@@ -138,7 +142,7 @@ computed positions are handy here:
 
 ```python
 for i in range(5):
-    add_force(sketch, cx=30 * i, cy=0, scale_factor=13.5, annotation=f"$F_{i + 1}$")
+    add_force(sketch, cx=60 * i, cy=0, scale_factor=30, annotation=f"$F_{i + 1}$")
 ```
 
 If the script fails, nothing changes; the error is shown below the code, the line is highlighted, and the
@@ -147,8 +151,9 @@ editor's process - it is ordinary Python, not a sandbox.
 
 While a script runs, the window does not react (the mouse shows a wait cursor). A script that is still
 running after 30 seconds - usually an endless loop - is stopped, nothing changes, and the line it was in is
-highlighted. The limit is the setting `script_timeout_seconds` in `editor_settings.json` in the data folder; it
-applies to Import Python Script, too. A script that waits inside the operating system (for example
+highlighted. To change the limit, add a line such as `"script_timeout_seconds": 120,` to `editor_settings.json`
+in the data folder (the file holds only settings that differ from the defaults); it applies to Import Python
+Script, too. A script that waits inside the operating system (for example
 `time.sleep(1000)`) cannot be stopped this way: end the editor in the Task Manager - the recovery file (see
 [Files](#files)) brings the unsaved sketch back at the next start.
 

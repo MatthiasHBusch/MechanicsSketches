@@ -182,10 +182,11 @@ def test_pictures(host):
 
 
 def test_empty_sketch_picture():
+    """The same area as a new sketch in the window: room for a beam at scale factor 30."""
     h = HeadlessHost()
     try:
         pic = h.picture(what="sketch")
-        assert pic["rect"] == {"x0": -100.0, "y0": -100.0, "x1": 100.0, "y1": 100.0}
+        assert pic["rect"] == {"x0": -200.0, "y0": -150.0, "x1": 600.0, "y1": 450.0}
         _png(pic)
         assert h.state()["n_objects"] == 0
     finally:
