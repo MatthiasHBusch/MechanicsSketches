@@ -7,7 +7,7 @@ see is what `render()` puts into a PDF, and every sketch can be saved as a Pytho
 - [Start](#start)
 - [The window](#the-window)
 - [Placing elements](#placing-elements)
-- [Selecting, moving, rotating](#selecting-moving-rotating)
+- [Selecting, moving, rotating, resizing](#selecting-moving-rotating-resizing)
 - [The property panel](#the-property-panel)
 - [Arranging](#arranging)
 - [The code panel](#the-code-panel)
@@ -53,10 +53,15 @@ Click an element in the **Library** (or use the Insert menu, or the toolbar butt
 circle, polyline and text), then click in the canvas:
 
 - **Point elements** (supports, forces, moments, hinges, ...): one click places the element at that point.
-  Circles, ellipses, arcs and angle arcs: drag to set their size. **Distributed loads** (and ground hatching):
+  Circles, ellipses, arcs and angle arcs: drag to set their size. **Distributed loads**:
   drag from one end of the span to the other - left to right puts the load above the line, pointing down
   onto it; a click places a span of four scale factors. Put loads on the beam's axis: their arrows stop just
   above the beam by themselves.
+- **Fixed support, ground, wall**: one element, **Fixed support**. Click for the usual symbol, or drag along the
+  wall to give it length and direction - left to right draws the ground (material below), downwards a wall with
+  the material on the left. *Material side* in the property panel puts the hatching on the other side. Sketches
+  and scripts with the former ground and wall hatchings still open and can be edited; the library does not
+  offer them any more (searching for them finds the fixed support).
 - **Two-point elements** (beams, rods, springs, lines, ...): drag from start to end, or click the start and
   then the end.
 - **Dimensions**: click the two points to measure (or drag from one to the other), then click where the
@@ -86,12 +91,25 @@ affected by this setting.
 
 ### Snapping
 
-Points snap to the grid (View > Snap to Grid) and to the anchor points of other objects - ends of beams,
-support points, polygon corners (View > Snap to Objects). Hold **Shift** while drawing a two-point element to
-keep its direction to multiples of 15°. Hold **Alt** to place freely. A small marker shows where a point
-snapped to.
+Points snap to the grid (View > Snap to Grid) and to the points of other objects - ends of beams and loads,
+support points, polygon corners, measured points of dimensions (View > Snap to Objects). Hold **Shift** while
+drawing a two-point element to keep its direction to multiples of 15°. Hold **Alt** to place freely. A small
+marker shows where a point snapped to.
 
-## Selecting, moving, rotating
+**Snap to Grid** covers angles and sizes as well:
+
+- rotating stops at multiples of 15° - of the resulting angle for a single element, of the turn for several;
+- the end of an arrow, force, load, wall or thickness dimension keeps to directions in steps of 15° from its
+  other end, and to round lengths (in horizontal and vertical direction: to the grid lines);
+- the end angles of arcs stop at multiples of 15°;
+- a radius, a width and the like take round values: the grid spacing, or a half, a fifth, a tenth ... of it when
+  you zoom in.
+
+The ends of beams, rods, lines and dimensions are points to be met: they snap to grid points, whatever the angle
+(with Shift: 15° steps). A point of another object within reach always wins. **Alt** suspends all of this while
+you hold it; **Shift** gives 15° steps also when snapping is off.
+
+## Selecting, moving, rotating, resizing
 
 - **Click** an object to select it; **Shift+click** or **Ctrl+click** adds or removes objects; click on empty
   canvas to clear the selection; Esc clears it, too.
@@ -100,18 +118,47 @@ snapped to.
 - The **Objects** tree shows the same selection; selecting there selects in the canvas. Double-click a name to
   rename it; drag rows to change the drawing order.
 
-Selected objects show their **handles**:
+What a drag does depends on where it starts; the cursor and the status bar say so before you press:
 
-- drag the object to **move** it (the grabbed point snaps);
-- drag a **point handle** (beam ends, support point, polygon corners) to move just that point;
-- drag the round **rotate handle** above the selection to rotate it - a single element placed with one click
-  (support, force, moment, ...) turns about its point, anything else about the middle; Shift rotates in 15°
-  steps.
+- **The object itself: move.** Its nearest point snaps - the hinge of a support, the point a force acts on, an
+  end of a beam - wherever you grab it.
+- **The dashed frame: resize**, with the proportions kept, line widths and labels included. The opposite corner
+  stays; hold **Shift** to keep the reference point instead (a support stays on its beam end). The factor moves
+  in even steps, with **Alt** freely. With several objects selected, the dashed frame around all of them resizes
+  them together.
+- **The round knob above the frame: rotate.** A single element placed with one click (support, force, moment, ...)
+  turns about its point, anything else about the middle.
+- **A white square: a point or an end.** Drag one end and the other one stays: length and direction follow. That
+  holds for beams, rods, springs and lines and also for arrows, forces, moment vectors, loads, walls and the
+  thickness dimension (the squares are at its arrow tips). At a **dimension** the squares are the two measured
+  points; the dimension line follows at the same distance. The square in the middle of a support, hinge, wheel or
+  circle moves it.
+- **A light blue square: a corner** of a polygon or polyline. A rectangle stays a rectangle: a corner changes
+  both sides, the diamonds on its edges one.
+- **A yellow diamond: one size or angle**, for example
+
+  | Element | Diamonds |
+  |---|---|
+  | gears | bore radius, pitch radius, width (section) |
+  | pulley, circle, moment | radius |
+  | mass, cross-section | width, height, wall and flange thickness (the opposite edge stays) |
+  | curved beam, angle arc, arc | radius, start angle, end angle |
+  | ellipse | the two semi-axes |
+  | spring, damper | width; cylinder length |
+  | coordinate system | length of each axis |
+  | dimension | distance of the dimension line (across the object: to its other side) |
+  | deflected beam, internal-force diagram | height of the curve |
+  | leader line (curved), torsion spring, stress element, rigid corner | bend, outer radius, size |
+
+  The hint names the parameter; while you drag, the status bar shows its value.
+
+Handles that would cover one another are left out, and very small objects show none: zoom in to get them. A mere
+click on a handle or on the frame selects the object that lies there. Esc or a right click cancels a drag.
 
 **Arrow keys** move the selection by one grid step (Shift: ten steps, Ctrl: a tenth). Arrange > Rotate rotates
 by 90° or by any angle.
 
-Each move, rotation or point drag is one undo step, made when you release the mouse.
+Each drag is one undo step, made when you release the mouse.
 
 ## The property panel
 
@@ -237,9 +284,11 @@ elsewhere.
 | Ctrl+wheel | Zoom at the cursor |
 | Wheel, Shift+wheel | Scroll up/down, left/right |
 | Right or middle button drag, Space+drag | Pan |
-| Right click | Context menu; while drawing a polygon or polyline: finish it |
-| Shift while drawing or rotating | 15° steps |
-| Alt while placing or dragging | No snapping |
+| Right click | Context menu; while drawing a polygon or polyline: finish it; during a drag: cancel it |
+| Drag the dashed frame | Resize, proportions kept |
+| Shift while drawing, rotating or dragging an end | 15° steps |
+| Shift while dragging the frame | Resize about the reference point instead of the opposite corner |
+| Alt while placing or dragging | No snapping, no steps |
 
 ## Troubleshooting
 
@@ -265,6 +314,11 @@ The editor lives in the subpackage `MechanicsSketches.gui`; `MechanicsSketches.e
 names (`from MechanicsSketches.editor import SketchScene, MainWindow`). The window changes the sketch only
 through a `SketchDocument` (`MechanicsSketches.document`) and redraws from its change events, so undo, the
 code panel and agents behave like the user's own edits.
+
+The drag handles are not part of the window: `MechanicsSketches.handles` describes them in plain Python, element by
+element - where each one sits and which parameters a drag changes - and `registry.handles(obj)` /
+`registry.drag_handle(obj, name, x, y)` give them to anybody. A new handle needs an entry there and nothing in the
+editor; `tests/test_handles.py` and `tests/test_gui_handles.py` then drag it.
 
 `MechanicsSketches.gui.headless.HeadlessHost(document=None)` offers the window's agent interface
 (`agent_api.EditorHost`: state, selection, view, marks, notes, pictures, save, export) without a window, on an

@@ -67,6 +67,7 @@ MechanicsSketches/
 ├── elements.py          # Pre-built mechanical components (make_* / add_*)
 ├── expressions.py       # Safe formula strings for load distributions ("0.5 - t")
 ├── registry.py          # Catalogue of every element/primitive and its parameters
+├── handles.py           # Drag handles of every element: position, and what a drag changes
 ├── document.py          # SketchDocument: ids, operations, undo/redo, .msketch files
 ├── codegen.py           # Sketch <-> Python script (to_python, from_python, run_script)
 ├── qt_renderer.py       # Qt-based rendering engine (default, supports PDF/PNG/SVG)

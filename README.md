@@ -298,6 +298,7 @@ MechanicsSketches/
 ├── elements.py       # Pre-built mechanical components (make_* / add_*)
 ├── expressions.py    # Safe formula strings for distributions ("0.5 - t")
 ├── registry.py       # Catalogue of all elements and parameters
+├── handles.py        # Drag handles of every element (pure Python)
 ├── document.py       # SketchDocument: ids, operations, undo/redo, files
 ├── codegen.py        # Sketch <-> Python script, run_script
 ├── qt_renderer.py    # Qt-based renderer (default)

@@ -7,6 +7,7 @@ docstring with an example; this page is the map.
 
 ```
 registry.py   what exists: elements, primitives, parameters (validate, create, regenerate)
+handles.py    drag handles of every element: position, and what dragging one changes
 document.py   the one editable sketch: ids, operations, undo/redo, revisions, events, files
 codegen.py    sketch <-> Python script; run code against a document
 expressions.py safe formula strings for 'expr' parameters ("0.5 - t", "sin(pi*t)")
@@ -58,6 +59,14 @@ registry.anchor_points(obj); registry.translate_component(obj, dx, dy)
 registry.rotate_component(obj, angle_deg, cx, cy)
 registry.scale_component(obj, factor, cx, cy)       # still a component (base.scale gives a plain group)
 registry.scale_params(c_type, params, factor, cx, cy)  # only the parameters that change
+
+for h in registry.handles(obj):                     # what the editor lets the user drag
+    h.name, h.kind, h.x, h.y                        # "tip", "end", 90.0, 0.0
+    h.params, h.fixed, h.value                      # parameters a drag changes; the point that stays; size
+changes = registry.drag_handle(obj, "tip", 60, 60)  # {"length": ..., "angle_deg": ..., "cx": ...}
+doc.update(oid, changes)
+registry.connection_points(obj)                     # points that snap onto other objects
+registry.direction(obj)                             # angle an object is turned by, or None
 ```
 
 Notes
@@ -72,6 +81,12 @@ Notes
   `sin cos tan exp log sqrt abs min max ...`, constants `pi e tau`) or, in
   scripts, a callable. Callables are stored sampled (101 points, compressed
   to a constant or two points when possible), so the file stays JSON.
+* Handles: kinds `anchor` (a defining point), `end` (the other end stays; length,
+  angle and the stored point follow), `point` (polygon corner), `size` and
+  `angle` (one number; `drag_handle(..., snap=f)` rounds it). The functions are
+  exact inverses of the drawing: dragging a handle onto its own place changes
+  nothing, and an impossible drag is limited to valid parameters. Useful for an
+  agent, too: "make the arrow end at (120, 40)" needs no trigonometry.
 * `spec.in_library` is False for `ground_hatching` and `wall_hatching`
   (`spec.superseded_by` = `"fixed_support"`): the editor's library and Insert
   menu leave them out; everything else - scripts, files, `create`, the
