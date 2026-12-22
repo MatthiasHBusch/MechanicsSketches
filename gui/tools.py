@@ -70,7 +70,7 @@ def placement_params(spec, settings, anchors):
         params["scale_factor"] = float(settings.get("new_scale_factor") or 13.5)
     if spec.name == "text":
         params["fontsize"] = float(settings.get("new_fontsize") or 20.0)
-    if spec.name in SPAN_ELEMENTS and "length" not in params:
+    if spec.name in SPAN_ELEMENTS and spec.name != "fixed_support" and "length" not in params:
         # the element default (5 units) gave a sliver with one arrow; a span like a placed beam's
         params["length"] = 4 * float(settings.get("new_scale_factor") or 13.5)
     if spec.kind == "primitive" and "lw" in names:
@@ -85,8 +85,9 @@ PLACE_OVERRIDES = {"arc": {"width": 60.0, "height": 60.0, "theta2": 180.0},
                    "distributed_load": {"distribution": -0.5}}
 
 #: Elements with a span (centre cx, cy; length; angle 0 = horizontal): a drag from one end of the
-#: span to the other sets centre, length and direction; a click places a span of 4 symbol sizes.
-SPAN_ELEMENTS = ("distributed_load", "shear_distributed_load", "ground_hatching")
+#: span to the other sets centre, length and direction; a click places a span of 4 symbol sizes
+#: (a fixed support: its usual size).
+SPAN_ELEMENTS = ("distributed_load", "shear_distributed_load", "ground_hatching", "fixed_support")
 
 
 def _size_by_drag(name, params, a, b):
@@ -105,6 +106,9 @@ def _size_by_drag(name, params, a, b):
         params["radius"] = d
         params["theta2"] = params.get("theta1", 0.0) + max(15.0, (math.degrees(
             math.atan2(dy, dx)) - params.get("theta1", 0.0)) % 360.0)
+    elif name == "fixed_support":           # left to right: ground, downwards: wall on the left
+        params.update(cx=a[0] + dx / 2, cy=a[1] + dy / 2, abs_length=d,
+                      angle_deg=round(math.degrees(math.atan2(dx, -dy)), 9) + 0.0)
     elif name in SPAN_ELEMENTS:
         params["cx"], params["cy"] = a[0] + dx / 2, a[1] + dy / 2
         params["length"] = d

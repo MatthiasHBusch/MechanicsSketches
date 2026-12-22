@@ -303,7 +303,7 @@ class MainWindow(QMainWindow, HostBase):
         m.addActions([self.a_select_all, self.a_select_none])
         m = mb.addMenu(tr("&Insert"))
         cats = {}
-        for name in registry.element_names():
+        for name in registry.element_names(library=True):
             spec = registry.get_spec(name)
             sub = cats.get(spec.category)
             if sub is None:

@@ -25,6 +25,7 @@ from test_codegen import varied_params
 from test_registry import sample_params
 
 ALL = registry.element_names()
+SHOWN = registry.element_names(library=True)
 SF = 13.5
 
 
@@ -45,7 +46,7 @@ def _type_of(obj):
 
 def test_library_lists_every_registry_entry(win):
     lib = win.library
-    assert lib.names() == ALL and len(ALL) >= 59
+    assert lib.names() == SHOWN and len(ALL) >= 59 and len(SHOWN) == len(ALL) - 2
     assert lib.tree.topLevelItemCount() == len(registry.CATEGORIES)
     lib.search.setText("festlager")
     assert lib.visible_names() == ["pinned_support"]
@@ -54,9 +55,24 @@ def test_library_lists_every_registry_entry(win):
     lib.search.setText("zzzz")
     assert lib.visible_names() == []
     lib.search.setText("")
-    assert len(lib.visible_names()) == len(ALL)
-    for name in ALL:      # every element has a non-empty icon
+    assert len(lib.visible_names()) == len(SHOWN)
+    for name in SHOWN:      # every element has a non-empty icon
         assert not lib._items[name].icon(0).isNull(), name
+
+
+def test_one_entry_for_fixed_support_ground_and_wall(win):
+    """The owner's request: the hatchings are gone from the library and the Insert menu; searching
+    for them finds the fixed support. Their tools, files and objects still work."""
+    for word in ("bodenschraffur", "wandschraffur", "ground hatching", "wall hatching",
+                 "einspannung"):
+        win.library.search.setText(word)
+        assert win.library.visible_names() == ["fixed_support"], word
+    win.library.search.setText("")
+    from MechanicsSketches.gui.i18n import label_of
+    shown = [a.text() for m in win.menuBar().actions() if m.text() == "&Insert"
+             for sub in m.menu().actions() for a in sub.menu().actions()]
+    assert shown == [label_of(registry.get_spec(n)) for n in SHOWN]
+    assert "Fixed support" in shown and "Ground hatching" not in shown
 
 
 @pytest.mark.parametrize("name", ALL)
@@ -119,6 +135,21 @@ def test_distributed_load_is_placed_along_a_span_and_towards_the_beam(win):
     q = win.document.get(win.document.ids()[-1])["c_params"]
     assert (q["cx"], q["cy"], q["length"]) == (50, 50, 4 * SF)
     assert_scene_matches(win.core.scene, win.document)
+
+
+def test_fixed_support_is_placed_as_ground_or_wall_by_dragging(win):
+    """It replaces the ground hatching, which was dragged along its length."""
+    for a, b, angle in (((0, 0), (120, 0), 90), ((0, 0), (0, -80), 0), ((0, 0), (0, 80), 180)):
+        win.set_tool("place:fixed_support")
+        drag(win.view, a, b)
+        q = win.document.get(win.document.ids()[-1])["c_params"]
+        assert (q["cx"], q["cy"]) == ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        assert q["abs_length"] == math.hypot(b[0] - a[0], b[1] - a[1]) and q["angle_deg"] == angle
+        win.document.undo()
+    win.set_tool("place:fixed_support")
+    click(win.view, 50, 50)                                    # a click: the usual symbol
+    q = win.document.get(win.document.ids()[-1])["c_params"]
+    assert (q["cx"], q["cy"], q["abs_length"], q["length"]) == (50, 50, None, 1.0)
 
 
 def test_two_point_element_by_dragging_and_escape(win):

@@ -101,10 +101,12 @@ add_pinned_support(sketch, cx, cy, angle_deg=0, scale_factor=1.0, name="")
 add_roller_support(sketch, cx, cy, angle_deg=0, scale_factor=1.0, name="")
 # Roller support (Loslager). angle_deg=0 → points upward with sliding gap.
 
-add_fixed_support(sketch, cx, cy, angle_deg=0, scale_factor=1.0, length=1.0, abs_length=None, name="")
+add_fixed_support(sketch, cx, cy, angle_deg=0, scale_factor=1.0, length=1.0, abs_length=None, name="", side="left")
 # Fixed/clamped support (Einspannung). angle_deg=0 → vertical wall, hatching left.
 # length: relative size multiplier (default 1.0).
 # abs_length: absolute wall length in scene units (overrides length, scale-independent).
+# side: wall material on the "left" (default) or "right" at angle 0 (mirrored hatching).
+# Also draws free-standing ground (angle_deg=90) and walls of any length and direction.
 
 add_hinge(sketch, cx, cy, scale_factor=1.0, name="")
 # Hinge joint (Gelenk). Simple circle, no angle parameter.

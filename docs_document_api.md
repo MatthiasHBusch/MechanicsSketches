@@ -23,6 +23,7 @@ Rule: **the GUI, the code panel and the MCP server change a sketch only through
 from MechanicsSketches import registry
 
 registry.element_names(kind=None, category=None)  # ["pinned_support", ...]; kind "component"/"primitive"
+registry.element_names(library=True)               # only what the editor offers (spec.in_library)
 spec = registry.get_spec("force")                 # also "Kraft", "add_force", "make_force"
 spec.label_en, spec.label_de, spec.category, spec.summary
 spec.params            # tuple of ParamSpec in make_* signature order
@@ -71,6 +72,10 @@ Notes
   `sin cos tan exp log sqrt abs min max ...`, constants `pi e tau`) or, in
   scripts, a callable. Callables are stored sampled (101 points, compressed
   to a constant or two points when possible), so the file stays JSON.
+* `spec.in_library` is False for `ground_hatching` and `wall_hatching`
+  (`spec.superseded_by` = `"fixed_support"`): the editor's library and Insert
+  menu leave them out; everything else - scripts, files, `create`, the
+  catalogue, agents - treats them like any element.
 * Plain groups have no parameters; unknown `c_type`s (files from newer
   versions) are treated as plain groups and are never dropped.
 * A drift test keeps the registry equal to the `make_*` signatures: adding a

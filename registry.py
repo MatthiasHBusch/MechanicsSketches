@@ -311,6 +311,12 @@ class ElementSpec:
         add: The ``add_*`` callable (components) or None.
         make_name, add_name: Public function names, for code generation.
         stored_type: For primitives the stored ``type`` (``rectangle`` -> ``polygon``).
+        in_library: False hides the entry from the editor's library and Insert
+            menu. It stays fully usable everywhere else: scripts, files, the
+            code panel, agents, :func:`create`, :func:`catalogue`.
+        superseded_by: Name of the element that stands for a hidden one in the
+            library ("" = none); searching the library for the hidden
+            element's names finds it.
     """
 
     name: str
@@ -327,6 +333,8 @@ class ElementSpec:
     make_name: str = ""
     add_name: str = ""
     stored_type: str = ""
+    in_library: bool = True
+    superseded_by: str = ""
     _index: dict = field(default_factory=dict, compare=False, repr=False)
 
     def param(self, name):
@@ -378,6 +386,8 @@ class ElementSpec:
         d["anchors"] = [list(a) for a in self.anchors]
         if self.rotation:
             d["rotation"] = list(self.rotation)
+        if not compact:
+            d.update(in_library=self.in_library, superseded_by=self.superseded_by)
         d["params"] = [p.to_dict(compact) for p in self.params]
         return d
 
@@ -493,8 +503,12 @@ def _default_scaling(name, role, anchor_names):
 
 
 def _component(name, label_en, label_de, category, summary, anchors=(("cx", "cy"),),
-               rotation=("angle_deg",), params=None):
-    """Register the component ``name`` built from make_<name>/add_<name> signatures."""
+               rotation=("angle_deg",), params=None, superseded_by=""):
+    """Register the component ``name`` built from make_<name>/add_<name> signatures.
+
+    ``superseded_by`` names the element that replaces this one in the editor's
+    library; the entry is then hidden there (and only there).
+    """
     make = getattr(_el, f"make_{name}")
     add = getattr(_el, f"add_{name}")
     overrides = params or {}
@@ -524,7 +538,8 @@ def _component(name, label_en, label_de, category, summary, anchors=(("cx", "cy"
     spec = ElementSpec(name=name, kind="component", label_en=label_en, label_de=label_de,
                        category=category, summary=summary, params=tuple(specs),
                        anchors=tuple(tuple(a) for a in anchors), rotation=tuple(rotation),
-                       make=make, add=add, make_name=make.__name__, add_name=add.__name__)
+                       make=make, add=add, make_name=make.__name__, add_name=add.__name__,
+                       in_library=not superseded_by, superseded_by=superseded_by)
     _SPECS[name] = spec
     _ORDER.append(name)
 
@@ -556,8 +571,9 @@ _component("roller_support", "Roller support", "Loslager", "Supports",
                        hatching=dict(doc="Draw the ground hatching strokes under the baseline."),
                        **_annot("Placed left of the triangle.")))
 _component("fixed_support", "Fixed support", "Einspannung", "Supports",
-           "Clamped wall with hatching; (cx, cy) = where the beam meets the wall; angle 0 = "
-           "vertical wall, hatching on the left, beam to the right.",
+           "Clamped wall with hatching; with length and angle also any free-standing ground or "
+           "wall; (cx, cy) = where the beam meets the wall (its centre); angle 0 = vertical wall, "
+           "hatching on the left, beam to the right.",
            params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = vertical wall with "
                                           "hatching on the left (beam to the right), 90 = "
                                           "horizontal wall with hatching below."),
@@ -568,6 +584,9 @@ _component("fixed_support", "Fixed support", "Einspannung", "Supports",
                                        none_means="use length",
                                        doc="Absolute wall length in sketch units (independent "
                                            "of scale_factor); None = use length."),
+                       side=dict(kind="choice", choices=("left", "right"),
+                                 doc="Side of the wall material at angle 0: 'left' or 'right' "
+                                     "(mirrored hatching)."),
                        **_annot("Placed above the wall.")))
 _component("sleeve_support", "Sliding sleeve", "Verschiebehülse", "Supports",
            "Moment-only support: pi-shaped sleeve plus wall; (cx, cy) = beam end; angle 0 = "
@@ -575,15 +594,17 @@ _component("sleeve_support", "Sliding sleeve", "Verschiebehülse", "Supports",
            params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = support on the left of "
                                           "(cx, cy), beam to the right."),
                        **_annot("Placed above the wall.")))
+# The two hatchings are a fixed support with abs_length, angle_deg and side; the editor offers
+# only that one. They stay for the scripts and files that use them.
 _component("ground_hatching", "Ground hatching", "Bodenschraffur", "Supports",
            "Free-standing baseline with 45-degree hatching (ground); (cx, cy) = centre of the "
-           "baseline; angle 0 = horizontal, hatching below.",
+           "baseline; angle 0 = horizontal, hatching below.", superseded_by="fixed_support",
            params=dict(length=dict(doc="Baseline length in sketch units."),
                        angle_deg=dict(doc="Rotation in degrees, CCW; 0 = horizontal baseline."),
                        up=dict(kind="bool", doc="True: hatching above the line (ceiling).")))
 _component("wall_hatching", "Wall hatching", "Wandschraffur", "Supports",
            "Free-standing vertical baseline with hatching (wall); (cx, cy) = centre; angle 0 = "
-           "vertical, hatching on the left.",
+           "vertical, hatching on the left.", superseded_by="fixed_support",
            params=dict(length=dict(doc="Baseline length in sketch units."),
                        angle_deg=dict(doc="Additional rotation in degrees, CCW; 0 = vertical."),
                        side=dict(kind="choice", choices=("left", "right"),
@@ -1438,6 +1459,7 @@ PARAM_LABEL_OVERRIDES = {
     ("break_line", "gap"): ("Gap of double line", "Abstand der Doppellinie"),
     ("leader_line", "style"): ("Line shape", "Linienform"),
     ("wall_hatching", "side"): ("Material side", "Materialseite"),
+    ("fixed_support", "side"): ("Material side", "Materialseite"),
     ("internal_force_diagram", "side"): ("Positive side", "Positive Seite"),
     ("internal_force_diagram", "annotation"): ("Diagram name", "Name des Verlaufs"),
     ("internal_force_diagram", "offsetx"): ("Name offset x", "Name verschieben x"),
@@ -1495,12 +1517,14 @@ _apply_labels()
 # Lookup
 # =============================================================================
 
-def element_names(kind=None, category=None):
+def element_names(kind=None, category=None, library=False):
     """Names of all registered elements, in library order (by category).
 
     Args:
         kind: None (all), "component" or "primitive".
         category: Restrict to one of :data:`CATEGORIES` (default all).
+        library: True: only those the editor offers in its library and Insert
+            menu (:attr:`ElementSpec.in_library`).
 
     Returns:
         List of names (``c_type`` values and primitive names).
@@ -1508,9 +1532,12 @@ def element_names(kind=None, category=None):
     Example:
         >>> "beam" in element_names("component")
         True
+        >>> "wall_hatching" in element_names(), "wall_hatching" in element_names(library=True)
+        (True, False)
     """
     names = [n for n in _ORDER if (kind is None or _SPECS[n].kind == kind)
-             and (category is None or _SPECS[n].category == category)]
+             and (category is None or _SPECS[n].category == category)
+             and (_SPECS[n].in_library or not library)]
     order = {c: i for i, c in enumerate(CATEGORIES)}
     return sorted(names, key=lambda n: (order.get(_SPECS[n].category, 99), _ORDER.index(n)))
 

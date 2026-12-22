@@ -212,7 +212,7 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_visual_benchmarks.py -v
 | **Supports** | | |
 | Pinned support (Festlager) | `add_pinned_support()` | Triangle with hinge circle and hatched ground; (cx, cy) = hinge point; angle 0 = below a horizontal beam. |
 | Roller support (Loslager) | `add_roller_support()` | Pinned support with sliding gap above the ground; (cx, cy) = hinge point; angle 0 = below a horizontal beam. |
-| Fixed support (Einspannung) | `add_fixed_support()` | Clamped wall with hatching; (cx, cy) = where the beam meets the wall; angle 0 = vertical wall, hatching on the left, beam to the right. |
+| Fixed support (Einspannung) | `add_fixed_support()` | Clamped wall with hatching; with length and angle also any free-standing ground or wall; (cx, cy) = where the beam meets the wall (its centre); angle 0 = vertical wall, hatching on the left, beam to the right. |
 | Sliding sleeve (Verschiebehülse) | `add_sleeve_support()` | Moment-only support: pi-shaped sleeve plus wall; (cx, cy) = beam end; angle 0 = support on the left, beam to the right. |
 | Ground hatching (Bodenschraffur) | `add_ground_hatching()` | Free-standing baseline with 45-degree hatching (ground); (cx, cy) = centre of the baseline; angle 0 = horizontal, hatching below. |
 | Wall hatching (Wandschraffur) | `add_wall_hatching()` | Free-standing vertical baseline with hatching (wall); (cx, cy) = centre; angle 0 = vertical, hatching on the left. |

@@ -361,11 +361,13 @@ def add_roller_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, 
 
 def make_fixed_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, length=1.0, abs_length=None,
                        annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
-                       rotate_annotation=0, color="black", linewidth_scale=1.0):
-    """Creates a fixed support / clamped wall (Einspannung).
+                       rotate_annotation=0, color="black", linewidth_scale=1.0, side="left"):
+    """Creates a fixed support / clamped wall (Einspannung), or any hatched wall or ground.
 
     At angle_deg=0, this is a vertical wall with hatching to the left.
-    Designed as the left end of a horizontal beam.
+    Designed as the left end of a horizontal beam. With abs_length and
+    angle_deg it is also a free-standing ground (90 = horizontal, hatching
+    below) or wall of any length and direction.
 
     Args:
         cx, cy: Point where the wall meets the beam.
@@ -382,13 +384,21 @@ def make_fixed_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, length=1
         rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        side: Side of the wall material at angle_deg=0: "left" or "right" (mirrored hatching). Default "left".
 
     Returns:
         List of primitive dicts (sketch units), see base.py.
 
+    Raises:
+        ValueError: If side is neither "left" nor "right".
+
     Example:
         >>> prims = make_fixed_support(cx=0.0, cy=0.0, scale_factor=13.5)
+        >>> ground = make_fixed_support(cx=0.0, cy=-60.0, angle_deg=90, scale_factor=13.5, abs_length=200.0)
     """
+    if side not in ("left", "right"):
+        raise ValueError(f"make_fixed_support: side must be 'left' or 'right', got {side!r}")
+    out = -1.0 if side == "left" else 1.0        # direction from the wall into the material
     # 0. Geometry constants
     if abs_length is not None:
         baseline_width = abs_length / scale_factor
@@ -406,7 +416,7 @@ def make_fixed_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, length=1
     # Hatching
     y = -baseline_width/2 + hatching_length
     while y <= baseline_width/2 + 1e-9:
-        primitives.append(make_line(-hatching_length, y, 0, y - hatching_length, 0.5 * base_lw, 3))
+        primitives.append(make_line(out * hatching_length, y, 0, y - hatching_length, 0.5 * base_lw, 3))
         y += hatching_distance
 
     # 2. Transformations
@@ -415,17 +425,17 @@ def make_fixed_support(cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, length=1
     primitives = translate(primitives, cx, cy)
 
     if annotation != "":
-        primitives.append(_label_out(annotation, -0.3, baseline_width / 2, 0.0, 1.0, cx, cy,
+        primitives.append(_label_out(annotation, out * 0.3, baseline_width / 2, 0.0, 1.0, cx, cy,
                                      angle_deg, scale_factor, fontsize_scale, fontsize, offsetx,
                                      offsety, rotate_annotation))
     return _style(primitives, color, linewidth_scale)
 
 def add_fixed_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, length=1.0, abs_length=None, name="",
                       annotation="", fontsize_scale=1, fontsize=None, offsetx=0.0, offsety=0.0,
-                      rotate_annotation=0, color="black", linewidth_scale=1.0):
+                      rotate_annotation=0, color="black", linewidth_scale=1.0, side="left"):
     """Add a fixed support (Einspannung) to ``sketch`` as an editable component.
 
-    Draws the same primitives as make_fixed_support and stores every argument in ``c_params`` (``c_type="fixed_support"``), so the component can be regenerated and edited later. Clamped wall with hatching; (cx, cy) = where the beam meets the wall; angle 0 = vertical wall, hatching on the left, beam to the right.
+    Draws the same primitives as make_fixed_support and stores every argument in ``c_params`` (``c_type="fixed_support"``), so the component can be regenerated and edited later. Clamped wall with hatching; with length and angle also any free-standing ground or wall; (cx, cy) = where the beam meets the wall (its centre); angle 0 = vertical wall, hatching on the left, beam to the right.
 
     Args:
         sketch: Target sketch dict (or a group dict) to append to.
@@ -444,6 +454,7 @@ def add_fixed_support(sketch, cx=0.0, cy=0.0, angle_deg=0.0, scale_factor=1.0, l
         rotate_annotation: Absolute rotation of the label in degrees (0 = upright). Default 0.
         color: Colour of lines, filled arrow heads and label (CSS name or '#rrggbb'). Default "black".
         linewidth_scale: Factor on all line widths (1 = standard 0.05*scale_factor). Default 1.0.
+        side: Side of the wall material at angle_deg=0: 'left' or 'right' (mirrored hatching). Default "left".
 
     Returns:
         The component group dict that was appended ({"type": "group", "name", "objects", "c_type", "c_params"}).
