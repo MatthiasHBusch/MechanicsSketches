@@ -6,7 +6,7 @@ Coverage of the native code of the installation (build_installer.py checks every
   runtime\*.dll, DLLs\, tcl\     Python's LICENSE.txt (PSF, Tcl/Tk, bzip2, Microsoft's conditions) and, below,
                                   'Libraries compiled into Python' (OpenSSL, expat, libffi, zlib, libmpdec, mimalloc,
                                   ...), 'Tix', 'SQLite' and 'liblzma (xz)'
-  vcruntime140*, msvcp140*, concrt140 (next to python.exe, in PyQt5\Qt5\bin, the hashed copy in numpy.libs)
+  vcruntime140*, msvcp140* (next to python.exe; the copy with a hash in its name in numpy.libs)
                                   'Microsoft Visual C++ runtime files' below
   PyQt5\*.pyd                     PyQt5: GPL v3, see 'PyQt5' below
   PyQt5\Qt5\bin\Qt5*.dll, PyQt5\Qt5\plugins\   'Qt 5.15.2' below: the Qt libraries under the LGPL v3, and the
@@ -1000,14 +1000,23 @@ CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 Microsoft Visual C++ runtime files
-Files: runtime\vcruntime140.dll, runtime\vcruntime140_1.dll (Python's), runtime\Lib\site-packages\PyQt5\Qt5\bin\msvcp140*.dll, vcruntime140*.dll, concrt140.dll (Qt's), and the copy named msvcp140-<hash>.dll in numpy.libs
+Files: runtime\msvcp140.dll, runtime\msvcp140_1.dll, runtime\vcruntime140.dll, runtime\vcruntime140_1.dll (version 14.52.37029, from Microsoft), and the copy named msvcp140-<hash>.dll in runtime\Lib\site-packages\numpy.libs (from NumPy's package)
 Licence: Microsoft Distributable Code, redistributed unmodified under the license terms of Microsoft Visual Studio
+Terms: Microsoft Visual Studio Community 2026, section 'Distributable Code' (https://visualstudio.microsoft.com/license-terms/vs2026-ga-community/); the files are on its Distributable List (https://aka.ms/vs/18/redistribution, 'Visual C++ Runtime Files': the folder VC\redist)
 ----------------------------------------------------------------------------------------------------
 These files are Microsoft Distributable Code (the Visual C++ redistributable runtime), copyright Microsoft
-Corporation. They are redistributed unmodified, as the Python runtime and the packages above ship them. The conditions
-are those stated in the section 'Additional Conditions for this Windows binary build' of Python's licence above: do
-not alter Microsoft's notices, do not use Microsoft's trademarks for other programs, run them only on Microsoft
-platforms, and do not include them in malicious, deceptive or unlawful programs. Microsoft's redistributable package:
+Corporation; they are not under the GPL or the MIT licence. They are redistributed unmodified, as object code and as
+part of this application: the four files next to python.exe come from Microsoft's package
+Microsoft.VC.14.52.CRT.Redist.X64.base (folder Microsoft.VC145.CRT, signed by Microsoft; BUILD_INFO.txt names its
+SHA-256) and take the place of the older copies in the Python runtime and in PyQt5-Qt5.
+Microsoft lets licensed users of Visual Studio distribute them with their applications and asks that whoever passes
+them on or uses them accepts terms that protect them at least as much as Microsoft's own. In particular: do not
+modify them or alter Microsoft's notices, do not use Microsoft's trademarks in the names of your programs or in a way
+that suggests they come from or are endorsed by Microsoft, use them only on Microsoft platforms, do not include them
+in malicious, deceptive or unlawful programs, and do not modify or distribute their source code so that any of it
+becomes subject to a licence that requires source code to be disclosed or lets others modify it. See also 'Additional
+Conditions for this Windows binary build' in Python's licence above. The same files for your own use, as Microsoft's
+installer:
 https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist
 
 ----------------------------------------------------------------------------------------------------

@@ -44,11 +44,16 @@ Changes to the bundled packages
   QtPrintSupport, QtNetwork, QtXml, QtDBus, QtOpenGL and QtWinExtras (with their libraries and plugins), Qt's QML
   files and translations, Qt's OpenGL fallback libraries and its copies of OpenSSL 1.x, the test suites of the
   packages and matplotlib's sample data (BUILD_INFO.txt names them). Python modules were compiled to .pyc files.
+  The Visual C++ runtime files that Python and PyQt5-Qt5 bring were replaced by one set of version {vc_runtime} from
+  Microsoft, next to python.exe.
 
 The other components
   Python, matplotlib, NumPy, Pillow, the MCP SDK and the other packages are under permissive licences (PSF, BSD,
   MIT, Apache 2.0 and similar), and so is the code that the Qt libraries contain (FreeType, HarfBuzz, libpng,
   libjpeg-turbo, PCRE2, zlib and others). THIRD_PARTY_LICENSES.txt lists every component with its licence text.
+  The Visual C++ runtime files (msvcp140*.dll, vcruntime140*.dll) are not free software: they are system libraries of
+  Microsoft's compiler, copyright Microsoft Corporation, passed on unmodified as Microsoft Distributable Code; the
+  terms are in the section 'Microsoft Visual C++ runtime files' of THIRD_PARTY_LICENSES.txt.
 
 Kurz auf Deutsch
   MechanicsSketches selbst steht unter der MIT-Lizenz. Diese Installation enthält außerdem PyQt5 (GPL v3) und Qt

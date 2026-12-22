@@ -26,15 +26,20 @@ Steps:
     `pip check`.
  4. Clean-up: no console-script shims (Scripts/ embeds the build machine's interpreter path; the shortcuts start
     everything with `pythonw -I -m ...`), no direct_url.json, no debug symbols; what TRIM and QT_KEEP leave out
-    (unused Qt modules, QML, Qt's translations, OpenGL fallbacks, end-of-life OpenSSL, test suites); a check that
-    every import of every remaining binary resolves; every module compiled ahead (unchecked-hash .pyc with relative
-    file names); every staged file is searched for this machine's build and home paths.
- 5. Check: the staged interpreter imports CHECK_IMPORTS (and MCP_SERVER when it exists); the shortcut's editor could
+    (unused Qt modules, QML, Qt's translations, OpenGL fallbacks, end-of-life OpenSSL, the Visual C++ runtime of 2020
+    in PyQt5-Qt5, test suites), also in the RECORD files; one current Visual C++ runtime next to python.exe, from the
+    package of Microsoft pinned in VC_RUNTIME_SOURCE; a check that every import of every remaining binary resolves and
+    that the RECORD files are true; every module compiled ahead (unchecked-hash .pyc with relative file names); every
+    staged file is searched for this machine's build and home paths.
+ 5. Check: the Visual C++ runtime files of the stage follow the rules of vc_runtime_problems and serve components
+    built with a current toolset (native_dialogs.mutex_check), both always fatal;
+    the staged interpreter imports CHECK_IMPORTS (and MCP_SERVER when it exists); the shortcut's editor could
     open a window (no QApplication on Qt's offscreen platform before main()); the editor runs its own --smoke-test
     (offscreen, exports a sketch to PDF, then an empty one) with a PATH that has neither TeX nor typst; every DLL the
-    process loads comes from the installation or from Windows; the LaTeX labels of a sketch are typeset without TeX.
-    A missing MCP_SERVER, a window that would be offscreen and labels that are not typeset are defects of the package,
-    not of the build: they are warnings (listed again at the end), and failures with --release.
+    process loads comes from the installation or from Windows; the LaTeX labels of a sketch are typeset without TeX;
+    the editor survives Windows' own file dialogs (native_dialogs.dialog_check: they open on the screen for about a
+    minute). A missing MCP_SERVER, a window that would be offscreen, labels that are not typeset and a dialog that
+    fails (or cannot open: no desktop session) are warnings (listed again at the end), and failures with --release.
  6. Licences: THIRD_PARTY_LICENSES.txt from Python's licence file, the curated texts of installer/third_party_native.txt
     and the metadata and licence files of every installed distribution. Every .dll of the stage must match
     NATIVE_COVERAGE, else the build stops. THIRD_PARTY_NOTICES.txt (installer/THIRD_PARTY_NOTICES.txt filled in): the
@@ -52,6 +57,8 @@ installer/test_setup.py then tests the built Setup (installation, editor, upgrad
 
 Updating:
 - A new Python runtime: a new PYTHON entry (URL and the SHA-256 from the release's SHA256SUMS file).
+- The Visual C++ runtime, before every release: a new VC_RUNTIME_SOURCE entry (how: see there). It must be at least as
+  new as whatever the shell extensions of the users' machines were built with, so take the newest released one.
 - New package versions: change installer/constraints.txt (the versions of a tested environment, pip freeze without
   test and build tools) or installer/build-constraints.txt (hatchling and its dependencies), then
       python installer/build_installer.py --lock --allow-dirty
@@ -62,6 +69,8 @@ Updating:
 The installer is not signed: Windows SmartScreen warns for every newly downloaded copy (installer/README.md).
 """
 import argparse
+import base64
+import csv
 import email.parser
 import hashlib
 import json
@@ -76,6 +85,8 @@ import tarfile
 import time
 import urllib.request
 import zipfile
+
+import native_dialogs
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -104,6 +115,33 @@ PYTHON = {
     "version": "3.13.18",
     "release": "20261211",
 }
+
+# The Visual C++ runtime of the installation: one set of files of one version, next to python.exe, where the loader
+# looks first. It replaces the vcruntime140 files that Python brings and the set of 2020 (14.26) in PyQt5-Qt5 (TRIM),
+# which crashed the editor in every native file dialog on machines with a recently built shell extension (see
+# native_dialogs.py). Microsoft's rule (learn.microsoft.com/cpp/porting/binary-compat-2015-2017): the runtime must be
+# at least as new as the newest toolset used by any component of the process - here also by other programs' extensions.
+# Source: the package with the folder VC\Redist\MSVC\<version>\x64\Microsoft.VC145.CRT of Visual Studio 2026, which
+# Microsoft's list of Distributable Code names, from Microsoft's own server; the address holds the SHA-256 that the
+# Visual Studio manifest states. To update: https://aka.ms/vs/18/stable/channel (JSON) names the manifest
+# VisualStudio.vsman; in it take url and sha256 of the package Microsoft.VC.<version>.CRT.Redist.X64.base whose version
+# is that of Microsoft.VisualCpp.Redist.14.Latest. Not a newer one: that is a preview, which may not be redistributed.
+VC_RUNTIME_SOURCE = {
+    "url": "https://download.visualstudio.microsoft.com/download/pr/aad09a18-fd5d-45d3-91e5-9fc87e932d9f/"
+           "40d09d7e3ee369b84c7fb47cb76e773c54f2614e24d72fbcbf38a3821f67f86b/"
+           "Microsoft.VC.14.52.CRT.Redist.X64.base.vsix",
+    "file": "Microsoft.VC.14.52.CRT.Redist.X64.base.vsix",
+    "sha256": "40d09d7e3ee369b84c7fb47cb76e773c54f2614e24d72fbcbf38a3821f67f86b",
+    "folder": "Contents/VC/Redist/MSVC/14.52.37025/x64/Microsoft.VC145.CRT/",
+    "version": "14.52.37029.0",
+    # what the binaries of the stage import, no more: a name that is not here is found where the component that asks
+    # for it brings it, or in Windows (vc_runtime_gaps tells when the stage needs another one)
+    "names": ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"),
+}
+# no runtime file may be older, not even a private copy with a hash in its name (numpy.libs): the toolset 14.40 (Visual
+# Studio 2022 17.10) is the one whose std::mutex an older msvcp140.dll cannot be trusted with (Microsoft's STL
+# changelog; in tests with the same shell extension 14.26 crashed, 14.38 and later did not)
+VC_MINIMUM = (14, 40)
 
 # Imported by the staged interpreter before packing (step 5); every one must import. Once the MCP server is part of
 # the checkout, add MCP_SERVER here as well (or build with --require-mcp-server).
@@ -145,18 +183,17 @@ TRIM = {
     SP + "PyQt5/Qt5/bin/libssl-1_1-x64.dll": "OpenSSL 1.1.1, the same",
     SP + "PyQt5/Qt5/bin/libeay32.dll": "OpenSSL 1.0.2 (end of life), the same",
     SP + "PyQt5/Qt5/bin/ssleay32.dll": "OpenSSL 1.0.2, the same",
+    **{SP + f"PyQt5/Qt5/bin/{n}.dll": "Visual C++ runtime 14.26 of 2020; VC_RUNTIME_SOURCE takes its place"
+       for n in ("concrt140", "msvcp140", "msvcp140_1", "msvcp140_2", "vcruntime140", "vcruntime140_1")},
     SP + "matplotlib/mpl-data/sample_data": "example data of matplotlib's gallery",
 }
 TRIM_DIR_NAMES = {"tests"}          # test suites inside the packages (numpy, matplotlib, ...), anywhere in site-packages
 
 LICENCE_NAMES = re.compile(r"^(licen[cs]e|copying|notice|authors|copyright)", re.I)
-VC_RUNTIME = re.compile(r"^(msvcp140|vcomp140|vcruntime140|concrt140|mfc140)", re.I)
+VC_RUNTIME = re.compile(r"^(msvcp140|vcomp140|vcruntime140|concrt140|vccorlib140|vcamp140|mfc140)", re.I)
+HASHED = re.compile(r"-[0-9a-f]{32}\.dll$", re.I)            # a private copy, named by a wheel repair tool
 # imports that may stay unresolved: what needs them is never loaded by the application
 KNOWN_MISSING = {"mfc140u.dll": "pythonwin (pywin32's MFC editor), which nothing here starts"}
-# binaries (path prefixes relative to the runtime, lower case) that may import a Visual C++ runtime DLL the stage does
-# not put where they would find it: nothing here loads them
-KNOWN_VC_GAPS = {"lib\\site-packages\\win32comext\\mapi\\": "pywin32's MAPI (Exchange) bindings, which nothing here "
-                                                           "imports; they want msvcp140.dll next to python.exe"}
 # every .dll of the stage, by path relative to the runtime folder (lower case; "<h>" stands for the 32 hex digits a
 # wheel repair tool puts into a name), with where its licence is (third_party_native.txt lists the same). A .dll that
 # is not in this list stops the build: a new native library needs its licence checked first. .pyd files are the
@@ -165,15 +202,13 @@ SPW = SP.replace("/", "\\").lower()
 QT = SPW + "pyqt5\\qt5\\"
 NATIVE_COVERAGE = {
     **{f"{n}.dll": "Python (runtime/LICENSE.txt)" for n in ("python3", "python313")},
-    **{f"{n}.dll": "Microsoft Visual C++ runtime" for n in ("vcruntime140", "vcruntime140_1")},
+    **{n: "Microsoft Visual C++ runtime" for n in VC_RUNTIME_SOURCE["names"]},
     **{f"dlls\\{n}.dll": "libraries compiled into Python"
        for n in ("libcrypto-3-x64", "libffi-8", "libssl-3-x64", "sqlite3", "tcl86t", "tk86t", "zlib1")},
     **{f"tcl\\{n}": "Tcl/Tk (runtime/LICENSE.txt), Tix (third_party_native.txt)"
        for n in ("dde1.4\\tcldde14.dll", "reg1.3\\tclreg13.dll", "tix8.4.3\\tix84.dll")},
     **{f"{QT}bin\\qt5{m[2:].lower()}.dll": "Qt 5.15.2 (LGPL v3) and the code it contains (third_party_native.txt)"
        for m in QT_KEEP},
-    **{f"{QT}bin\\{n}.dll": "Microsoft Visual C++ runtime"
-       for n in ("msvcp140", "msvcp140_1", "msvcp140_2", "vcruntime140", "vcruntime140_1", "concrt140")},
     **{f"{QT}plugins\\{n}.dll": "Qt 5.15.2 plugins (LGPL v3; libjpeg-turbo, libtiff, libwebp: third_party_native.txt)"
        for n in ("bearer\\qgenericbearer", "generic\\qtuiotouchplugin", "iconengines\\qsvgicon",
                  "imageformats\\qgif", "imageformats\\qicns", "imageformats\\qico", "imageformats\\qjpeg",
@@ -613,27 +648,98 @@ def unresolved_imports() -> list:
 
 
 def vc_runtime_gaps() -> list:
-    """Bundled binaries that import a Visual C++ runtime DLL found neither in their own folder, nor next to
-    python.exe (where the loader looks for every module), nor - for PyQt5 and Qt - in PyQt5/Qt5/bin (PyQt5 adds it
-    to the DLL search path), nor, for a name with a hash, among the stage's copies that the packages load themselves.
+    """Bundled binaries that import a Visual C++ runtime DLL which is neither next to python.exe (where the loader
+    looks for every module) nor, for a name with a hash, among the stage's copies that the packages load themselves.
     The build machine's System32 would hide such a gap."""
     names = {f.name.lower() for f in binaries(RUNTIME)}
-    qtbin = RUNTIME / SP / "PyQt5" / "Qt5" / "bin"
-    pyqt = RUNTIME / SP / "PyQt5"
-    gaps = []
-    for f in binaries(RUNTIME):
-        if str(f.relative_to(RUNTIME)).lower().startswith(tuple(KNOWN_VC_GAPS)):
-            continue
-        for imp in pe_imports(f):
-            low = imp.lower()
-            if not VC_RUNTIME.match(low) or low in KNOWN_MISSING:
-                continue
-            here = (f.parent / low).exists() or (RUNTIME / low).exists()
-            qt = pyqt in f.parents and (qtbin / low).exists()
-            hashed = re.search(r"-[0-9a-f]{32}\.dll$", low) and low in names
-            if not (here or qt or hashed):
-                gaps.append(f"{f.relative_to(RUNTIME)} imports {imp}")
-    return gaps
+    return [f"{f.relative_to(RUNTIME)} imports {imp}" for f in binaries(RUNTIME) for imp in pe_imports(f)
+            if VC_RUNTIME.match(imp) and imp.lower() not in KNOWN_MISSING
+            and not (RUNTIME / imp).exists() and not (HASHED.search(imp) and imp.lower() in names)]
+
+
+def file_version(path: pathlib.Path) -> tuple | None:
+    """The four numbers of a file's version (Windows' version resource), or None."""
+    b = path.read_bytes()
+    i = b.find(b"\xbd\x04\xef\xfe")                        # VS_FIXEDFILEINFO signature
+    if i < 0:
+        return None
+    ms, ls = struct.unpack_from("<II", b, i + 8)
+    return ms >> 16, ms & 0xFFFF, ls >> 16, ls & 0xFFFF
+
+
+def dotted(v: tuple | None) -> str:
+    return ".".join(map(str, v)) if v else "without a version"
+
+
+def vc_versions(root: pathlib.Path) -> dict:
+    """{path relative to root: version} of the Microsoft runtime files."""
+    return {f.relative_to(root): file_version(f) for f in sorted(root.rglob("*.dll")) if VC_RUNTIME.match(f.name)}
+
+
+def vc_runtime_problems(root: pathlib.Path) -> list:
+    """What is wrong with the Visual C++ runtime files under root (a runtime folder). A process has one DLL per name,
+    the first one loaded, and hands it to every component that asks for that name, also to the shell extensions of
+    other programs. So: none older than VC_MINIMUM; one version per name; and the files under their own names (without
+    a hash) are one set of one version, next to python.exe."""
+    found = vc_versions(root)
+    out = [f"{f} {dotted(v)} is older than {dotted(VC_MINIMUM)}" for f, v in found.items() if not v or v < VC_MINIMUM]
+    for name in sorted({f.name.lower() for f in found}):
+        same = {f: v for f, v in found.items() if f.name.lower() == name}
+        if len(set(same.values())) > 1:
+            out.append(f"{name} in different versions: " + ", ".join(f"{f} {dotted(v)}" for f, v in same.items()))
+    plain = {f: v for f, v in found.items() if not HASHED.search(f.name)}
+    if len(set(plain.values())) > 1:
+        out.append("not one set of one version: " + ", ".join(f"{f} {dotted(v)}" for f, v in plain.items()))
+    out += [f"{f} is not next to python.exe" for f in plain if len(f.parts) > 1]
+    return out
+
+
+def install_vc_runtime() -> None:
+    """The files of VC_RUNTIME_SOURCE, unmodified, next to python.exe (those of Python among them are replaced)."""
+    src = VC_RUNTIME_SOURCE
+    say(f"Visual C++ runtime {src['version']} from Microsoft")
+    package = download(src["url"], DOWNLOADS / src["file"], src["sha256"])
+    with zipfile.ZipFile(package) as z:
+        for name in src["names"]:
+            old = file_version(RUNTIME / name) if (RUNTIME / name).exists() else None
+            (RUNTIME / name).write_bytes(z.read(src["folder"] + name))
+            got = dotted(file_version(RUNTIME / name))
+            if got != src["version"]:
+                raise SystemExit(f"{name} in {package.name} has version {got}, VC_RUNTIME_SOURCE says {src['version']}.")
+            say(f"  {name} {got}" + (f" (replaces Python's {dotted(old)})" if old else ""))
+
+
+def records() -> list:
+    return sorted((RUNTIME / SP).glob("*.dist-info/RECORD"))
+
+
+def prune_records() -> None:
+    """The RECORD of every distribution without the files that were left out: it lists what is there."""
+    dropped = 0
+    for record in records():
+        with open(record, encoding="utf-8", newline="") as f:
+            rows = [r for r in csv.reader(f) if r]
+        kept = [r for r in rows if (RUNTIME / SP / r[0]).exists()]
+        dropped += len(rows) - len(kept)
+        with open(record, "w", encoding="utf-8", newline="") as f:
+            csv.writer(f, lineterminator="\n").writerows(kept)
+    say(f"  {dropped} entries of files left out removed from the packages' RECORD files")
+
+
+def record_problems() -> list:
+    """Files of the installed distributions that are missing or differ from the SHA-256 in their RECORD."""
+    out = []
+    for record in records():
+        with open(record, encoding="utf-8", newline="") as f:
+            for path, digest, _size in filter(None, csv.reader(f)):
+                file = RUNTIME / SP / path
+                if not file.is_file():
+                    out.append(f"{path} is missing")
+                elif digest.startswith("sha256="):
+                    got = base64.urlsafe_b64encode(bytes.fromhex(sha256(file))).rstrip(b"=").decode()
+                    if got != digest[7:]:
+                        out.append(f"{path} was changed")
+    return out
 
 
 def clean_tree() -> None:
@@ -641,15 +747,16 @@ def clean_tree() -> None:
     if scripts.exists():                          # shims with the build interpreter's path; nothing uses them
         shutil.rmtree(scripts)
     for f in (RUNTIME / SP).glob("*.dist-info/direct_url.json"):
-        record = f.parent / "RECORD"
-        if record.exists():
-            lines = [x for x in record.read_text(encoding="utf-8").splitlines()
-                     if not x.startswith(f"{f.parent.name}/direct_url.json,")]
-            record.write_text("\n".join(lines) + "\n", encoding="utf-8")
         f.unlink()
     for f in RUNTIME.rglob("*.pdb"):              # debug symbols of the runtime (about 60 MB), not needed to run
         f.unlink()
     trim()
+    prune_records()
+    wrong = record_problems()
+    if wrong:
+        raise SystemExit("The packages differ from their RECORD files:\n  " + "\n  ".join(wrong[:50]))
+    say("  every remaining file of the packages is as its RECORD states")
+    install_vc_runtime()
     bad = unresolved_imports()
     if bad:
         raise SystemExit("Binaries of the stage import DLLs that are neither in the stage nor part of Windows "
@@ -658,7 +765,7 @@ def clean_tree() -> None:
     gaps = vc_runtime_gaps()
     if gaps:
         raise SystemExit("Binaries import a Visual C++ runtime DLL that is not in the stage:\n  " + "\n  ".join(gaps))
-    say("  every import of a Visual C++ runtime DLL resolves inside the stage")
+    say("  every import of a Visual C++ runtime DLL resolves to the files next to python.exe (numpy's to its own copy)")
     for d in list(RUNTIME.rglob("__pycache__")):
         shutil.rmtree(d)
     say("Compiling every module (unchecked-hash .pyc, file names relative to the runtime)")
@@ -725,6 +832,32 @@ with open(sys.argv[2], "w", encoding="utf-8") as out:
         k32.GetModuleFileNameW(h, buf, 1024)
         out.write(buf.value + "\\n")
 """
+
+
+def check_vc_runtime() -> None:
+    """The rules for the Visual C++ runtime files, and what they are for: a component built with a current toolset can
+    use the msvcp140.dll of the process. Independent of what is installed on the build machine."""
+    problems = vc_runtime_problems(RUNTIME)
+    if problems:
+        raise SystemExit("The Visual C++ runtime files of the stage would crash components built with a newer toolset "
+                         "(shell extensions in the native file dialogs):\n  " + "\n  ".join(problems))
+    say("  Visual C++ runtime files, none older than " + dotted(VC_MINIMUM) + ", one version per name:"
+        + "".join(f"\n    {f} {dotted(v)}" for f, v in vc_versions(RUNTIME).items()))
+    ok, evidence = native_dialogs.mutex_check(RUNTIME, WORK / "tmp", clean_env(minimal_path=True))
+    if not ok:
+        raise SystemExit(evidence)
+    say(f"  {evidence}")
+
+
+def check_native_dialogs(strict: bool) -> None:
+    """The editor survives Windows' own file dialogs with the shell extensions of this machine in its process."""
+    say("  native file dialogs of the staged editor (they open on the screen and close by themselves)")
+    for action in native_dialogs.ACTIONS:
+        ok, evidence = native_dialogs.dialog_check(RUNTIME, WORK / "tmp", clean_env(minimal_path=True), action)
+        if ok:
+            say(f"  {evidence}")
+        else:
+            warn(evidence, strict, "--release")
 
 
 def check_runtime(require_mcp_server: bool) -> str:
@@ -884,22 +1017,6 @@ def uncovered_native() -> tuple:
     return sorted(found - NATIVE_COVERAGE.keys()), sorted(NATIVE_COVERAGE.keys() - found), stray
 
 
-def vc_versions() -> str:
-    """File versions of the Microsoft runtime files (Windows' version resource)."""
-    out = []
-    for f in sorted(RUNTIME.rglob("*.dll")):
-        if not VC_RUNTIME.match(f.name):
-            continue
-        b = f.read_bytes()
-        i = b.find(b"\xbd\x04\xef\xfe")                    # VS_FIXEDFILEINFO signature
-        if i < 0:
-            out.append(f"{f.relative_to(RUNTIME)} (no version resource)")
-            continue
-        ms, ls = int.from_bytes(b[i + 8:i + 12], "little"), int.from_bytes(b[i + 12:i + 16], "little")
-        out.append(f"{f.relative_to(RUNTIME)} {ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}")
-    return "\n    ".join(out)
-
-
 def licence_of(meta) -> str:
     if meta["License-Expression"]:
         return meta["License-Expression"].strip()
@@ -981,7 +1098,8 @@ def notice_values(v: str, src: dict) -> dict:
     else:
         source = f"commit {src['commit']}" + (" with uncommitted changes" if src["dirty"] else "")
     return {"version": v, "source": source, "repo": REPO_URL, "pyqt5": pinned["pyqt5"],
-            "pyqt5_sip": pinned["pyqt5-sip"], "pyqt5_qt5": pinned["pyqt5-qt5"], "python": PYTHON["version"]}
+            "pyqt5_sip": pinned["pyqt5-sip"], "pyqt5_qt5": pinned["pyqt5-qt5"], "python": PYTHON["version"],
+            "vc_runtime": VC_RUNTIME_SOURCE["version"]}
 
 
 def write_notes(v: str, src: dict) -> None:
@@ -1004,10 +1122,15 @@ def write_notes(v: str, src: dict) -> None:
         f"Python: CPython {PYTHON['version']}, python-build-standalone release {PYTHON['release']} "
         f"({PYTHON['file']}, SHA-256 {PYTHON['sha256']})\n"
         f"Packages: installer/requirements.lock, SHA-256 {sha256(LOCK)}\n"
+        f"Visual C++ runtime: {VC_RUNTIME_SOURCE['version']} ({VC_RUNTIME_SOURCE['file']} from "
+        f"download.visualstudio.microsoft.com, SHA-256 {VC_RUNTIME_SOURCE['sha256']}): "
+        f"{', '.join(VC_RUNTIME_SOURCE['names'])} next to python.exe; the vcruntime140 files of Python and the copies in "
+        "PyQt5-Qt5 are replaced by them\n"
         "Left out of the packages (installer/build_installer.py: TRIM, TRIM_DIR_NAMES, QT_KEEP): "
         + "; ".join(sorted(TRIM)) + "; every folder named " + ", ".join(sorted(TRIM_DIR_NAMES))
         + "; the PyQt5 modules other than " + ", ".join(sorted(QT_KEEP))
-        + " with the Qt libraries and plugins only they need. No file was changed.\n",
+        + " with the Qt libraries and plugins only they need. The RECORD files of the packages do not list what was "
+        "left out; no other file of a package was changed.\n",
         encoding="utf-8", newline="\r\n")
 
 
@@ -1018,9 +1141,11 @@ def stage(src: dict, require_mcp_server: bool, release: bool) -> None:
     install_packages(wheel)
     clean_tree()
     say("Checking the staged runtime")
+    check_vc_runtime()
     check_runtime(require_mcp_server or release)
     check_editor_window(release)
     smoke_test(release)
+    check_native_dialogs(release)
     extra = unlocked()
     if extra:
         raise SystemExit("Installed distributions not fixed by requirements.lock: " + ", ".join(extra))
@@ -1035,7 +1160,6 @@ def stage(src: dict, require_mcp_server: bool, release: bool) -> None:
     n_pyd = len(list(RUNTIME.rglob("*.pyd")))
     say(f"  every .dll of the runtime is one of the {len(NATIVE_COVERAGE)} listed in NATIVE_COVERAGE; the {n_pyd} "
         ".pyd files are extension modules of Python (DLLs\\) or of a distribution whose RECORD lists them")
-    say(f"  Microsoft runtime files:\n    {vc_versions()}")
     write_notes(v, src)
     n = write_licences(STAGE / "THIRD_PARTY_LICENSES.txt", v)
     say(f"THIRD_PARTY_LICENSES.txt: Python, the native libraries and {n} distributions; THIRD_PARTY_NOTICES.txt")
