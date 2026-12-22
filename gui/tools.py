@@ -5,7 +5,9 @@ the scene items, translucent previews, overlay drawings) and commits ONE
 document operation when the gesture ends:
 
 * drag objects            -> ``move``
-* drag an anchor handle   -> ``update`` of the anchor parameters
+* drag a handle           -> ``update`` of the parameters the registry
+  declares for it (:mod:`MechanicsSketches.handles`)
+* drag the frame          -> ``scale`` about the opposite corner
 * drag the rotate handle  -> ``rotate`` about the pivot (an element's anchor
   for a single one-anchor element, else the centre of the selection)
 * rubber band             -> selection only
@@ -18,15 +20,25 @@ rebuilt items and cancels if its objects disappear.
 
 import math
 
-from PyQt5.QtCore import QRectF, Qt
+from PyQt5.QtCore import QPointF, QRectF, Qt
 
 from .. import base, registry
+from ..document import _walk
 from . import overlay
-from .i18n import label_of, tr
+from .i18n import label_of, language, tr
 
 DRAG_THRESHOLD_PX = 4
 PICK_TOLERANCE_PX = 4
 ROTATE_HANDLE_PX = 28
+#: The selection frame can be grabbed this far outside its line (inside: up to the drawing).
+FRAME_OUTSIDE_PX = 4
+#: Handles nearer than this to another one are left out until the user zooms in.
+HANDLE_SPACING_PX = 14
+#: Objects smaller than this on the screen (and ends nearer together) show no handles.
+SMALL_PX = 22
+#: Fixed point when the frame is dragged. False: the opposite corner, with Shift the reference
+#: point (a support's hinge; else the centre). True: the other way round.
+SCALE_ABOUT_POINT = False
 
 #: Values for required, non-anchor parameters of newly placed elements.
 PLACE_DEFAULTS = {
@@ -170,13 +182,17 @@ class Tool:
     def document_changed(self, event):
         pass
 
+    def frame_rects(self):
+        """Sketch rects to frame as the selection, or None for those of the selected objects."""
+        return None
+
     # helpers
-    def snap(self, p, exclude=(), ref=None, ev=None):
+    def snap(self, p, exclude=(), ref=None, ev=None, along=False):
         shift = alt = False
         if ev is not None:
             shift, _ctrl, alt = _mods(ev)
         x, y, kind = self.win.snapper.snap(p.x(), p.y(), self.view.scale_factor, exclude=exclude,
-                                           ref=ref, angle=shift, disabled=alt)
+                                           ref=ref, angle=shift, disabled=alt, along=along)
         self._snap_mark = (x, y, kind) if kind else None
         return x, y
 
@@ -192,79 +208,170 @@ class Tool:
 # =============================================================================
 
 class SelectTool(Tool):
-    """Click/Shift/Ctrl selection, rubber band, drag to move, handles, rotate handle."""
+    """Click/Shift/Ctrl selection, rubber band, moving, handles, resizing at the frame, rotating.
+
+    What the mouse is over decides what a drag does, in this order: a handle
+    (:mod:`MechanicsSketches.handles` says what each changes), the dashed
+    selection frame (scale, proportions kept), an object (move), nothing
+    (rubber band). The cursor and a hint in the status bar say which.
+    """
 
     name = "select"
 
     def __init__(self, window):
         super().__init__(window)
-        self._state = None          # None, "pending", "moving", "rubber", "handle", "rotate"
+        # None, "pending", "moving", "rubber", "handle", "rotate", "scale"
+        self._state = None
         self._press = None
         self._drag_ids = []
         self._delta = (0.0, 0.0)
         self._ref = None
         self._band = None
-        self._handle = None
+        self._handle = None         # the grabbed handle: (kind, x, y, Handle)
         self._changes = None
+        self._preview = None        # the object dict shown instead of the dragged one
         self._angle = 0.0
         self._pivot = None
-        self._hover_handle = None
+        self._factor = 1.0
+        self._hover = None          # ("handle", index) / ("frame", corner)
+        self._rects_key = None
+        self._rects = []
 
-    # ------------------------------------------------------------- handles
-    def handles(self):
-        """``[(kind, x, y, info)]`` for the current selection."""
-        sel = self.core.selection
-        if not sel:
-            return []
-        out = []
+    # ------------------------------------------------------- frame and handles
+    def _selection_rects(self):
+        """Drawn bounds of each selected object (cached: every mouse move asks)."""
         doc = self.core.document
-        if len(sel) == 1 and doc.has(sel[0]):
-            obj = doc.get(sel[0])
-            spec = registry.spec_for(obj)
-            if spec is not None:
-                params = registry.get_params(obj)
-                if spec.name in ("polygon", "polyline"):
-                    for i, (x, y) in enumerate(params.get("points") or []):
-                        out.append(("point", float(x), float(y), i))
-                else:
-                    for ax, ay in spec.anchors:
-                        x, y = params.get(ax), params.get(ay)
-                        if isinstance(x, (int, float)) and isinstance(y, (int, float)):
-                            out.append(("anchor", float(x), float(y), (ax, ay)))
-        r = self.core.visual_rect([i for i in sel if doc.has(i)])
-        if r is not None:
-            s = self.view.scale_factor
-            out.append(("rotate", r.center().x(), r.bottom() + ROTATE_HANDLE_PX / s, None))
+        key = (id(doc), doc.revision, tuple(self.core.selection))
+        if key != self._rects_key or self._state is not None:
+            rects = [self.core.visual_rect([i]) for i in self.core.selection if doc.has(i)]
+            self._rects = [r for r in rects if r is not None]
+            self._rects_key = key if self._state is None else None
+        return self._rects
+
+    def frame_rects(self):
+        """Rects to frame instead of the objects' own while a preview replaces them, else None."""
+        if self._state in ("handle", "rotate"):
+            return self.core.scene.preview_rects() or None
+        return None
+
+    def handles(self):
+        """``[(kind, x, y, handle)]`` shown for the selection; the last one is ("rotate", ...)."""
+        sel = self.core.selection
+        doc = self.core.document
+        rects = self._selection_rects() if sel else []
+        if not rects:
+            return []
+        whole = overlay.united(rects)
+        out = []
+        if len(sel) == 1:
+            out = self._shown_handles(registry.handles(doc.get(sel[0])), whole)
+        top = max([whole.bottom()] + [h[2] for h in out])        # above a point outside the frame
+        out.append(("rotate", whole.center().x(), top + ROTATE_HANDLE_PX / self.view.scale_factor,
+                    None))
         return out
 
-    def _handle_at(self, p):
-        hs = self.handles()
+    def _shown_handles(self, handles, rect):
+        """The handles there is room for on the screen: none on a tiny object (it can still be
+        dragged, and resized at its frame), and none that covers another one."""
+        s = self.view.scale_factor
+        if max(rect.width(), rect.height()) * s < SMALL_PX:
+            return []
+        points = [h for h in handles if h.kind == "point"]
+        order = [h for h in handles if h.kind in ("anchor", "end")]
+        if len(order) == 2 and math.hypot(order[0].x - order[1].x,
+                                          order[0].y - order[1].y) * s < SMALL_PX:
+            order = []
+        order += points[:1] + points[-1:] * (len(points) > 1) + points[1:-1]
+        order += [h for h in handles if h.kind in ("size", "angle")]
+        cell = HANDLE_SPACING_PX / s
+        taken, out = {}, []
+        for h in order:
+            i, j = math.floor(h.x / cell), math.floor(h.y / cell)
+            near = (q for a in (-1, 0, 1) for b in (-1, 0, 1) for q in taken.get((i + a, j + b), ()))
+            if all(math.hypot(h.x - x, h.y - y) >= cell for x, y in near):
+                taken.setdefault((i, j), []).append((h.x, h.y))
+                out.append((h.kind, h.x, h.y, h))
+        return out
+
+    def _handle_index(self, hs, p):
         m = self.view.mapper()
         dev = m.point(p.x(), p.y())
-        i = overlay.handle_at(m, [(h[0], h[1], h[2]) for h in hs], dev.x(), dev.y())
-        return hs[i] if i is not None else None
+        return overlay.handle_at(m, [(h[0], h[1], h[2]) for h in hs], dev.x(), dev.y())
+
+    def _frame_corner(self, p):
+        """``(right, top)`` of the frame corner nearest to p if p is on the frame, else None."""
+        rects = self._selection_rects()
+        if not rects:
+            return None
+        m = self.view.mapper()
+        d, q = overlay.selection_frame(m, rects), m.point(p.x(), p.y())
+        o, i = FRAME_OUTSIDE_PX, overlay.FRAME_GAP
+        if not d.adjusted(-o, -o, o, o).contains(q) or d.adjusted(i, i, -i, -i).contains(q):
+            return None
+        return (q.x() >= d.center().x(), q.y() < d.center().y())
+
+    # ---------------------------------------------------------------- hovering
+    def _hover_at(self, p, ctrl=False):
+        """Cursor, highlighted handle and hint for what a drag from here would do."""
+        hover, cursor, hint = None, Qt.ArrowCursor, ""
+        if self.core.selection and not ctrl:             # Ctrl: a click changes the selection
+            hs = self.handles()
+            i = self._handle_index(hs, p)
+            corner = self._frame_corner(p) if i is None else None
+            if i is not None:
+                hover, cursor, hint = ("handle", i), _handle_cursor(hs[i]), self._handle_hint(hs[i])
+            elif corner is not None:
+                hover, cursor = ("frame", corner), _corner_cursor(corner)
+                hint = tr("Drag to resize, the proportions stay. Shift: about the reference point, "
+                          "Alt: without steps.")
+        self.view.viewport().setCursor(cursor)
+        if hover != self._hover:
+            had, self._hover = self._hover, hover
+            self.view.viewport().setToolTip(hint)
+            if hint or had:
+                self.win.show_status(hint)
+            self.view.viewport().update()
+
+    def _handle_hint(self, item):
+        kind, _x, _y, h = item
+        if kind == "rotate":
+            return tr("Drag to rotate. Shift: 15° steps, Alt: free.")
+        if kind in ("size", "angle"):
+            return tr("Drag to change: %s") % f"{self._label(h, h.params[0])} = {_value_text(h)}"
+        if kind == "end" or (kind == "anchor" and h.fixed):
+            return tr("Drag this end, the other one stays. Shift: 15° steps, Alt: free.")
+        return tr("Drag this corner.") if kind == "point" else tr("Drag to move the point.")
+
+    def _label(self, handle, param):
+        if handle.label:
+            return handle.label[1 if language() == "de" else 0]
+        spec = registry.spec_for(self.core.document.get(self.core.selection[0]))
+        return spec.param(param).label_for(language()).replace(" (°)", "")
+
+    def leave(self):
+        if self._state is None and self._hover is not None:
+            self._hover = None
+            self.view.viewport().setToolTip("")
+            self.win.show_status("")
+            self.view.viewport().update()
 
     # --------------------------------------------------------------- events
     def press(self, ev, p):
         shift, ctrl, _alt = _mods(ev)
-        self._press = {"p": p, "dev": ev.localPos(), "shift": shift, "ctrl": ctrl}
+        self._press = {"p": p, "dev": ev.localPos(), "shift": shift, "ctrl": ctrl, "dragged": False}
         if self._state is not None:
             self.cancel()
-        # handles win over Shift (Shift then means 15-degree steps), not over Ctrl
-        h = None if ctrl else self._handle_at(p)
-        if h is not None:
-            if h[0] == "rotate":
-                ids = self.core.top_level(self.core.selection)
-                self._state = "rotate"
-                self._drag_ids = ids
-                self._pivot = self.core.rotation_pivot(ids)
-                self._angle = 0.0
-            else:
-                self._state = "handle"
-                self._handle = h
-                self._drag_ids = [self.core.selection[0]]
-                self._changes = None
-            return
+        # handles and frame win over Shift (it then means 15-degree steps), not over Ctrl
+        if not ctrl and self.core.selection:
+            hs = self.handles()
+            i = self._handle_index(hs, p)
+            corner = self._frame_corner(p) if i is None else None
+            if i is not None:
+                self._start_handle(hs[i])
+                return
+            if corner is not None:
+                self._start_scale(corner)
+                return
         tol = PICK_TOLERANCE_PX / self.view.scale_factor
         oid = self.core.scene.object_at(p, tol)
         if oid is None:
@@ -282,6 +389,28 @@ class SelectTool(Tool):
         self._press["hit"] = oid
         self._state = "pending"
 
+    def _start_handle(self, item):
+        if item[0] == "rotate":
+            self._drag_ids = self.core.top_level(self.core.selection)
+            self._pivot = self.core.rotation_pivot(self._drag_ids)
+            self._angle = 0.0
+            self._state = "rotate"
+        else:
+            self._drag_ids = [self.core.selection[0]]
+            self._handle = item
+            self._changes = None
+            self._state = "handle"
+
+    def _start_scale(self, corner):
+        whole = overlay.united(self._selection_rects())
+        right, top = corner
+        self._drag_ids = self.core.top_level(self.core.selection)
+        self._pivot = (whole.left() if right else whole.right(),          # the opposite corner
+                       whole.top() if top else whole.bottom())            # (y up: top() is below)
+        self._press["size"] = math.hypot(whole.width(), whole.height())
+        self._factor = 1.0
+        self._state = "scale"
+
     def _moved_enough(self, ev):
         d = ev.localPos() - self._press["dev"]
         return abs(d.x()) + abs(d.y()) >= DRAG_THRESHOLD_PX
@@ -289,25 +418,22 @@ class SelectTool(Tool):
     def move(self, ev, p):
         st = self._state
         if st is None:
-            hov = self._handle_at(p) if self.core.selection else None
-            cur = Qt.SizeAllCursor if hov is not None else Qt.ArrowCursor
-            if hov is not None and hov[0] == "rotate":
-                cur = Qt.CrossCursor
-            self.view.viewport().setCursor(cur)
+            self._hover_at(p, ctrl=_mods(ev)[1])
             return
         if not (ev.buttons() & Qt.LeftButton):
             return
-        if st == "pending":
+        if st in ("pending", "handle", "rotate", "scale") and not self._press["dragged"]:
             if not self._moved_enough(ev):
                 return
+            self._press["dragged"] = True
+        if st == "pending":
             self._state = st = "moving"
             self._drag_ids = self.core.top_level(self.core.selection)
             self._ref = self._grab_point(self._press["p"])
         if st == "moving":
             p0 = self._press["p"]
-            target = (self._ref[0] + p.x() - p0.x(), self._ref[1] + p.y() - p0.y())
-            from PyQt5.QtCore import QPointF
-            x, y = self.snap(QPointF(*target), exclude=self._drag_ids, ref=self._ref, ev=ev)
+            target = QPointF(self._ref[0] + p.x() - p0.x(), self._ref[1] + p.y() - p0.y())
+            x, y = self.snap(target, exclude=self._drag_ids, ref=self._ref, ev=ev)
             self._delta = (x - self._ref[0], y - self._ref[1])
             self.core.scene.set_offset(self._drag_ids, *self._delta)
             self.win.show_status(f"Δx = {self._delta[0]:.4g}   Δy = {self._delta[1]:.4g}")
@@ -317,73 +443,111 @@ class SelectTool(Tool):
             self._drag_handle(ev, p)
         elif st == "rotate":
             self._drag_rotate(ev, p)
+        elif st == "scale":
+            self._drag_scale(ev, p)
         self.view.viewport().update()
 
     def _grab_point(self, p):
-        """The anchor of the dragged objects nearest to p (if close), else p itself."""
-        tol = 10.0 / self.view.scale_factor
-        best, best_d = (p.x(), p.y()), tol
+        """The point that snaps while moving: the anchor of the dragged objects nearest to the
+        grabbed place, wherever that is (so a support moved at its hatching still lands with its
+        hinge on the grid or on a beam end); p itself for objects without anchors."""
+        best, best_d = (p.x(), p.y()), math.inf
         for oid in self._drag_ids:
-            try:
-                pts = registry.anchor_points(self.core.document.get(oid))
-            except Exception:  # noqa: BLE001
-                pts = []
-            for x, y in pts:
-                d = math.hypot(x - p.x(), y - p.y())
-                if d <= best_d:
-                    best, best_d = (float(x), float(y)), d
+            for obj, _parent, _path in _walk([self.core.document.get(oid)]):
+                try:
+                    pts = registry.anchor_points(obj)
+                    near = min((math.hypot(x - p.x(), y - p.y()), x, y) for x, y in pts)
+                except (TypeError, ValueError):                  # no points, or unusable ones
+                    continue
+                if near[0] < best_d:
+                    best, best_d = (float(near[1]), float(near[2])), near[0]
         return best
 
+    # ------------------------------------------------------------- handle drag
     def _drag_handle(self, ev, p):
         oid = self._drag_ids[0] if self._drag_ids else None
         doc = self.core.document
-        if oid is None or not doc.has(oid):
+        obj = doc.get(oid) if oid is not None and doc.has(oid) else None
+        name = self._handle[3].name
+        h = next((q for q in registry.handles(obj) if q.name == name), None) if obj else None
+        if h is None:                       # deleted, or changed by an agent: no such handle now
             self.cancel()
             return
-        obj = doc.get(oid)
-        kind, hx, hy, info = self._handle
-        ref = None
-        if kind == "anchor":
-            spec = registry.spec_for(obj)
-            params = registry.get_params(obj)
-            others = [(params[a], params[b]) for a, b in spec.anchors if (a, b) != info]
-            ref = others[0] if others else None
-        elif kind == "point":
-            pts = registry.get_params(obj).get("points") or []
-            if len(pts) > 1:
-                ref = pts[info - 1] if info > 0 else pts[1]
-        x, y = self.snap(p, exclude=[oid], ref=ref, ev=ev)
-        if kind == "anchor":
-            changes = {info[0]: x, info[1]: y}
+        p0 = self._press["p"]               # the handle keeps its distance from the cursor
+        target = QPointF(self._handle[1] + p.x() - p0.x(), self._handle[2] + p.y() - p0.y())
+        if h.kind in ("size", "angle"):
+            changes = self._size_changes(h, target, oid, ev)
         else:
-            pts = [list(q) for q in registry.get_params(obj).get("points") or []]
-            if not 0 <= info < len(pts):
-                self.cancel()
-                return
-            pts[info] = [x, y]
-            changes = {"points": pts}
+            x, y = self.snap(target, exclude=[oid], ref=h.fixed, ev=ev, along=h.kind == "end")
+            changes = h.drag(x, y)
         try:
             preview = registry.set_params(obj, changes)
         except (ValueError, TypeError, ZeroDivisionError):
             return                  # keep the last valid preview
-        self._changes = changes
+        self._changes, self._preview = changes, preview
         self.core.scene.set_hidden([oid], True)
         self.core.scene.clear_previews()
         self.core.scene.add_preview(preview, opacity=1.0)
-        self.win.show_status(f"x = {x:.4g}   y = {y:.4g}")
+        self.win.show_status(self._readout(h, changes, preview))
 
+    def _size_changes(self, h, target, oid, ev):
+        """A size or angle snaps as a number (round value); near an object's point it reaches it."""
+        shift, _ctrl, alt = _mods(ev)
+        snapper, scale = self.win.snapper, self.view.scale_factor
+        self._snap_mark = None
+        hit = None if alt else snapper.object_point(target.x(), target.y(), scale, [oid])
+        if hit is not None:
+            self._snap_mark = (hit[0], hit[1], "object")
+            return h.drag(*hit)
+        if h.kind == "angle":
+            return h.drag(target.x(), target.y(),
+                          snapper.snap_angle if snapper.angle_steps(shift, alt) else None)
+        return h.drag(target.x(), target.y(),
+                      None if alt else lambda v: snapper.snap_size(v, scale))
+
+    def _readout(self, h, changes, preview):
+        """Status text while dragging: the values the drag gives the element."""
+        params, handles = registry.get_params(preview), registry.handles(preview)
+        now = next((q for q in handles if q.name == h.name), h)
+        if h.kind in ("size", "angle"):
+            if h.label:
+                return f"{self._label(h, h.params[0])} = {_value_text(now)}"
+            shown = [n for n in h.params if n not in ("cx", "cy")]
+            return "   ".join(self._param_text(h, n, params[n]) for n in shown)
+        parts = [f"x = {now.x:.4g}   y = {now.y:.4g}"]
+        if h.kind == "end":
+            parts += [self._param_text(h, n, params[n]) for n in h.params if n not in ("cx", "cy")]
+        elif h.name.startswith("corner"):                   # of a rectangle: its two sizes
+            parts += [f"{self._label(q, 'points')} = {_value_text(q)}" for q in handles
+                      if q.name in ("edge2", "edge3")]
+        elif h.fixed:
+            dx, dy = now.x - h.fixed[0], now.y - h.fixed[1]
+            if h.name in ("a", "start"):                    # always the direction A -> B
+                dx, dy = -dx, -dy
+            parts.append(tr("Length = %s   Angle = %s°") % (f"{math.hypot(dx, dy):.4g}",
+                                                            _degrees(math.atan2(dy, dx))))
+        return "   ".join(parts)
+
+    def _param_text(self, h, name, value):
+        spec = registry.spec_for(self.core.document.get(self._drag_ids[0]))
+        text = _angle_text(value) if spec.param(name).role == "angle" else f"{value:.4g}"
+        return f"{self._label(h, name)} = {text}"
+
+    # ----------------------------------------------------------- rotate, scale
     def _drag_rotate(self, ev, p):
         cx, cy = self._pivot
         p0 = self._press["p"]
         a0 = math.degrees(math.atan2(p0.y() - cy, p0.x() - cx))
         a1 = math.degrees(math.atan2(p.y() - cy, p.x() - cx))
         angle = (a1 - a0 + 180.0) % 360.0 - 180.0
-        shift, _ctrl, _alt = _mods(ev)
-        if shift:
-            angle = round(angle / 15.0) * 15.0
-        self._angle = angle
-        doc = self.core.document
+        shift, _ctrl, alt = _mods(ev)
+        doc, snapper = self.core.document, self.win.snapper
         ids = [i for i in self._drag_ids if doc.has(i)]
+        # the resulting angle of a single element snaps (10 degrees -> 15), else the turn itself
+        old = registry.direction(doc.get(ids[0])) if len(ids) == 1 else None
+        if snapper.angle_steps(shift, alt):
+            angle = snapper.snap_angle((old or 0.0) + angle) - (old or 0.0)
+        self._angle = angle
         previews = []
         for i in ids:
             try:
@@ -393,12 +557,47 @@ class SelectTool(Tool):
         self.core.scene.set_hidden(ids, True)
         self.core.scene.clear_previews()
         self.core.scene.add_preview(previews, opacity=1.0)
-        self.win.show_status(f"{angle:+.1f}°")
+        self.win.show_status(f"{angle:+.4g}°" if old is None else
+                             f"{_angle_text(old + angle)}   ({angle:+.4g}°)")
 
+    def _drag_scale(self, ev, p):
+        """The grabbed place of the frame follows the cursor along its line to the fixed point."""
+        shift, _ctrl, alt = _mods(ev)
+        ids = [i for i in self._drag_ids if self.core.document.has(i)]
+        pivot = self.core.rotation_pivot(ids) if shift != SCALE_ABOUT_POINT else self._pivot
+        p0, size, s = self._press["p"], self._press["size"], self.view.scale_factor
+        ux, uy = p0.x() - pivot[0], p0.y() - pivot[1]
+        reach = math.hypot(ux, uy) or 1.0
+        way = ((p.x() - p0.x()) * ux + (p.y() - p0.y()) * uy) / reach
+        reach = max(reach, size / 3.0, 1e-12)      # near the reference point: not too sensitive
+        factor = 1.0 + way / reach
+        if self.win.settings.get("snap_grid") and not alt:
+            step = next((q for q in (0.1, 0.05, 0.02) if q * reach * s <= 20.0), 0.01)
+            factor = round(factor / step) * step
+        smallest = min(1.0, max(0.02, 8.0 / max(size * s, 1e-9)))
+        self._factor = max(round(factor, 6), smallest)
+        self._scale_pivot = pivot
+        self.core.scene.set_scaling(ids, self._factor, *pivot)
+        self.win.show_status(self._scale_text(ids))
+
+    def _scale_text(self, ids):
+        text = tr("Size × %s") % f"{self._factor:.4g}"
+        obj = self.core.document.get(ids[0]) if len(ids) == 1 else None
+        spec = registry.spec_for(obj) if obj else None
+        if spec is not None and "scale_factor" in spec.param_names:
+            sf = registry.get_params(obj)["scale_factor"]
+            if isinstance(sf, (int, float)):
+                name = spec.param("scale_factor").label_for(language())
+                text += f"   {name} = {sf * self._factor:.4g}"
+        return text
+
+    # ---------------------------------------------------------------- release
     def release(self, ev, p):
         st = self._state
         self._state = None
         scene = self.core.scene
+        ids = [i for i in self._drag_ids if self.core.document.has(i)]
+        dragged = self._press is not None and self._press["dragged"]
         try:
             if st == "pending":
                 # a click on one object of a multi-selection selects just that one
@@ -407,7 +606,6 @@ class SelectTool(Tool):
                 if hit and not (shift or ctrl) and len(self.core.selection) > 1:
                     self.core.set_selection([hit])
             elif st == "moving":
-                ids = [i for i in self._drag_ids if self.core.document.has(i)]
                 dx, dy = self._delta
                 scene.set_offset(ids, 0.0, 0.0)
                 if ids and (dx or dy):
@@ -423,19 +621,25 @@ class SelectTool(Tool):
                     sel = found
                 self.core.set_selection(sel)
             elif st == "handle":
-                oid = self._drag_ids[0] if self._drag_ids else None
-                scene.clear_previews()
-                if oid and self.core.document.has(oid):
-                    scene.set_hidden([oid], False)
-                    if self._changes:
-                        self.win.run(self.core.set_params, [oid], self._changes,
-                                     label=f"Move point of {oid}")
-            elif st == "rotate":
-                ids = [i for i in self._drag_ids if self.core.document.has(i)]
                 scene.clear_previews()
                 scene.set_hidden(ids, False)
-                if ids and abs(self._angle) > 1e-9:
+                changes = _changed(self.core.document.get(ids[0]), self._changes) if ids else {}
+                if changes:
+                    self.win.run(self.core.drag_handle, ids[0], self._handle[3], changes)
+            elif st == "rotate":
+                scene.clear_previews()
+                scene.set_hidden(ids, False)
+                if ids and dragged and abs(self._angle) > 1e-9:
                     self.win.run(self.core.rotate, ids, self._angle, self._pivot)
+            elif st == "scale":
+                scene.set_scaling(ids, 1.0, 0.0, 0.0)
+                if ids and dragged and abs(self._factor - 1.0) > 1e-9:
+                    self.win.run(self.core.scale, ids, self._factor, self._scale_pivot)
+            if st in ("handle", "rotate", "scale") and not dragged:
+                # just a click: it was meant for the object that lies there (a hinge on a beam end)
+                oid = scene.object_at(p, PICK_TOLERANCE_PX / self.view.scale_factor)
+                if oid is not None and oid not in self.core.selection:
+                    self.core.set_selection([oid])
         finally:
             self._reset()
             self.view.viewport().update()
@@ -452,18 +656,26 @@ class SelectTool(Tool):
         self._band = None
         self._handle = None
         self._changes = None
+        self._preview = None
         self._drag_ids = []
         self._delta = (0.0, 0.0)
+        self._factor = 1.0
         self._snap_mark = None
+        self._hover = None
+        self._rects_key = None
+        self.view.viewport().setToolTip("")
         self.win.show_status("")
 
     def cancel(self):
         scene = self.core.scene
+        ids = [i for i in self._drag_ids if self.core.document.has(i)]
         if self._state == "moving":
-            scene.set_offset([i for i in self._drag_ids if self.core.document.has(i)], 0.0, 0.0)
+            scene.set_offset(ids, 0.0, 0.0)
+        if self._state == "scale":
+            scene.set_scaling(ids, 1.0, 0.0, 0.0)
         if self._state in ("handle", "rotate"):
             scene.clear_previews()
-            scene.set_hidden([i for i in self._drag_ids if self.core.document.has(i)], False)
+            scene.set_hidden(ids, False)
         self._state = None
         self._reset()
         self.view.viewport().update()
@@ -493,17 +705,19 @@ class SelectTool(Tool):
 
     def document_changed(self, event):
         doc = self.core.document
-        if self._state == "moving":
+        if self._state in ("moving", "scale"):
             self._drag_ids = [i for i in self._drag_ids if doc.has(i)]
             if not self._drag_ids:
                 self.cancel()
-            else:   # rebuilt items start without offset
+            elif self._state == "moving":       # rebuilt items start at their data
                 self.core.scene.set_offset(self._drag_ids, *self._delta)
+            elif self._press["dragged"]:
+                self.core.scene.set_scaling(self._drag_ids, self._factor, *self._scale_pivot)
         elif self._state in ("handle", "rotate"):
             ids = [i for i in self._drag_ids if doc.has(i)]
             if not ids:
                 self.cancel()
-            else:
+            elif self._press["dragged"]:
                 self.core.scene.set_hidden(ids, True)
 
     def paint(self, painter, mapper):
@@ -513,11 +727,78 @@ class SelectTool(Tool):
         if self._state in (None, "pending"):
             hs = self.handles()
             if hs:
-                overlay.draw_handles(painter, mapper, [(h[0], h[1], h[2]) for h in hs])
-        if self._state == "rotate" and self._pivot:
+                active = self._hover[1] if self._hover and self._hover[0] == "handle" else None
+                overlay.draw_handles(painter, mapper, [(h[0], h[1], h[2]) for h in hs], active)
+        elif self._state == "handle":
+            self._paint_dragged_handle(painter, mapper)
+        elif self._state == "rotate" and self._pivot:
             p = self._press["p"]
             overlay.draw_guide(painter, mapper, self._pivot, (p.x(), p.y()))
+        elif self._state == "scale" and self._press["dragged"]:
+            overlay.draw_fixed_point(painter, mapper, *self._scale_pivot)
         self.paint_snap(painter, mapper)
+
+    def _paint_dragged_handle(self, painter, mapper):
+        """The handles where the preview has them, the dragged one filled, and its line to the
+        fixed point."""
+        obj = self._preview or self.core.document.get(self._drag_ids[0])
+        rects = self.core.scene.preview_rects() or self._selection_rects()
+        shown = self._shown_handles(registry.handles(obj), overlay.united(rects)) if rects else []
+        name = self._handle[3].name
+        active = next((i for i, h in enumerate(shown) if h[3].name == name), None)
+        if active is None:                      # no room for it now: it is being dragged, show it
+            shown += [(q.kind, q.x, q.y, q) for q in registry.handles(obj) if q.name == name]
+            active = len(shown) - 1
+        if shown:
+            kind, x, y, h = shown[active]
+            if h.fixed and kind != "point":
+                overlay.draw_guide(painter, mapper, h.fixed, (x, y))
+            overlay.draw_handles(painter, mapper, [(q[0], q[1], q[2]) for q in shown], active)
+
+
+def _handle_cursor(item):
+    """Cursor for a handle: the direction it moves in, or four arrows if it moves freely."""
+    kind, _x, _y, h = item
+    if kind == "rotate":
+        return Qt.CrossCursor
+    if h.axis is None:
+        return Qt.SizeAllCursor
+    a = math.degrees(math.atan2(h.axis[1], h.axis[0])) % 180.0            # y up
+    return (Qt.SizeHorCursor, Qt.SizeBDiagCursor, Qt.SizeVerCursor,
+            Qt.SizeFDiagCursor)[int((a + 22.5) // 45.0) % 4]
+
+
+def _corner_cursor(corner):
+    right, top = corner
+    return Qt.SizeBDiagCursor if right == top else Qt.SizeFDiagCursor
+
+
+def _degrees(radians):
+    return f"{round(math.degrees(radians), 2) + 0.0:.4g}"
+
+
+def _angle_text(degrees):
+    """An angle within (-180, 180] as text; the parameter itself may be a full turn away."""
+    a = round((degrees + 180.0) % 360.0 - 180.0, 2) + 0.0
+    return f"{180.0 if a == -180.0 else a:.4g}°"
+
+
+def _value_text(handle):
+    return _angle_text(handle.value) if handle.kind == "angle" else f"{handle.value:.4g}"
+
+
+def _changed(obj, changes):
+    """The changes that really change something: a drag back to the start gives no undo step, and
+    a coordinate that stayed is not rewritten (``cx=100`` stays an integer in the code)."""
+    params = registry.get_params(obj)
+
+    def same(a, b):
+        if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+            return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            return abs(a - b) <= 1e-6
+        return a == b
+    return {k: v for k, v in (changes or {}).items() if not same(params.get(k), v)}
 
 
 # =============================================================================

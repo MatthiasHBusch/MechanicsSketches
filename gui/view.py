@@ -185,7 +185,9 @@ class SketchView(QGraphicsView):
                 if alpha > 0 and core.document.has(oid):
                     overlay.draw_flash(painter, m, [core.object_rect(oid)], alpha)
         if core.selection:
-            overlay.draw_selection(painter, m, [core.object_rect(i) for i in core.selection])
+            rects = self.tool.frame_rects() if self.tool is not None else None
+            overlay.draw_selection(painter, m, rects if rects is not None else
+                                   [core.object_rect(i) for i in core.selection])
         if self.tool is not None:
             self.tool.paint(painter, m)
         if core.marks:

@@ -14,8 +14,8 @@ differences, all checked against reference renderings:
 * ``GText`` typesets through the cached :mod:`.textrender` (LaTeX falls back
   to matplotlib mathtext instead of printing ``$F$`` literally; Typst gets
   hex colours).
-* Every item can be shifted temporarily (:meth:`set_drag_offset`) for live
-  dragging, and ``GGroup`` removes its descendants with :meth:`GGroup.detach`.
+* Every item can be shifted or scaled temporarily (:meth:`set_drag_offset`,
+  :meth:`set_drag_scale`) for live dragging, and ``GGroup`` removes its descendants with :meth:`GGroup.detach`.
 
 Coordinates are sketch units with y up; the view (or the export painter)
 flips y. Line widths and font sizes are in sketch units as well.
@@ -103,6 +103,11 @@ class SketchItemMixin:
     def set_drag_offset(self, dx, dy):
         """Show the item shifted by (dx, dy) sketch units (0, 0 = at its data)."""
         self.setPos(self._base_pos.x() + dx, self._base_pos.y() + dy)
+
+    def set_drag_scale(self, factor, cx, cy):
+        """Show the item scaled about (cx, cy), line width and text included (1 = its data)."""
+        self.setScale(factor)
+        self.setPos(cx + factor * (self._base_pos.x() - cx), cy + factor * (self._base_pos.y() - cy))
 
 
 class GLine(SketchItemMixin, QGraphicsLineItem):
@@ -372,6 +377,11 @@ class GGroup(QGraphicsItem):
         self.prepareGeometryChange()
         for child in self.child_items:
             child.set_drag_offset(dx, dy)
+
+    def set_drag_scale(self, factor, cx, cy):
+        self.prepareGeometryChange()
+        for child in self.child_items:
+            child.set_drag_scale(factor, cx, cy)
 
     def boundingRect(self):
         rect = QRectF()

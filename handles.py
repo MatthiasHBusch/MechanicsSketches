@@ -34,7 +34,7 @@ from dataclasses import dataclass
 
 from .expressions import as_function
 
-__all__ = ["Handle", "KINDS", "handles_for"]
+__all__ = ["Handle", "KINDS", "handles_for", "is_rectangle"]
 
 KINDS = ("anchor", "end", "point", "size", "angle")
 
@@ -658,8 +658,13 @@ def _arc(p):
     return hs
 
 
-def _is_rectangle(pts):
-    """True for four corners with right angles (whatever its direction)."""
+def is_rectangle(pts):
+    """True for the four corners of a rectangle, whatever its direction.
+
+    Example:
+        >>> is_rectangle([(0, 0), (4, 0), (4, 2), (0, 2)]), is_rectangle([(0, 0), (4, 0), (5, 2), (1, 2)])
+        (True, False)
+    """
     if len(pts) != 4:
         return False
     (x0, y0), (x1, y1), (x2, y2), (x3, y3) = pts
@@ -723,7 +728,7 @@ def _rectangle(pts):
 
 def _polygon(p):
     pts = [(float(x), float(y)) for x, y in p.get("points") or []]
-    if _is_rectangle(pts):
+    if is_rectangle(pts):
         return _rectangle(pts)
     return _polyline(p)
 

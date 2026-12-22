@@ -50,7 +50,7 @@ __all__ = [
     "element_names", "get_spec", "spec_for", "is_component_type", "object_kind", "catalogue",
     "create", "regenerate", "validate_params", "get_params", "set_params", "default_name",
     "translate_component", "rotate_component", "scale_component", "scale_params",
-    "anchor_points", "handles", "drag_handle", "PRIMITIVE_TYPES",
+    "anchor_points", "direction", "handles", "drag_handle", "PRIMITIVE_TYPES",
 ]
 
 #: Parameter kinds (how a value is edited and validated).
@@ -1973,6 +1973,40 @@ def drag_handle(obj, name, x, y, snap=None):
             return h.drag(x, y, snap)
     names = ", ".join(h.name for h in handles(obj)) or "none"
     raise ValueError(f"no handle {name!r}; this object has: {names}")
+
+
+def direction(obj):
+    """The angle in degrees that says how an object is turned, or None.
+
+    The rotation parameter of an element, the direction A->B of one between
+    two points, the first side of a rectangle; None for objects without a
+    direction (hinge, circle, other polygons, groups). Rotating the object by
+    ``d`` changes it by ``d``.
+
+    Example:
+        >>> direction(create("force", angle_deg=30)), direction(create("hinge"))
+        (30.0, None)
+        >>> direction(create("beam", ax=0, ay=0, bx=0, by=50))
+        90.0
+    """
+    spec = spec_for(obj)
+    if spec is None:
+        return None
+    params = get_params(obj)
+    try:
+        if spec.name == "arc" and params["width"] != params["height"]:
+            return float(params["angle"])           # rotating turns the ellipse, not theta
+        if spec.rotation_param:
+            return float(params[spec.rotation_param] or 0.0)
+        points = anchor_points(obj)
+        if spec.name == "polygon" and not _handles.is_rectangle(points):
+            return None
+        if spec.name == "polyline" or len(points) < 2:
+            return None
+        (x0, y0), (x1, y1) = points[:2]
+        return math.degrees(math.atan2(y1 - y0, x1 - x0))
+    except (TypeError, ValueError):
+        return None
 
 
 def translate_component(obj, dx, dy):

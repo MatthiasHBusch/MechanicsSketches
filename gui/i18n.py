@@ -159,4 +159,17 @@ GERMAN = {
     "Click the points of %s; double-click or Enter finishes, Backspace removes the last point.":
         "Punkte von %s klicken; Doppelklick oder Enter beendet, Rücktaste entfernt den letzten Punkt.",
     "Agent: %s": "Agent: %s", "Recovered sketch": "Wiederhergestellte Skizze",
+    # direct manipulation on the canvas (handles, frame, rotating)
+    "Drag to resize, the proportions stay. Shift: about the reference point, Alt: without steps.":
+        "Ziehen ändert die Größe, die Proportionen bleiben. Umschalt: um den Bezugspunkt, "
+        "Alt: ohne Stufen.",
+    "Drag to rotate. Shift: 15° steps, Alt: free.":
+        "Ziehen dreht. Umschalt: 15°-Schritte, Alt: frei.",
+    "Drag to change: %s": "Ziehen ändert: %s",
+    "Drag this end, the other one stays. Shift: 15° steps, Alt: free.":
+        "Dieses Ende ziehen, das andere bleibt stehen. Umschalt: 15°-Schritte, Alt: frei.",
+    "Drag this corner.": "Diese Ecke ziehen.",
+    "Drag to move the point.": "Ziehen verschiebt den Punkt.",
+    "Length = %s   Angle = %s°": "Länge = %s   Winkel = %s°",
+    "Size × %s": "Größe × %s",
 }
