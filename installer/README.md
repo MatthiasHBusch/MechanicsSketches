@@ -98,9 +98,13 @@ python installer/test_setup.py D:\MechanicsSketches-build\dist\MechanicsSketches
 
 It installs silently into `<work>\test-setup\install` (no shortcuts, no file type), runs the installed Python
 (imports, `--smoke-test` with and without a sketch) with a PATH without TeX and typst, starts the editor as the
-shortcut does and waits for its window (then ends that process), installs over it, checks that a foreign folder is
-refused, uninstalls silently and reads the Setup logs. It prints a verification matrix; exit code 0 when all pass.
-The window check needs a desktop session (`--no-gui` skips it).
+shortcut does and waits for its window (then ends that process), opens its native file dialogs, installs over it,
+checks that a foreign folder is refused, uninstalls silently and reads the Setup logs. It prints a verification
+matrix; exit code 0 when all pass. The window and dialog checks need a desktop session (`--no-gui` skips them).
+
+Do not run it for a user who has MechanicsSketches installed: the AppId is fixed, so the test installation would take
+over the uninstall entry of the real one and delete it at the end. The test refuses that (exit code 1); use another
+Windows account or machine, or uninstall first. `--allow-replacing-installation` overrides it.
 
 ## Locks and updates
 
