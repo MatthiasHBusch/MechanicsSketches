@@ -32,7 +32,9 @@ without Python: Windows 10 or 11, 64-bit, per user, without administrator rights
 Prerequisites: Windows 10/11 x64; any Python 3.11.4 or later on the PATH (the build script uses only the standard
 library; it downloads its own Python for the installation); Inno Setup 6 (tested with 6.7.3; found through `--iscc`,
 the variable `ISCC`, the PATH, `%ProgramFiles(x86)%\Inno Setup 6` or `%LOCALAPPDATA%\Programs\Inno Setup 6`); git;
-internet access to github.com, pypi.org and files.pythonhosted.org; about 1.5 GB free in the work folder.
+internet access to github.com, pypi.org, files.pythonhosted.org and download.visualstudio.microsoft.com; about 1.5 GB
+free in the work folder; a desktop session for the check of the native file dialogs (three dialogs open on the screen
+for about a minute in all and close by themselves; do not click into them).
 
 From a clean checkout (the build refuses uncommitted changes; `--allow-dirty` for test builds):
 
@@ -55,15 +57,38 @@ work folder, the downloads (about 150 MB: Python 49 MB, the wheels, the two sour
 under a minute of that. Setup about 68 MB; installed about 290 MB (without the trimming it would be about 400 MB).
 
 The build stops loudly on: a hash that does not match, a wheel that holds more than the package, a dependency
-conflict (`pip check`), a binary whose imports no longer resolve after trimming, a Visual C++ runtime DLL that the
-stage lacks, an import or smoke-test failure, a DLL loaded from outside the installation and Windows, a `.dll` without
-a recorded licence (`NATIVE_COVERAGE`), a distribution not in the lock, a path of the build machine in a staged file.
-Three defects of the package itself are warnings, repeated at the end, and failures with `--release`: no
-`MechanicsSketches.mcp_server`, an editor that would start on Qt's offscreen platform (no window), LaTeX labels that
-are not typeset without a TeX installation.
+conflict (`pip check`), a file of a package that differs from its RECORD, a binary whose imports no longer resolve
+after trimming, a Visual C++ runtime DLL that the stage lacks, that is too old or that exists in two versions (see
+below), an import or smoke-test failure, a DLL loaded from outside the installation and Windows, a `.dll` without a
+recorded licence (`NATIVE_COVERAGE`), a distribution not in the lock, a path of the build machine in a staged file.
+Four findings are warnings, repeated at the end, and failures with `--release`: no `MechanicsSketches.mcp_server`, an
+editor that would start on Qt's offscreen platform (no window), LaTeX labels that are not typeset without a TeX
+installation, an editor that does not survive the native file dialogs (or could not open them).
 
 Options: `--stage-only`, `--skip-stage` (compile the Setup from an existing stage), `--allow-dirty`, `--lock`,
 `--require-mcp-server`, `--release`, `--iscc PATH`. The docstring of `build_installer.py` describes every step.
+
+## The Visual C++ runtime
+
+A process has one DLL per name: the `msvcp140.dll` that Qt loads is also the one that the shell extensions of other
+programs get when Windows' file dialog brings them into the editor's process. The copy of 2020 (14.26) in the wheel
+PyQt5-Qt5 5.15.2 crashed the editor a few seconds after every Open, Save or Export dialog had appeared, on machines
+with an extension built with a recent toolset (found with the Nextcloud client's `NCOverlays.dll`): code built with
+Visual Studio 2022 17.10 or later creates `std::mutex` as a constant, and the old DLL follows a null pointer in it.
+Microsoft's rule is that the runtime must be at least as new as the newest toolset used by any component of the process.
+
+So the build puts one set of a current version next to `python.exe`, where the loader looks first, and leaves the
+copies in `PyQt5\Qt5\bin` out. The files come from Microsoft's own server (`VC_RUNTIME_SOURCE`, pinned by SHA-256).
+`vc_runtime_problems` stops the build on a file older than 14.40, on two versions of one name and on a set that is not
+of one version; `native_dialogs.py` locks such a mutex through the staged DLL (on every machine) and opens the editor's
+real dialogs (with the extensions of the build machine). To check a runtime folder without any Setup run:
+
+```
+python installer/native_dialogs.py <installation folder>\runtime --work-dir D:\MechanicsSketches-build
+```
+
+This is about the installation only: the editor installed with pip into another Python still uses the old copies of
+the PyQt5-Qt5 wheel, unless that Python has a newer `msvcp140.dll` next to its `python.exe` (Anaconda has one).
 
 ## Testing a built Setup
 
@@ -90,13 +115,16 @@ The window check needs a desktop session (`--no-gui` skips it).
   build stops too.
 - A new Python: a new `PYTHON` entry in `build_installer.py` (URL and SHA-256 from the release's `SHA256SUMS`), then
   `--lock`.
+- The Visual C++ runtime, before every release: the newest released version in `VC_RUNTIME_SOURCE` (the comment there
+  says where the address and the SHA-256 are), also in `third_party_native.txt`.
 - A new Qt module used by the package: add it to `QT_KEEP` (the build removes every other PyQt5 module with the Qt
   libraries and plugins only it needs) and check the licences of what it brings.
 - The icon: `python tools/make_icon.py --preview <folder>` draws `installer/mechanicssketches.ico` (needs Pillow).
 
 ## Cutting a release
 
-1. Set `__version__` in `__init__.py`, commit, and make sure the working tree is clean.
+1. Update the Visual C++ runtime (see Locks and updates), set `__version__` in `__init__.py`, commit, and make sure
+   the working tree is clean.
 2. Build with `--release` (every warning becomes a failure) from that commit, then test:
    ```
    python installer/build_installer.py --release --work-dir D:\MechanicsSketches-build
@@ -121,6 +149,8 @@ The window check needs a desktop session (`--no-gui` skips it).
   left out (QtNetwork has no TLS in this installation).
 - matplotlib keeps its font cache in `%USERPROFILE%\.matplotlib`; the uninstaller does not remove it.
 - Only x64; Windows 10 or later.
+- The Visual C++ runtime is as new as the release: a shell extension built with a toolset newer than that is outside
+  Microsoft's rule again (see The Visual C++ runtime).
 
 ## Licences
 
@@ -129,4 +159,7 @@ as a whole is distributed under the GPL v3; `THIRD_PARTY_NOTICES.txt` (from `ins
 says so and where the source code is. `THIRD_PARTY_LICENSES.txt` holds Python's licence, the curated texts of
 `installer/third_party_native.txt` (libraries compiled into Python, the Visual C++ runtime, PyQt5, Qt and the
 third-party code in it, from Qt 5.15.2's `qt_attribution.json` files) and the licence files of every installed
-distribution. Files left out of the packages are listed in `BUILD_INFO.txt`; no file is changed.
+distribution. Files left out of the packages are listed in `BUILD_INFO.txt` and taken out of the packages' RECORD files;
+no other file of a package is changed. The Visual C++ runtime files are Microsoft Distributable Code: Microsoft lets
+licensed users of Visual Studio (the free Community edition counts) distribute them with their applications, so
+whoever publishes a Setup needs such a licence.
