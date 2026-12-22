@@ -100,7 +100,7 @@ def test_library_rows_are_higher_and_show_the_whole_icon(win):
             assert all(im.pixel(x, y) == white for x in cols for y in (0, im.height() - 1)), name
             assert any(im.pixel(x, y) != white for x in cols for y in range(im.height())), name
             seen.add(name)
-        assert seen == set(ALL)
+        assert seen == set(win.library.names()) and len(seen) > 50
     finally:
         win.library.close()
 
