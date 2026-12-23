@@ -180,6 +180,12 @@ GERMAN = {
         "Alt: ohne Stufen.",
     "Fixed: %s": "Fest: %s", "reference point": "Bezugspunkt",
     "opposite corner": "gegenüberliegende Ecke", "centre": "Mitte",
+    # files on drives and servers that do not answer
+    "Looking for %s ...": "Suche %s ...", "File not reachable": "Datei nicht erreichbar",
+    "%s\n\nThe drive or server of this file does not answer.":
+        "%s\n\nDas Laufwerk oder der Server dieser Datei antwortet nicht.",
+    "Remove the file from the list of recent files?":
+        "Die Datei aus der Liste „Zuletzt geöffnet“ entfernen?",
     "Drag to rotate. Shift: 15° steps, Alt: free.":
         "Ziehen dreht. Umschalt: 15°-Schritte, Alt: frei.",
     "Drag to change: %s": "Ziehen ändert: %s",

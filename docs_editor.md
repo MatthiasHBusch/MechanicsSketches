@@ -230,7 +230,8 @@ agent steps marked as such; click a step to go back (or forward) to it.
 - **File > Open** reads `.msketch` and `.json` files, also those of older versions. If something had to be
   repaired (missing parameters, unknown element types, broken entries), a message lists it; unknown elements
   are kept and saved again unchanged. You can also drop a file onto the window. **Open Recent** lists the last
-  ten files.
+  ten files. If the drive or server of a file does not answer within five seconds, the editor says so and offers
+  to take the file off that list.
 - **File > Export** (Ctrl+E) writes **PDF** or **SVG** (vector) or **PNG** / **JPG** (300 dpi), without
   selection, grid or marks - exactly what `render()` produces.
 - **Export Python Script** writes the script of the code panel (ending in `render(sketch, "<name>.pdf")`).

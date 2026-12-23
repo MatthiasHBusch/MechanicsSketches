@@ -45,6 +45,8 @@
   loads, walls and dimensions (the other end stays), handles for the single sizes and
   angles of gears, pulleys, masses, cross-sections, arcs, springs, circles, ellipses,
   rectangles ...; angles and sizes snap with the grid (Alt: free)
+- A recent file on a network server that does not answer no longer freezes the editor:
+  after five seconds it says so and offers to remove the entry
 - `registry.handles` / `drag_handle` (module `handles`): the same handles in plain Python
 - Operation `scale` (`SketchDocument.scale`, `{"op": "scale"}`): scales elements as
   elements, line widths and labels included

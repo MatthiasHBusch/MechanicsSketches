@@ -6,16 +6,19 @@ autosave and recovery, settings that stay in the test data folder."""
 import json
 import os
 import shutil
+import threading
+import time
 
 import pytest
-from PyQt5.QtCore import QMimeData, QPointF, Qt, QUrl
+from PyQt5.QtCore import QMimeData, QPointF, Qt, QTimer, QUrl
 from PyQt5.QtGui import QDragEnterEvent, QDropEvent
+from PyQt5.QtWidgets import QApplication
 
 from gui_helpers import HOME, close_window, gui_guard, make_window, process  # noqa: F401
 
 from MechanicsSketches import base, elements
 from MechanicsSketches.document import SketchDocument
-from MechanicsSketches.gui import autosave
+from MechanicsSketches.gui import autosave, reach
 from MechanicsSketches.gui.settings import Settings
 from MechanicsSketches.platform_util import app_data_dir
 
@@ -135,6 +138,79 @@ def test_open_errors_and_recent_list(win, tmp_path):
     assert p in texts
     win.recent_menu.actions()[texts.index(p)].trigger()
     assert win.document.path == p
+
+
+@pytest.fixture
+def slow(monkeypatch):
+    """A drive or server that does not answer until ``slow.set()``; the editor waits 0.6 s."""
+    answer, asked = threading.Event(), []
+
+    def probe(path):
+        asked.append((path, threading.current_thread() is threading.main_thread()))
+        answer.wait(20)
+        return True
+    monkeypatch.setattr(reach, "probe", probe)
+    monkeypatch.setattr(reach, "TIMEOUT", 0.6)
+    answer.asked = asked
+    yield answer
+    answer.set()
+
+
+def test_recent_file_on_a_dead_server_does_not_freeze_the_window(win, tmp_path, slow):
+    """It froze for 42 s: Windows waits that long for a server that does not answer."""
+    path = beam_file(tmp_path)
+    win.settings.add_recent(path)
+    win.place_at("force", 0, 0)                      # unsaved: not even asked about
+    win._fill_recent()
+    assert slow.asked == []                          # filling the menu asks no server
+    entry = next(a for a in win.recent_menu.actions() if a.text() == path)
+    seen, questions = [], []
+
+    def tick():
+        cursor = QApplication.overrideCursor()
+        seen.append((win.msg_label.text(), cursor.shape() if cursor else None))
+        assert win.open_path(path) is False          # a second one meanwhile: refused, no dialog
+    timer = QTimer()
+    timer.timeout.connect(tick)
+    timer.start(50)
+
+    def yes_no(title, text):
+        questions.append((title, text, QApplication.overrideCursor()))
+        return len(questions) > 1
+    win.dialogs.ask_yes_no = yes_no
+    t0 = time.monotonic()
+    entry.trigger()
+    took = time.monotonic() - t0
+    timer.stop()
+    assert 0.5 < took < 3
+    assert len(seen) >= 4                            # the event loop kept running
+    assert (f"Looking for {path} ...", Qt.WaitCursor) in seen
+    assert slow.asked == [(path, False)]             # one question, not on the GUI thread
+    (title_, text, cursor), = questions
+    assert title_ == "File not reachable" and path in text and "Remove" in text and cursor is None
+    assert "ask_save" not in win.dialogs.calls and win.document.dirty
+    assert win.settings.recent_files() == [path]     # answered No
+    entry.trigger()                                  # answered Yes
+    assert win.settings.recent_files() == [] and len(questions) == 2
+    assert win.open_path(path) is False              # not on the list: just the message
+    assert len(questions) == 2 and win.dialogs.messages("error")[-1][1] == "File not reachable"
+    assert "Looking" not in win.msg_label.text()
+
+
+def test_a_slow_server_that_answers_in_time(win, tmp_path, slow, monkeypatch):
+    monkeypatch.setattr(reach, "TIMEOUT", 10.0)
+    path = beam_file(tmp_path)
+    QTimer.singleShot(300, slow.set)
+    assert win.open_path(path) is True and win.document.path == path
+    assert QApplication.overrideCursor() is None and not win.dialogs.messages("error")
+
+
+def test_what_counts_as_reachable(tmp_path):
+    assert reach.probe(beam_file(tmp_path))
+    assert reach.probe(str(tmp_path / "missing" / "a.msketch"))      # the drive is there
+    free = [d for d in "QXYZ" if not os.path.exists(d + ":\\")]
+    if os.name == "nt" and free:                                     # an unplugged stick, say
+        assert reach.reachable(free[0] + ":\\a.msketch") is False
 
 
 def test_old_file_with_load_report(win, tmp_path):
