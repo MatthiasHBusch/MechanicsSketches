@@ -12,10 +12,8 @@ coordinates (y up) to device coordinates.
 
 import math
 
-from PyQt5.QtCore import QLineF, QPointF, QRectF, Qt
-from PyQt5.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QPainterPath, QPen,
-                         QPolygonF)
-from PyQt5.QtWidgets import QApplication, QWidget
+from .qt import (QApplication, QBrush, QColor, QFont, QFontMetricsF, QLineF, QPainterPath, QPen,
+                 QPointF, QPolygonF, QRectF, Qt, QWidget, lines_cross)
 
 SELECTION_COLOR = QColor(0, 120, 215)
 HANDLE_SIZE = 8.0
@@ -57,7 +55,7 @@ class Mapper:
         return ((px - self.ox) / self.scale + self.x0, self.y1 - (py - self.oy) / self.scale)
 
 
-def _cosmetic(color, width=1.0, style=Qt.SolidLine):
+def _cosmetic(color, width=1.0, style=Qt.PenStyle.SolidLine):
     pen = QPen(QColor(color))
     pen.setWidthF(width)
     pen.setStyle(style)
@@ -91,7 +89,7 @@ def draw_selection(painter, mapper, rects, color=SELECTION_COLOR):
     if not rects:
         return
     painter.save()
-    painter.setBrush(Qt.NoBrush)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
     if len(rects) > 1:
         faint, g = QColor(color), FRAME_GAP
         faint.setAlpha(110)
@@ -101,7 +99,7 @@ def draw_selection(painter, mapper, rects, color=SELECTION_COLOR):
     d = selection_frame(mapper, rects)
     painter.setPen(_cosmetic("white", 3))
     painter.drawRect(d)
-    painter.setPen(_cosmetic(color, 1, Qt.DashLine))
+    painter.setPen(_cosmetic(color, 1, Qt.PenStyle.DashLine))
     painter.drawRect(d)
     painter.restore()
 
@@ -187,7 +185,7 @@ def _label_box(painter, anchor, text, color, font, bg=QColor(255, 255, 255, 225)
     painter.setBrush(QBrush(bg))
     painter.drawRoundedRect(box, 3, 3)
     painter.setPen(QPen(QColor(color)))
-    painter.drawText(box, Qt.AlignCenter, text)
+    painter.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
     return box
 
 
@@ -213,14 +211,14 @@ def draw_marks(painter, mapper, marks, rect_of, font=None, with_close=True):
         if r is not None:
             d = mapper.rect(r).adjusted(-6, -6, 6, 6)
             painter.setPen(_cosmetic(color, 2.5))
-            painter.setBrush(Qt.NoBrush)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(d, 4, 4)
             corner = QPointF(d.left(), d.bottom() + 2)
             close_at = QPointF(d.right(), d.top())
         else:
             p = mapper.point(*m["point"])
             painter.setPen(_cosmetic(color, 2.5))
-            painter.setBrush(Qt.NoBrush)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawEllipse(p, 9, 9)
             painter.drawLine(QLineF(p.x() - 14, p.y(), p.x() - 5, p.y()))
             painter.drawLine(QLineF(p.x() + 5, p.y(), p.x() + 14, p.y()))
@@ -278,8 +276,8 @@ def draw_id_labels(painter, mapper, labelled, font=None, device_rect=None):
         d = mapper.rect(r).adjusted(-2, -2, 2, 2)
         frame = QColor(color)
         frame.setAlpha(110)
-        painter.setPen(_cosmetic(frame, 1, Qt.DashLine))
-        painter.setBrush(Qt.NoBrush)
+        painter.setPen(_cosmetic(frame, 1, Qt.PenStyle.DashLine))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(d)
         w, h = fm.horizontalAdvance(oid) + 6, fm.height() + 2
         x, y = d.left(), d.top() - h               # on the frame's top-left corner
@@ -300,7 +298,7 @@ def draw_id_labels(painter, mapper, labelled, font=None, device_rect=None):
         painter.setBrush(QBrush(QColor(255, 255, 255, 225)))
         painter.drawRect(box)
         painter.setPen(QPen(color))
-        painter.drawText(box, Qt.AlignCenter, oid)
+        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, oid)
     painter.restore()
 
 
@@ -364,7 +362,7 @@ def draw_grid(painter, mapper, sketch_rect, device_rect, labels=True, step=None,
             box = QRectF(p.x() - w / 2 - 2, device_rect.bottom() - fm.height() - 2, w + 4,
                          fm.height())
             painter.fillRect(box, QColor(255, 255, 255, 200))
-            painter.drawText(box, Qt.AlignCenter, t)
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, t)
         for y in ys:
             p = mapper.point(0, y)
             t = _fmt(y, step)
@@ -374,7 +372,7 @@ def draw_grid(painter, mapper, sketch_rect, device_rect, labels=True, step=None,
                 continue
             box = QRectF(device_rect.left() + 2, p.y() - fm.height() / 2, w + 4, fm.height())
             painter.fillRect(box, QColor(255, 255, 255, 200))
-            painter.drawText(box, Qt.AlignCenter, t)
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, t)
     painter.restore()
     return step
 
@@ -401,7 +399,7 @@ def draw_snap(painter, mapper, x, y, kind):
     p = mapper.point(x, y)
     painter.save()
     painter.setPen(_cosmetic(QColor(230, 0, 120), 1.5))
-    painter.setBrush(Qt.NoBrush)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
     if kind in ("grid", "angle"):
         painter.drawLine(QLineF(p.x() - 5, p.y(), p.x() + 5, p.y()))
         painter.drawLine(QLineF(p.x(), p.y() - 5, p.x(), p.y() + 5))
@@ -424,7 +422,7 @@ def draw_rubber_band(painter, rect):
 def draw_guide(painter, mapper, a, b):
     """Thin line between two sketch points (rotation arm, placement)."""
     painter.save()
-    painter.setPen(_cosmetic(SELECTION_COLOR, 1, Qt.DashLine))
+    painter.setPen(_cosmetic(SELECTION_COLOR, 1, Qt.PenStyle.DashLine))
     painter.drawLine(QLineF(mapper.point(*a), mapper.point(*b)))
     painter.restore()
 
@@ -437,7 +435,7 @@ def _hits(box, points):
     for a, b in zip(points, points[1:]):
         s = QLineF(a, b)
         n += box.contains(a) or box.contains(b) or any(
-            s.intersect(e, QPointF()) == QLineF.BoundedIntersection for e in edges)
+            lines_cross(s, e) for e in edges)
     return n
 
 
@@ -474,7 +472,7 @@ def draw_hint(painter, cursor, lines, drawn=(), font=None, bounds=None):
     for i, (text, important) in enumerate(lines):
         painter.setPen(QPen(QColor(192, 0, 0) if important else QColor(50, 50, 50)))
         painter.drawText(QRectF(box.left() + 6, box.top() + 4 + i * fm.height(), w, fm.height()),
-                         Qt.AlignLeft | Qt.AlignVCenter, text)
+                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
     painter.restore()
     return box
 

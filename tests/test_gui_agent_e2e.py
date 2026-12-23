@@ -17,7 +17,7 @@ import threading
 import time
 
 import pytest
-from PyQt5.QtGui import QImage
+from MechanicsSketches.gui.qt import QImage
 
 from gui_helpers import APP, assert_scene_matches, close_window, gui_guard, make_window  # noqa: F401
 from agent_testkit import Home, StdioMcp, answer_json, child_env, images, png_size

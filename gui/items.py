@@ -23,14 +23,10 @@ flips y. Line widths and font sizes are in sketch units as well.
 
 import math
 
-from PyQt5.QtCore import QPointF, QRectF, Qt
-from PyQt5.QtGui import QBrush, QColor, QFont, QPainterPath, QPen, QPolygonF, QTransform
-from PyQt5.QtSvg import QGraphicsSvgItem
-from PyQt5.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsItemGroup,
-                             QGraphicsLineItem, QGraphicsPathItem, QGraphicsPolygonItem,
-                             QGraphicsTextItem)
-
 from . import textrender
+from .qt import (QT6, QBrush, QColor, QFont, QGraphicsEllipseItem, QGraphicsItem, QGraphicsItemGroup,
+                 QGraphicsLineItem, QGraphicsPathItem, QGraphicsPolygonItem, QGraphicsSvgItem,
+                 QGraphicsTextItem, QPainterPath, QPen, QPointF, QPolygonF, QRectF, Qt, QTransform)
 
 # --- Scale factors --------------------------------------------------------------
 # Sketch coordinates are used directly; font sizes and line widths are sketch
@@ -50,12 +46,12 @@ def apply_pen_linestyle(pen, linestyle):
         pen.setDashPattern([float(value) for value in linestyle])
     else:
         linestyle_map = {
-            "solid": Qt.SolidLine,
-            "dashed": Qt.DashLine,
-            "dotted": Qt.DotLine,
-            "dashdot": Qt.DashDotLine,
+            "solid": Qt.PenStyle.SolidLine,
+            "dashed": Qt.PenStyle.DashLine,
+            "dotted": Qt.PenStyle.DotLine,
+            "dashdot": Qt.PenStyle.DashDotLine,
         }
-        pen.setStyle(linestyle_map.get(linestyle, Qt.SolidLine))
+        pen.setStyle(linestyle_map.get(linestyle, Qt.PenStyle.SolidLine))
 
 
 def _layer(obj):
@@ -76,7 +72,7 @@ def _fill_brush(obj):
     fc = obj.get("facecolor", "none")
     if fc != "none":
         return QBrush(QColor(fc))
-    return QBrush(Qt.NoBrush)
+    return QBrush(Qt.BrushStyle.NoBrush)
 
 
 class SketchItemMixin:
@@ -182,7 +178,7 @@ class GArc(SketchItemMixin, QGraphicsPathItem):
 
     def update_style(self):
         self.setPen(_outline_pen(self.data_obj))
-        self.setBrush(QBrush(Qt.NoBrush))
+        self.setBrush(QBrush(Qt.BrushStyle.NoBrush))
 
 
 class GPolyline(SketchItemMixin, QGraphicsPathItem):
@@ -206,7 +202,7 @@ class GPolyline(SketchItemMixin, QGraphicsPathItem):
 
     def update_style(self):
         self.setPen(_outline_pen(self.data_obj))
-        self.setBrush(QBrush(Qt.NoBrush))
+        self.setBrush(QBrush(Qt.BrushStyle.NoBrush))
 
 
 class GEllipse(SketchItemMixin, QGraphicsPathItem):
@@ -282,13 +278,16 @@ class GText(SketchItemMixin, QGraphicsItemGroup):
 
         if not item:  # Qt native text (or fallback)
             item = QGraphicsTextItem(text)
+            item.setDefaultTextColor(QColor("black"))      # not the desktop's (white in dark mode)
             f = item.font()
             math_font = textrender.get_math_font()
             if math_font:
                 f.setFamily(math_font)
-            f.setPixelSize(200)                       # render big, scale down: quality
-            f.setStyleStrategy(QFont.PreferAntialias)
+            f.setPixelSize(textrender.QT_TEXT_PX)     # render big, scale down: quality
+            f.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
             item.setFont(f)
+            if QT6:
+                textrender.use_qt5_lines(item)
             rect = item.boundingRect()
             actual_px = rect.height()
             scale_factor = target_height / actual_px if actual_px > 0 else 1.0
@@ -336,7 +335,7 @@ class GGroup(QGraphicsItem):
         self.data_obj = data_obj
         self.scene_ref = scene_ref
         self.child_items = []
-        self.setFlag(QGraphicsItem.ItemHasNoContents, True)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemHasNoContents, True)
         self.rebuild_children()
 
     def rebuild_children(self):

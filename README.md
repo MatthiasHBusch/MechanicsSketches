@@ -35,7 +35,9 @@ or install it:
 pip install "MechanicsSketches[all] @ git+https://github.com/MatthiasHBusch/MechanicsSketches"
 ```
 
-The extras are `editor` (PyQt5, needed for the default renderer and the editor), `mcp` (the MCP server) and `all`.
+The extras are `editor` (Qt 6 through PySide6, needed for the default renderer and the editor), `pyqt5` (Qt 5 instead),
+`mcp` (the MCP server) and `all`. Figures look the same with either; if both are installed, PyQt5 is used unless the
+environment variable `MECHANICSSKETCHES_QT` says `pyside6`.
 Labels written as `$...$` are typeset with LaTeX when a LaTeX distribution (TeX Live, MiKTeX) is installed, otherwise
 with matplotlib's built-in math text.
 
@@ -339,6 +341,5 @@ MechanicsSketches/
 
 The source code of this project is licensed under the [MIT License](LICENSE).
 
-The Windows Setup bundles PyQt5 (GPL v3) and Qt (LGPL v3) and is therefore distributed as a whole under the terms
-of the GPL v3; the notices and the sources of the bundled components are listed in the installation
-(`THIRD_PARTY_NOTICES.txt`) and attached to each release.
+The Windows Setup bundles Qt and PySide6 (LGPL v3) as separate files that you may replace; the notices and the sources
+of the bundled components are listed in the installation (`THIRD_PARTY_NOTICES.txt`).

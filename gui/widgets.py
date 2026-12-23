@@ -18,14 +18,11 @@ import json
 import math
 import operator
 
-from PyQt5.QtCore import QSize, Qt, pyqtSignal
-from PyQt5.QtGui import QColor, QIcon, QPixmap
-from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QHBoxLayout,
-                             QHeaderView, QLineEdit, QPushButton, QSizePolicy, QTableWidget,
-                             QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
-
 from ..expressions import validate_expr
 from .i18n import tr
+from .qt import (QAbstractItemView, QCheckBox, QColor, QColorDialog, QComboBox, QHBoxLayout,
+                 QHeaderView, QIcon, QLineEdit, QPixmap, QPushButton, QSize, QSizePolicy, Qt,
+                 QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget, Signal)
 
 ERROR_STYLE = "border: 1px solid #d00000; background: #fff4f4;"
 COLOR_NAMES = ["black", "white", "gray", "dimgray", "darkgray", "lightgray", "red", "darkred",
@@ -113,7 +110,7 @@ class _EditorMixin:
 class NumberEdit(_EditorMixin, QLineEdit):
     """A number field: arithmetic allowed, Up/Down and the wheel (when focused) step."""
 
-    committed = pyqtSignal(object)
+    committed = Signal(object)
 
     def __init__(self, integer=False, step=None, parent=None):
         super().__init__(parent)
@@ -121,9 +118,9 @@ class NumberEdit(_EditorMixin, QLineEdit):
         self.step = float(step) if step else 1.0
         self._value = None
         self._mixed = False
-        self.setFocusPolicy(Qt.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.editingFinished.connect(self._finish)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def set_value(self, value, mixed=False):
         self._value = value
@@ -163,9 +160,9 @@ class NumberEdit(_EditorMixin, QLineEdit):
         except ValueError:
             base = self._value or 0
         step = self.step
-        if mods & Qt.ShiftModifier:
+        if mods & Qt.KeyboardModifier.ShiftModifier:
             step *= 10
-        if mods & Qt.ControlModifier and not self.integer:
+        if mods & Qt.KeyboardModifier.ControlModifier and not self.integer:
             step /= 10
         v = base + n * step
         v = int(round(v)) if self.integer else round(v, 10)
@@ -174,13 +171,13 @@ class NumberEdit(_EditorMixin, QLineEdit):
         self._finish()
 
     def keyPressEvent(self, ev):
-        if ev.key() == Qt.Key_Up:
+        if ev.key() == Qt.Key.Key_Up:
             self._step_by(1, ev.modifiers())
             return
-        if ev.key() == Qt.Key_Down:
+        if ev.key() == Qt.Key.Key_Down:
             self._step_by(-1, ev.modifiers())
             return
-        if ev.key() == Qt.Key_Escape:
+        if ev.key() == Qt.Key.Key_Escape:
             self.set_value(self._value, self._mixed)
             return
         super().keyPressEvent(ev)
@@ -197,7 +194,7 @@ class NumberEdit(_EditorMixin, QLineEdit):
 class TextEdit(_EditorMixin, QLineEdit):
     """Single-line text (labels may contain LaTeX)."""
 
-    committed = pyqtSignal(object)
+    committed = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -225,7 +222,7 @@ class TextEdit(_EditorMixin, QLineEdit):
         self.committed.emit(self.text())
 
     def keyPressEvent(self, ev):
-        if ev.key() == Qt.Key_Escape:
+        if ev.key() == Qt.Key.Key_Escape:
             self.set_value(self._value, self._mixed)
             return
         super().keyPressEvent(ev)
@@ -296,7 +293,7 @@ class ExprEdit(TextEdit):
 
 
 class BoolEdit(_EditorMixin, QCheckBox):
-    committed = pyqtSignal(object)
+    committed = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -304,7 +301,8 @@ class BoolEdit(_EditorMixin, QCheckBox):
 
     def set_value(self, value, mixed=False):
         self.setTristate(mixed)
-        self.setCheckState(Qt.PartiallyChecked if mixed else (Qt.Checked if value else Qt.Unchecked))
+        self.setCheckState(Qt.CheckState.PartiallyChecked if mixed else
+                           Qt.CheckState.Checked if value else Qt.CheckState.Unchecked)
         if not mixed:
             self.setTristate(False)
 
@@ -313,7 +311,7 @@ class BoolEdit(_EditorMixin, QCheckBox):
 
 
 class ChoiceEdit(_EditorMixin, QComboBox):
-    committed = pyqtSignal(object)
+    committed = Signal(object)
 
     def __init__(self, choices, parent=None):
         super().__init__(parent)
@@ -322,7 +320,7 @@ class ChoiceEdit(_EditorMixin, QComboBox):
             self.addItem(str(c))
         self._mixed_index = None
         self.activated.connect(self._activated)
-        self.setFocusPolicy(Qt.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def set_value(self, value, mixed=False):
         if self._mixed_index is not None:
@@ -353,7 +351,7 @@ def _swatch(color):
     pm = QPixmap(14, 14)
     if color == "none":
         pm.fill(QColor("white"))
-        from PyQt5.QtGui import QPainter
+        from .qt import QPainter
         p = QPainter(pm)
         p.setPen(QColor("red"))
         p.drawLine(0, 13, 13, 0)
@@ -367,7 +365,7 @@ def _swatch(color):
 class ColorEdit(QWidget):
     """Colour: editable list of names with swatches, '#rrggbb', and a colour dialog."""
 
-    committed = pyqtSignal(object)
+    committed = Signal(object)
 
     def __init__(self, allow_none=False, parent=None):
         super().__init__(parent)
@@ -376,8 +374,8 @@ class ColorEdit(QWidget):
         lay.setSpacing(2)
         self.combo = QComboBox()
         self.combo.setEditable(True)
-        self.combo.setInsertPolicy(QComboBox.NoInsert)
-        self.combo.setFocusPolicy(Qt.StrongFocus)
+        self.combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.combo.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         names = (["none"] if allow_none else []) + COLOR_NAMES
         for n in names:
             self.combo.addItem(_swatch(n), n)
@@ -431,13 +429,13 @@ class ColorEdit(QWidget):
 class LinestyleEdit(QComboBox):
     """solid / dashed / dotted / dashdot, or a dash list typed as '6, 4'."""
 
-    committed = pyqtSignal(object)
+    committed = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setEditable(True)
-        self.setInsertPolicy(QComboBox.NoInsert)
-        self.setFocusPolicy(Qt.StrongFocus)
+        self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.addItems(LINESTYLES)
         self._value = None
         self.activated.connect(lambda i: self._emit_text(self.itemText(i)))
@@ -491,7 +489,7 @@ class LinestyleEdit(QComboBox):
 class PointsEdit(QWidget):
     """Table of [x, y] points with add/remove buttons."""
 
-    committed = pyqtSignal(object)
+    committed = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -500,9 +498,9 @@ class PointsEdit(QWidget):
         lay.setSpacing(2)
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels(["x", "y"])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setDefaultSectionSize(20)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setMinimumHeight(90)
         self.table.setMaximumHeight(180)
         lay.addWidget(self.table)
@@ -534,7 +532,7 @@ class PointsEdit(QWidget):
         self.table.setToolTip(message or "")
 
     def is_editing(self):
-        return self.table.state() == QAbstractItemView.EditingState
+        return self.table.state() == QAbstractItemView.State.EditingState
 
     def _read(self):
         pts = []
@@ -579,7 +577,7 @@ class PointsEdit(QWidget):
 class OptionalEdit(QWidget):
     """An editor with an "auto" check box: checked = None (``none_means``)."""
 
-    committed = pyqtSignal(object)
+    committed = Signal(object)
 
     def __init__(self, inner, none_means, guess, parent=None):
         super().__init__(parent)

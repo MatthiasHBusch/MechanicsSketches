@@ -6,7 +6,7 @@ on its own against any runtime folder (it runs no Setup and changes nothing ther
 
 Why: a native file dialog loads the shell extensions of the machine (icon overlays of Nextcloud, OneDrive, ...) into
 the editor's process. An extension that asks for msvcp140.dll gets the copy the process has loaded already, whichever
-folder it came from. With the copy of 2020 that PyQt5-Qt5 5.15.2 brings (14.26), an extension built with Visual Studio
+folder it came from. With the copy of 2020 that PyQt5-Qt5 5.15.2 brought (14.26), an extension built with Visual Studio
 2022 17.10 or later dies in its first std::mutex lock (access violation reading address 0 in msvcp140.dll), and the
 editor with it, seconds after the dialog opened. Microsoft's rule: the runtime must be at least as new as the newest
 toolset used by any component of the process.
@@ -41,7 +41,7 @@ PROBE = """\
 import sys
 action = sys.argv[1]
 import MechanicsSketches.app as app
-from PyQt5.QtCore import QTimer
+from MechanicsSketches.gui.qt import QTimer
 from MechanicsSketches.gui.mainwindow import MainWindow
 show = MainWindow.show
 def show_and_act(self):
@@ -57,7 +57,7 @@ sys.exit(app.main([]))
 # std::mutex as code built with VS 2022 17.10 or later creates it: a constant (type _Mtx_try, zeros, owner -1, count 0)
 MUTEX_PROBE = """\
 import ctypes
-import PyQt5.QtCore
+import MechanicsSketches.gui.qt
 class Mutex(ctypes.Structure):
     _fields_ = [("type", ctypes.c_int), ("critical_section", ctypes.c_ulonglong * 8), ("thread_id", ctypes.c_long),
                 ("count", ctypes.c_int)]

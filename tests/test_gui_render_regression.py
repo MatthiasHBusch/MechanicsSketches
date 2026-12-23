@@ -15,8 +15,7 @@ After an intentional change of the drawing: look at the pictures, then run
 import json
 
 import pytest
-from PyQt5.QtCore import QRectF
-from PyQt5.QtGui import QColor, QImage, QPainter
+from MechanicsSketches.gui.qt import QColor, QImage, QPainter, QRectF
 
 from gui_helpers import gui_guard  # noqa: F401
 
@@ -41,7 +40,7 @@ def test_scene_renders_ink():
     """A coarse pixel check beside the fingerprints: the beam case leaves black ink."""
     sc = rf.scene_of(CASES["beam:sample"])
     r = sc.itemsBoundingRect()
-    img = QImage(400, 200, QImage.Format_ARGB32)
+    img = QImage(400, 200, QImage.Format.Format_ARGB32)
     img.fill(QColor("white"))
     p = QPainter(img)
     sc.render(p, QRectF(0, 0, 400, 200), r)

@@ -14,9 +14,8 @@ import subprocess
 import sys
 
 import pytest
-from PyQt5.QtCore import QPointF, QSize, Qt
-from PyQt5.QtGui import QColor, QImage
-from PyQt5.QtWidgets import QTreeWidget, QTreeWidgetItem
+from MechanicsSketches.gui.qt import (QColor, QImage, QPointF, QSize, Qt, QTreeWidget,
+                                      QTreeWidgetItem)
 
 from gui_helpers import (assert_scene_matches, click, close_window, drag, gui_guard,  # noqa: F401
                          key_click, make_window, mouse, mouse_px, process, to_view)
@@ -93,7 +92,7 @@ def test_library_rows_are_higher_and_show_the_whole_icon(win):
             tree.scrollToItem(it)
             process(1)
             r = tree.visualItemRect(it)
-            im = tree.viewport().grab(r).toImage().convertToFormat(QImage.Format_RGB32)
+            im = tree.viewport().grab(r).toImage().convertToFormat(QImage.Format.Format_RGB32)
             k = im.width() / r.width()
             cols = range(0, int((tree.iconSize().width() + 4) * k))
             white = im.pixel(int(k), int(k))
@@ -324,7 +323,7 @@ def test_the_mouse_chooses_side_and_distance_of_a_dimension(win):
     assert "60" in win.msg_label.text()
     mouse(v, "move", 100, -32)                       # once grabbed it also comes closer
     assert win.tool._dimension()["ay"] == -10
-    mouse(v, "move", 100, -83, mods=Qt.AltModifier)  # Alt: off the grid
+    mouse(v, "move", 100, -83, mods=Qt.KeyboardModifier.AltModifier)  # Alt: off the grid
     assert win.tool._dimension()["ay"] == pytest.approx(-83 + 0.675 * 30, abs=0.6)
     click(v, 100, -113)
     obj = win.document.get(win.document.ids()[0])
@@ -339,7 +338,7 @@ def test_dimension_by_double_click_on_the_second_point_and_escape(win):
     win.set_tool("place:dimension_arrow")
     click(v, 0, 0)
     click(v, 200, 0)
-    key_click(v, Qt.Key_Escape)                      # forgets the points, keeps the tool
+    key_click(v, Qt.Key.Key_Escape)                      # forgets the points, keeps the tool
     assert win.tool.name == "place:dimension_arrow" and win.tool._b is None
     click(v, 0, 0)
     click(v, 200, 0)
@@ -397,11 +396,11 @@ def test_finish_a_polygon(win, no_menu, name, how):
     if how == "right click":
         mouse(v, "move", 40, 90)
         x, y = to_view(v, 40, 90).x(), to_view(v, 40, 90).y()
-        mouse_px(v, "press", x, y, button=Qt.RightButton)
-        mouse_px(v, "move", x + 2, y + 1, buttons=Qt.RightButton)        # an unsteady hand
-        mouse_px(v, "release", x + 2, y + 1, button=Qt.RightButton)
+        mouse_px(v, "press", x, y, button=Qt.MouseButton.RightButton)
+        mouse_px(v, "move", x + 2, y + 1, buttons=Qt.MouseButton.RightButton)        # an unsteady hand
+        mouse_px(v, "release", x + 2, y + 1, button=Qt.MouseButton.RightButton)
     elif how == "enter":
-        key_click(v, Qt.Key_Return)
+        key_click(v, Qt.Key.Key_Return)
     else:
         mouse(v, "press", 100, 80)
         mouse(v, "release", 100, 80)
@@ -421,14 +420,14 @@ def test_right_click_with_too_few_points_goes_on(win, no_menu):
     """Two points of a polygon used to vanish without a word."""
     v = win.view
     _draw(win, "polygon", TRIANGLE[:2])
-    click(v, 100, 0, button=Qt.RightButton)
+    click(v, 100, 0, button=Qt.MouseButton.RightButton)
     assert no_menu == [] and win.document.ids() == [] and win.tool.name == "place:polygon"
     assert win.tool._points == TRIANGLE[:2]
     assert "at least 3 points" in win.msg_label.text()
     assert any(important and "at least 3 points" in t for t, important in win.tool.hint())
     click(v, *TRIANGLE[2])
     assert "at least" not in win.msg_label.text() and "Right click" in win.msg_label.text()
-    click(v, 50, 50, button=Qt.RightButton)
+    click(v, 50, 50, button=Qt.MouseButton.RightButton)
     assert [tuple(p) for p in _last(win)["points"]] == TRIANGLE
 
 
@@ -436,11 +435,11 @@ def test_right_click_without_a_point_leaves_the_polygon_tool(win, no_menu):
     win.library.keep.setChecked(True)
     try:
         _draw(win, "polygon", TRIANGLE)
-        click(win.view, 0, 0, button=Qt.RightButton)
+        click(win.view, 0, 0, button=Qt.MouseButton.RightButton)
         assert len(win.document.ids()) == 1 and win.tool.name == "place:polygon"
-        click(win.view, 0, 0, button=Qt.RightButton)
+        click(win.view, 0, 0, button=Qt.MouseButton.RightButton)
         assert win.tool.name == "select" and no_menu == []
-        click(win.view, 300, 200, button=Qt.RightButton)     # now the usual context menu
+        click(win.view, 300, 200, button=Qt.MouseButton.RightButton)     # now the usual context menu
         assert len(no_menu) == 1
     finally:
         win.library.keep.setChecked(False)
@@ -450,10 +449,10 @@ def test_right_drag_still_pans_while_drawing_a_polygon(win, no_menu):
     v = win.view
     _draw(win, "polygon", TRIANGLE)
     before = v.visible_rect()
-    mouse_px(v, "press", 300, 200, button=Qt.RightButton)
+    mouse_px(v, "press", 300, 200, button=Qt.MouseButton.RightButton)
     for x in (303, 310, 330, 360):
-        mouse_px(v, "move", x, 200, buttons=Qt.RightButton)
-    mouse_px(v, "release", 360, 200, button=Qt.RightButton)
+        mouse_px(v, "move", x, 200, buttons=Qt.MouseButton.RightButton)
+    mouse_px(v, "release", 360, 200, button=Qt.MouseButton.RightButton)
     after = v.visible_rect()
     assert before[0] - after[0] == pytest.approx(60 / v.scale_factor, abs=0.01)
     assert no_menu == [] and win.document.ids() == [] and win.tool._points == TRIANGLE
@@ -461,30 +460,30 @@ def test_right_drag_still_pans_while_drawing_a_polygon(win, no_menu):
 
 def test_escape_cancels_a_polygon(win):
     _draw(win, "polygon", TRIANGLE)
-    key_click(win.view, Qt.Key_Escape)
+    key_click(win.view, Qt.Key.Key_Escape)
     assert win.document.ids() == [] and win.tool._points == []
     assert win.tool.name == "place:polygon" and not win.core.scene._previews
-    key_click(win.view, Qt.Key_Escape)
+    key_click(win.view, Qt.Key.Key_Escape)
     assert win.tool.name == "select"
 
 
 def test_escape_leaves_a_tool_chosen_in_the_library(win):
     """The click in the list left the keyboard there: Esc did nothing until a click on the canvas."""
-    from PyQt5.QtTest import QTest
+    from MechanicsSketches.gui.qt import QTest
     tree = win.library.tree
     win.activateWindow()
-    QTest.mouseClick(tree.viewport(), Qt.LeftButton,
+    QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton,
                      pos=tree.visualItemRect(win.library._items["pinned_support"]).center())
     assert win.tool.name == "place:pinned_support" and win.view.hasFocus()
 
 
 def test_double_click_in_the_library_places_one_element(win):
     """The tool stayed active after the double click: the next click placed a second element."""
-    from PyQt5.QtTest import QTest
+    from MechanicsSketches.gui.qt import QTest
     tree = win.library.tree
     pos = tree.visualItemRect(win.library._items["pinned_support"]).center()
-    QTest.mouseClick(tree.viewport(), Qt.LeftButton, pos=pos)
-    QTest.mouseDClick(tree.viewport(), Qt.LeftButton, pos=pos)
+    QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+    QTest.mouseDClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=pos)
     assert len(win.document.ids()) == 1 and win.tool.name == "select"
 
 
@@ -520,7 +519,7 @@ SCALED = """
 import sys
 sys.path.insert(0, sys.argv[1])
 from gui_helpers import *
-from PyQt5.QtCore import QRectF
+from MechanicsSketches.gui.qt import QRectF
 w = make_window()
 v = w.view
 assert v.devicePixelRatioF() == float(sys.argv[2]), v.devicePixelRatioF()
@@ -550,9 +549,9 @@ def test_hint_and_rows_on_scaled_displays(scaling):
 
 
 def test_the_hint_box_avoids_the_drawing_and_the_edges():
-    from PyQt5.QtGui import QPainter
+    from MechanicsSketches.gui.qt import QPainter
     from MechanicsSketches.gui import overlay
-    im = QImage(600, 400, QImage.Format_RGB32)
+    im = QImage(600, 400, QImage.Format.Format_RGB32)
     p = QPainter(im)
     lines = [("Click: next point", False), ("Right click: finish", False), ("Esc: cancel", False)]
     cursor = QPointF(300, 200)

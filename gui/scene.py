@@ -18,10 +18,8 @@ No item is the source of truth: items are views of the document's dicts.
 Hit testing maps any item back to the id of its object.
 """
 
-from PyQt5.QtCore import QRectF, Qt
-from PyQt5.QtWidgets import QGraphicsScene
-
 from .items import GGroup, GText, create_item, drawing_items, _layer
+from .qt import QGraphicsScene, QRectF, Qt
 from .qtutil import ensure_qapp
 
 Z_EPS = 1e-7
@@ -40,7 +38,7 @@ class SketchScene(QGraphicsScene):
         ensure_qapp()
         super().__init__(parent)
         # NoIndex: correct z-ordering (the BSP index interferes) and cheap rebuilds
-        self.setItemIndexMethod(QGraphicsScene.NoIndex)
+        self.setItemIndexMethod(QGraphicsScene.ItemIndexMethod.NoIndex)
         self.sketch_data = None
         self.item_map = {}           # id(item) -> object dict (library 1.4 compatibility)
         self.defaults = {"linewidth": 1.0, "color": "black", "fontsize": 10, "scale": 10,
@@ -272,7 +270,8 @@ class SketchScene(QGraphicsScene):
         """Id of the topmost object drawn at ``pos`` (within ``tolerance`` units), or None."""
         t = max(float(tolerance), 1e-9)
         rect = QRectF(pos.x() - t, pos.y() - t, 2 * t, 2 * t)
-        for it in self.items(rect, Qt.IntersectsItemShape, Qt.DescendingOrder):
+        for it in self.items(rect, Qt.ItemSelectionMode.IntersectsItemShape,
+                             Qt.SortOrder.DescendingOrder):
             if not self._pickable(it):
                 continue
             oid = self.owner_id(it, deep)
@@ -282,7 +281,8 @@ class SketchScene(QGraphicsScene):
 
     def objects_in_rect(self, rect, contained=False):
         """Top-level ids drawn inside (``contained``) or touching ``rect``, drawing order."""
-        mode = Qt.ContainsItemShape if contained else Qt.IntersectsItemShape
+        mode = (Qt.ItemSelectionMode.ContainsItemShape if contained else
+                Qt.ItemSelectionMode.IntersectsItemShape)
         found = set()
         for it in self.items(rect, mode):
             if self._pickable(it):

@@ -16,10 +16,9 @@ import copy
 import datetime
 import math
 
-from PyQt5.QtCore import QObject, QRectF, pyqtSignal
-
 from .. import registry
 from ..document import SketchDocument, _walk
+from .qt import QObject, QRectF, Signal
 from .scene import SketchScene
 
 #: Default colour of agent marks: an orange no sketch uses.
@@ -57,12 +56,12 @@ class EditorCore(QObject):
         agentEdited(ids): an agent's change touched these ids (for flashing).
     """
 
-    documentReplaced = pyqtSignal()
-    documentChanged = pyqtSignal(object)
-    selectionChanged = pyqtSignal()
-    marksChanged = pyqtSignal()
-    notesChanged = pyqtSignal()
-    agentEdited = pyqtSignal(list)
+    documentReplaced = Signal()
+    documentChanged = Signal(object)
+    selectionChanged = Signal()
+    marksChanged = Signal()
+    notesChanged = Signal()
+    agentEdited = Signal(list)
 
     def __init__(self, document=None, parent=None):
         super().__init__(parent)
@@ -231,7 +230,7 @@ class EditorCore(QObject):
                 mark["text"] = text[:300]
             color = m.get("color")
             if color is not None:
-                from PyQt5.QtGui import QColor
+                from .qt import QColor
                 if not isinstance(color, str) or not QColor(color).isValid():
                     raise ValueError(f"mark {i}: unknown colour {color!r}; use a CSS name or "
                                      f"'#rrggbb'")

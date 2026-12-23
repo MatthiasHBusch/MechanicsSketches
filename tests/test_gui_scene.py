@@ -261,5 +261,5 @@ def test_load_sketch_compatibility_and_previews_do_not_count():
 
 
 def QPointF_(x, y):
-    from PyQt5.QtCore import QPointF
+    from MechanicsSketches.gui.qt import QPointF
     return QPointF(x, y)

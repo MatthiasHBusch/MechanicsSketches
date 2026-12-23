@@ -41,13 +41,13 @@
 
 - **Python 3.7+**
 - **matplotlib** – For rendering sketches to images
-- **PyQt5** – For the graphical editor (optional, only needed for `editor.py`)
+- **PySide6** or **PyQt5** – For `render()` and the graphical editor (optional)
 
 ### Installation
 
 ```bash
 # Install dependencies
-pip install matplotlib PyQt5
+pip install matplotlib PySide6-Essentials    # nothing for Qt if PyQt5 is there already
 
 # Add MechanicsSketches to your Python path or install locally
 ```
@@ -72,7 +72,7 @@ MechanicsSketches/
 ├── codegen.py           # Sketch <-> Python script (to_python, from_python, run_script)
 ├── qt_renderer.py       # Qt-based rendering engine (default, supports PDF/PNG/SVG)
 ├── renderer.py          # Matplotlib-based rendering engine (fallback)
-├── editor.py            # PyQt5 graphical editor
+├── editor.py            # Qt graphical editor
 ├── docs_document_api.md # Developer guide to the editing layer
 └── examples/gallery.py  # Renders every element on one sheet
 ```
@@ -111,7 +111,7 @@ render(sketch, filename=os.path.join(script_dir, "beam_example.pdf"), dpi=300)
 ### Using the Graphical Editor
 
 ```bash
-python -c "from MechanicsSketches.editor import *; import sys; from PyQt5.QtWidgets import QApplication; app = QApplication(sys.argv); win = MainWindow(); win.show(); app.exec_()"
+python -c "from MechanicsSketches.editor import *; import sys; from MechanicsSketches.gui.qt import QApplication; app = QApplication(sys.argv); win = MainWindow(); win.show(); app.exec()"
 ```
 
 ---
@@ -423,7 +423,7 @@ Groups are recursively processed to render nested objects.
 
 ### editor.py
 
-A full-featured graphical editor built with PyQt5.
+A full-featured graphical editor built with Qt (PySide6 or PyQt5).
 
 #### Features
 
@@ -459,7 +459,7 @@ class EditorMode(Enum):
 
 ```python
 from MechanicsSketches.editor import MainWindow
-from PyQt5.QtWidgets import QApplication
+from MechanicsSketches.gui.qt import QApplication
 import sys
 
 app = QApplication(sys.argv)

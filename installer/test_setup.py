@@ -136,7 +136,7 @@ def log_errors(log: pathlib.Path) -> list:
 def python_checks(app: pathlib.Path, base: pathlib.Path, label: str) -> None:
     env = clean_env(base)
     py = app / "runtime" / "python.exe"
-    r = subprocess.run([str(py), "-I", "-c", "import MechanicsSketches, mcp, PyQt5.QtSvg, matplotlib; "
+    r = subprocess.run([str(py), "-I", "-c", "import MechanicsSketches, mcp, PySide6.QtSvg, matplotlib; "
                         "print(MechanicsSketches.__file__, MechanicsSketches.__version__)"],
                        env=env, cwd=base, capture_output=True, text=True, timeout=300)
     where = r.stdout.strip().rsplit(" ", 1)[0] if r.returncode == 0 else ""

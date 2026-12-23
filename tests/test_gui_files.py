@@ -10,9 +10,8 @@ import threading
 import time
 
 import pytest
-from PyQt5.QtCore import QMimeData, QPointF, Qt, QTimer, QUrl
-from PyQt5.QtGui import QDragEnterEvent, QDropEvent
-from PyQt5.QtWidgets import QApplication
+from MechanicsSketches.gui.qt import (QApplication, QDragEnterEvent, QDropEvent, QMimeData, QPointF,
+                                      Qt, QTimer, QUrl)
 
 from gui_helpers import HOME, close_window, gui_guard, make_window, process  # noqa: F401
 
@@ -184,7 +183,7 @@ def test_recent_file_on_a_dead_server_does_not_freeze_the_window(win, tmp_path, 
     timer.stop()
     assert 0.5 < took < 3
     assert len(seen) >= 4                            # the event loop kept running
-    assert (f"Looking for {path} ...", Qt.WaitCursor) in seen
+    assert (f"Looking for {path} ...", Qt.CursorShape.WaitCursor) in seen
     assert slow.asked == [(path, False)]             # one question, not on the GUI thread
     (title_, text, cursor), = questions
     assert title_ == "File not reachable" and path in text and "Remove" in text and cursor is None
@@ -259,10 +258,10 @@ def test_owners_real_sketch_copy(win, tmp_path):
 def _drop(widget, md, pos=QPointF(100, 100)):
     """Run the widget's drag-enter and drop handlers with real events (Qt only
     delivers a Drop to the target of a real drag, which a test cannot start)."""
-    enter = QDragEnterEvent(pos.toPoint(), Qt.CopyAction, md, Qt.LeftButton, Qt.NoModifier)
+    enter = QDragEnterEvent(pos.toPoint(), Qt.DropAction.CopyAction, md, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
     widget.dragEnterEvent(enter)
     assert enter.isAccepted()
-    ev = QDropEvent(pos, Qt.CopyAction, md, Qt.LeftButton, Qt.NoModifier)
+    ev = QDropEvent(pos, Qt.DropAction.CopyAction, md, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
     widget.dropEvent(ev)
 
 

@@ -23,13 +23,12 @@ rebuilt items and cancels if its objects disappear.
 
 import math
 
-from PyQt5.QtCore import QPointF, QRectF, Qt
-
 from .. import base, registry
 from ..document import _walk
 from ..handles import DIMENSION_LINE, dimension_between
 from . import overlay
 from .i18n import label_of, language, tr
+from .qt import QPointF, QRectF, Qt, event_pos
 from .settings import positive
 
 DRAG_THRESHOLD_PX = 4
@@ -63,7 +62,8 @@ SCALE_SHARE = {"truss": 0.1}
 
 def _mods(ev):
     m = ev.modifiers()
-    return bool(m & Qt.ShiftModifier), bool(m & Qt.ControlModifier), bool(m & Qt.AltModifier)
+    return tuple(bool(m & k) for k in (Qt.KeyboardModifier.ShiftModifier, Qt.KeyboardModifier.ControlModifier,
+                                       Qt.KeyboardModifier.AltModifier))
 
 
 def placement_params(spec, settings, anchors):
@@ -193,7 +193,7 @@ class Tool:
     """Base class: receives the view's events (scene positions in sketch units)."""
 
     name = "tool"
-    cursor = Qt.ArrowCursor
+    cursor = Qt.CursorShape.ArrowCursor
 
     def __init__(self, window):
         self.win = window
@@ -232,7 +232,7 @@ class Tool:
 
     def wants_key(self, ev):
         """True if the key must reach the tool even if it is a window shortcut."""
-        return ev.key() == Qt.Key_Escape
+        return ev.key() == Qt.Key.Key_Escape
 
     def paint(self, painter, mapper):
         pass
@@ -373,7 +373,7 @@ class SelectTool(Tool):
     # ---------------------------------------------------------------- hovering
     def _hover_at(self, p, ctrl=False):
         """Cursor, highlighted handle and hint for what a drag from here would do."""
-        hover, cursor, hint = None, Qt.ArrowCursor, ""
+        hover, cursor, hint = None, Qt.CursorShape.ArrowCursor, ""
         if self.core.selection and not ctrl:             # Ctrl: a click changes the selection
             hs = self.handles()
             i = self._handle_index(hs, p)
@@ -419,7 +419,7 @@ class SelectTool(Tool):
     # --------------------------------------------------------------- events
     def press(self, ev, p):
         shift, ctrl, _alt = _mods(ev)
-        self._press = {"p": p, "dev": ev.localPos(), "shift": shift, "ctrl": ctrl, "dragged": False}
+        self._press = {"p": p, "dev": event_pos(ev), "shift": shift, "ctrl": ctrl, "dragged": False}
         if self._state is not None:
             self.cancel()
         # handles and frame win over Shift (it then means 15-degree steps), not over Ctrl
@@ -493,7 +493,7 @@ class SelectTool(Tool):
         self._state = "scale"
 
     def _moved_enough(self, ev):
-        d = ev.localPos() - self._press["dev"]
+        d = event_pos(ev) - self._press["dev"]
         return abs(d.x()) + abs(d.y()) >= DRAG_THRESHOLD_PX
 
     def move(self, ev, p):
@@ -501,7 +501,7 @@ class SelectTool(Tool):
         if st is None:
             self._hover_at(p, ctrl=_mods(ev)[1])
             return
-        if not (ev.buttons() & Qt.LeftButton):
+        if not (ev.buttons() & Qt.MouseButton.LeftButton):
             return
         if st in ("pending", "handle", "rotate", "scale") and not self._press["dragged"]:
             if not self._moved_enough(ev):
@@ -782,14 +782,14 @@ class SelectTool(Tool):
 
     def key_press(self, ev):
         key = ev.key()
-        if key == Qt.Key_Escape:
+        if key == Qt.Key.Key_Escape:
             if self._state is not None:
                 self.cancel()
             else:
                 self.core.set_selection([])
             return True
-        arrows = {Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0), Qt.Key_Up: (0, 1),
-                  Qt.Key_Down: (0, -1)}
+        arrows = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, 1),
+                  Qt.Key.Key_Down: (0, -1)}
         if key in arrows and self._state is None and self.core.selection:
             shift, ctrl, _alt = _mods(ev)
             step = self.win.snapper.grid_step() or 1.0
@@ -860,17 +860,17 @@ def _handle_cursor(item):
     """Cursor for a handle: the direction it moves in, or four arrows if it moves freely."""
     kind, _x, _y, h = item
     if kind == "rotate":
-        return Qt.CrossCursor
+        return Qt.CursorShape.CrossCursor
     if h.axis is None:
-        return Qt.SizeAllCursor
+        return Qt.CursorShape.SizeAllCursor
     a = math.degrees(math.atan2(h.axis[1], h.axis[0])) % 180.0            # y up
-    return (Qt.SizeHorCursor, Qt.SizeBDiagCursor, Qt.SizeVerCursor,
-            Qt.SizeFDiagCursor)[int((a + 22.5) // 45.0) % 4]
+    return (Qt.CursorShape.SizeHorCursor, Qt.CursorShape.SizeBDiagCursor, Qt.CursorShape.SizeVerCursor,
+            Qt.CursorShape.SizeFDiagCursor)[int((a + 22.5) // 45.0) % 4]
 
 
 def _corner_cursor(corner):
     right, top = corner
-    return Qt.SizeBDiagCursor if right == top else Qt.SizeFDiagCursor
+    return Qt.CursorShape.SizeBDiagCursor if right == top else Qt.CursorShape.SizeFDiagCursor
 
 
 def _degrees(radians):
@@ -913,7 +913,7 @@ class PlaceTool(Tool):
     distance; "points" - a sequence of clicks, finished by a right click, Enter or a double click.
     """
 
-    cursor = Qt.CrossCursor
+    cursor = Qt.CursorShape.CrossCursor
 
     def __init__(self, window, element):
         super().__init__(window)
@@ -937,7 +937,7 @@ class PlaceTool(Tool):
     def activate(self):
         super().activate()
         # after a click in the library the keys went there: Esc did not leave the tool
-        self.view.setFocus(Qt.OtherFocusReason)
+        self.view.setFocus(Qt.FocusReason.OtherFocusReason)
         lbl = label_of(self.spec)
         if self.mode == "point" and self.element in SPAN_ELEMENTS:
             msg = tr("Drag along the span to place %s (or click). Esc: back to Select.") % lbl
@@ -988,8 +988,8 @@ class PlaceTool(Tool):
             self.win.set_tool("select")
 
     def press(self, ev, p):
-        self._mouse = ev.localPos()
-        self._pressed = ev.localPos()
+        self._mouse = event_pos(ev)
+        self._pressed = event_pos(ev)
         if self._b is not None:
             return                      # dimension line: placed on release
         x, y = self.snap(p, ev=ev, ref=self._a if self._a else
@@ -1007,7 +1007,7 @@ class PlaceTool(Tool):
         self._a = (x, y)
 
     def move(self, ev, p):
-        self._mouse = ev.localPos()
+        self._mouse = event_pos(ev)
         if self._b is not None:
             self._aim(ev, p)
             self._preview(self._dimension())
@@ -1022,7 +1022,7 @@ class PlaceTool(Tool):
         x, y = self.snap(p, ev=ev, ref=self._a)
         self._cursor_pos = (x, y)
         if self.mode == "point":
-            if self._a is not None and ev.buttons() & Qt.LeftButton and \
+            if self._a is not None and ev.buttons() & Qt.MouseButton.LeftButton and \
                     self.element in SIZED_BY_DRAG:
                 params = _size_by_drag(self.element, self._params([self._a]), self._a, (x, y))
             else:
@@ -1044,7 +1044,7 @@ class PlaceTool(Tool):
     def release(self, ev, p):
         if self._pressed is None:
             return
-        d = ev.localPos() - self._pressed
+        d = event_pos(ev) - self._pressed
         dragged = abs(d.x()) + abs(d.y()) >= DRAG_THRESHOLD_PX
         self._pressed = None
         if self.mode == "points":
@@ -1086,7 +1086,7 @@ class PlaceTool(Tool):
         if self.mode == "points":
             self._finish_points()       # the first press of the double click added the point
         elif self._b is not None:       # on the second measured point: place it as it is shown
-            self._pressed = ev.localPos()
+            self._pressed = event_pos(ev)
 
     def right_click(self, ev, p):
         """A right click (no drag: that pans) on the canvas; True if it was used here, else the
@@ -1094,7 +1094,7 @@ class PlaceTool(Tool):
         the tool."""
         if self.mode != "points":
             return False
-        self._mouse = ev.localPos()
+        self._mouse = event_pos(ev)
         if self._points:
             self._finish_points()
         else:
@@ -1173,13 +1173,13 @@ class PlaceTool(Tool):
     # -------------------------------------------------------------------- keys
     def key_press(self, ev):
         key = ev.key()
-        if key == Qt.Key_Escape:
+        if key == Qt.Key.Key_Escape:
             if self._a is not None or self._points:
                 self.cancel()
             else:
                 self.win.set_tool("select")
             return True
-        if key in (Qt.Key_Return, Qt.Key_Enter):
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if self.mode == "points":
                 self._finish_points()
                 return True
@@ -1188,7 +1188,7 @@ class PlaceTool(Tool):
                 self._a = self._b = None
                 self._place(params)
                 return True
-        if self.mode == "points" and key == Qt.Key_Backspace and self._points:
+        if self.mode == "points" and key == Qt.Key.Key_Backspace and self._points:
             self._points.pop()
             self._too_few = False
             if self._cursor_pos:
@@ -1200,10 +1200,10 @@ class PlaceTool(Tool):
         return False
 
     def wants_key(self, ev):
-        if ev.key() == Qt.Key_Escape:
+        if ev.key() == Qt.Key.Key_Escape:
             return True
         return self.mode == "points" and bool(self._points) and ev.key() in (
-            Qt.Key_Backspace, Qt.Key_Return, Qt.Key_Enter)
+            Qt.Key.Key_Backspace, Qt.Key.Key_Return, Qt.Key.Key_Enter)
 
     def leave(self):
         self._mouse = None

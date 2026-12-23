@@ -66,10 +66,10 @@ def test_imports_create_no_qapplication():
     p = _run("""
         import sys
         import MechanicsSketches
-        assert "PyQt5" not in sys.modules and "matplotlib" not in sys.modules, sorted(
-            m for m in sys.modules if m.startswith(("PyQt5", "matplotlib")))
+        heavy = sorted(m for m in sys.modules if m.startswith(("PyQt5", "PySide6", "matplotlib")))
+        assert not heavy, heavy
         import MechanicsSketches.qt_renderer, MechanicsSketches.editor, MechanicsSketches.gui.mainwindow
-        from PyQt5.QtWidgets import QApplication
+        from MechanicsSketches.gui.qt import QApplication
         assert QApplication.instance() is None
         from MechanicsSketches.editor import SketchScene, MainWindow, COMPONENT_FACTORIES
         from MechanicsSketches import registry
@@ -78,7 +78,7 @@ def test_imports_create_no_qapplication():
         s = create_sketch("x")
         add_beam(s, 0, 0, 100, 0, scale_factor=13.5)
         render(s, "lib.png")
-        from PyQt5.QtGui import QGuiApplication
+        from MechanicsSketches.gui.qt import QGuiApplication
         print(QGuiApplication.platformName())
         """)
     assert p.stdout.strip().splitlines()[-1] == "offscreen"
@@ -107,7 +107,7 @@ def test_exception_in_a_slot_does_not_end_the_editor(tmp_path):
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
         from MechanicsSketches import app
         from MechanicsSketches.gui.qtutil import ensure_qapp
-        from PyQt5.QtCore import QTimer
+        from MechanicsSketches.gui.qt import QTimer
         qapp = ensure_qapp()
         path = app.setup_logging()
         shown = []
@@ -116,7 +116,7 @@ def test_exception_in_a_slot_does_not_end_the_editor(tmp_path):
             raise RuntimeError("slot exploded")
         QTimer.singleShot(0, boom)
         QTimer.singleShot(50, qapp.quit)
-        qapp.exec_()
+        qapp.exec()
         print("alive", len(shown), shown[0][:60] if shown else "")
         import logging; logging.shutdown()
         print("logged", "slot exploded" in open(path, encoding="utf-8").read())

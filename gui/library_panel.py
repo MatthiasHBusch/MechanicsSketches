@@ -11,13 +11,11 @@
 import logging
 import math
 
-from PyQt5.QtCore import QByteArray, QEvent, QMimeData, QRectF, QSize, Qt, pyqtSignal
-from PyQt5.QtGui import QDrag, QIcon, QImage, QPainter, QPixmap
-from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QLineEdit, QStyle, QStyleOptionViewItem,
-                             QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
-
 from .. import registry
 from .i18n import label_of, tr
+from .qt import (QT6, QAbstractItemView, QByteArray, QCheckBox, QDrag, QEvent, QIcon, QImage, QLineEdit,
+                 QMimeData, QPainter, QPixmap, QRectF, QSize, QStyle, QStyleOptionViewItem, Qt,
+                 QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget, Signal)
 from .view import LIBRARY_MIME
 
 log = logging.getLogger("MechanicsSketches.editor")
@@ -147,23 +145,25 @@ def _icon_image(scene, bounds, w, h, ratio):
     inset = _INSET * ratio
     k = min((iw - 2 * inset) / max(bounds.width(), 1e-9), (ih - 2 * inset) / max(bounds.height(), 1e-9))
     f = _OVERSAMPLING                      # Qt draws lines up to 1 px wide at rounded positions
-    big = QImage(pw * f, ph * f, QImage.Format_ARGB32_Premultiplied)
-    big.fill(Qt.transparent)
+    big = QImage(pw * f, ph * f, QImage.Format.Format_ARGB32_Premultiplied)
+    big.fill(Qt.GlobalColor.transparent)
     painter = QPainter(big)
-    for hint in (QPainter.Antialiasing, QPainter.TextAntialiasing, QPainter.SmoothPixmapTransform):
+    for hint in (QPainter.RenderHint.Antialiasing, QPainter.RenderHint.TextAntialiasing,
+                 QPainter.RenderHint.SmoothPixmapTransform):
         painter.setRenderHint(hint)
     painter.scale(f, -f)
     painter.translate(0, -ph)
     c = bounds.center()
     src = QRectF(c.x() - iw / 2 / k, c.y() - (ph - ih / 2) / k, pw / k, ph / k)
-    scene.render(painter, QRectF(0, 0, pw, ph), src, Qt.IgnoreAspectRatio)
+    scene.render(painter, QRectF(0, 0, pw, ph), src, Qt.AspectRatioMode.IgnoreAspectRatio)
     painter.end()
-    return big.scaled(pw, ph, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    return big.scaled(pw, ph, Qt.AspectRatioMode.IgnoreAspectRatio,
+                      Qt.TransformationMode.SmoothTransformation)
 
 
 def _pixel_ratios():
     """Pixels per logical pixel to render icons for: 100, 150 and 200 % and the present screens."""
-    from PyQt5.QtGui import QGuiApplication
+    from .qt import QGuiApplication
     return sorted({1.0, 1.5, 2.0} | {s.devicePixelRatio() for s in QGuiApplication.screens()})
 
 
@@ -206,10 +206,14 @@ class _Tree(QTreeWidget):
         The heights are uniform, and Qt takes them from the first row - a category without an
         icon. Without an explicit height, larger icons were cut off at the top and bottom.
         """
-        opt = QStyleOptionViewItem(self.viewOptions())
-        opt.features |= QStyleOptionViewItem.HasDisplay
+        if hasattr(self, "initViewItemOption"):      # Qt 6
+            opt = QStyleOptionViewItem()
+            self.initViewItemOption(opt)
+        else:
+            opt = QStyleOptionViewItem(self.viewOptions())
+        opt.features |= QStyleOptionViewItem.ViewItemFeature.HasDisplay
         opt.text = "Xg"
-        text = self.style().sizeFromContents(QStyle.CT_ItemViewItem, opt, QSize(), self).height()
+        text = self.style().sizeFromContents(QStyle.ContentsType.CT_ItemViewItem, opt, QSize(), self).height()
         self.row_height = math.ceil(ROW_SCALE * text)
         h = self.row_height - 2 * ICON_MARGIN
         size = QSize(round(ICON_ASPECT * h), h)
@@ -220,15 +224,17 @@ class _Tree(QTreeWidget):
 
     def startDrag(self, actions):
         item = self.currentItem()
-        name = item.data(0, Qt.UserRole) if item else None
+        name = item.data(0, Qt.ItemDataRole.UserRole) if item else None
         if not name:
             return
         md = QMimeData()
         md.setData(LIBRARY_MIME, QByteArray(name.encode("utf-8")))
         drag = QDrag(self)
         drag.setMimeData(md)
-        drag.setPixmap(item.icon(0).pixmap(self.window().windowHandle(), self.iconSize()))
-        drag.exec_(Qt.CopyAction)
+        icon = item.icon(0)
+        drag.setPixmap(icon.pixmap(self.iconSize(), self.devicePixelRatioF()) if QT6 else
+                       icon.pixmap(self.window().windowHandle(), self.iconSize()))
+        drag.exec(Qt.DropAction.CopyAction)
 
 
 class LibraryPanel(QWidget):
@@ -239,8 +245,8 @@ class LibraryPanel(QWidget):
         elementActivated(name): double-click - place in the view centre.
     """
 
-    elementChosen = pyqtSignal(str)
-    elementActivated = pyqtSignal(str)
+    elementChosen = Signal(str)
+    elementActivated = Signal(str)
 
     def __init__(self, settings, parent=None):
         super().__init__(parent)
@@ -255,7 +261,7 @@ class LibraryPanel(QWidget):
         self.tree = _Tree()
         self.tree.setHeaderHidden(True)
         self.tree.setDragEnabled(True)
-        self.tree.setDragDropMode(QAbstractItemView.DragOnly)
+        self.tree.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
         self.tree.setRootIsDecorated(True)
         self.tree.setIndentation(10)
         self.tree.setUniformRowHeights(True)
@@ -282,14 +288,15 @@ class LibraryPanel(QWidget):
                 f = cat.font(0)
                 f.setBold(True)
                 cat.setFont(0, f)
-                cat.setFlags(Qt.ItemIsEnabled)
+                cat.setFlags(Qt.ItemFlag.ItemIsEnabled)
                 cats[spec.category] = cat
             item = QTreeWidgetItem(cat, [label_of(spec)])
-            item.setData(0, Qt.UserRole, name)
+            item.setData(0, Qt.ItemDataRole.UserRole, name)
             other = spec.label_de if label_of(spec) == spec.label_en else spec.label_en
             item.setToolTip(0, f"<b>{label_of(spec)}</b> ({other})<br><code>{name}</code><br>"
                                f"{spec.summary}")
-            item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled)
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                          | Qt.ItemFlag.ItemIsDragEnabled)
             self._items[name] = item
         self.tree.expandAll()
         self._fit_rows()
@@ -301,7 +308,8 @@ class LibraryPanel(QWidget):
 
     def changeEvent(self, ev):
         super().changeEvent(ev)
-        if ev.type() in (QEvent.FontChange, QEvent.StyleChange) and getattr(self, "_items", None):
+        if ev.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange) \
+                and getattr(self, "_items", None):
             self._fit_rows()
 
     def names(self):
@@ -326,12 +334,12 @@ class LibraryPanel(QWidget):
         return [n for n, it in self._items.items() if not it.isHidden()]
 
     def _clicked(self, item, _col):
-        name = item.data(0, Qt.UserRole)
+        name = item.data(0, Qt.ItemDataRole.UserRole)
         if name:
             self.elementChosen.emit(name)
 
     def _double_clicked(self, item, _col):
-        name = item.data(0, Qt.UserRole)
+        name = item.data(0, Qt.ItemDataRole.UserRole)
         if name:
             self.elementActivated.emit(name)
 

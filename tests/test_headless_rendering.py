@@ -13,7 +13,7 @@ import tempfile
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 
 # Now we can import
-from PyQt5.QtWidgets import QApplication
+from MechanicsSketches.gui.qt import QApplication
 
 # Create QApplication before importing MechanicsSketches
 app = QApplication.instance()

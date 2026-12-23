@@ -6,11 +6,9 @@ state right after it; "(start)" goes back to the state when the file was
 opened.
 """
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QBrush, QColor, QFont
-from PyQt5.QtWidgets import QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
-
 from .i18n import tr
+from .qt import (QBrush, QColor, QFont, QLabel, QListWidget, QListWidgetItem, Qt, QVBoxLayout,
+                 QWidget)
 
 
 class HistoryPanel(QWidget):
@@ -41,13 +39,13 @@ class HistoryPanel(QWidget):
         self.list.clear()
         doc = self.core.document
         start = QListWidgetItem(tr("(start)"))
-        start.setData(Qt.UserRole, 0)
+        start.setData(Qt.ItemDataRole.UserRole, 0)
         self.list.addItem(start)
         done = doc.undo_stack_labels()
         for k, e in enumerate(done, 1):
             text = e["label"] if e["author"] == "user" else f"{e['label']}  [{e['author']}]"
             it = QListWidgetItem(text)
-            it.setData(Qt.UserRole, k)
+            it.setData(Qt.ItemDataRole.UserRole, k)
             self.list.addItem(it)
         current = self.list.item(self.list.count() - 1)
         f = QFont(current.font())
@@ -56,7 +54,7 @@ class HistoryPanel(QWidget):
         for k, e in enumerate(doc.redo_stack_labels(), 1):
             text = e["label"] if e["author"] == "user" else f"{e['label']}  [{e['author']}]"
             it = QListWidgetItem(text)
-            it.setData(Qt.UserRole, len(done) + k)
+            it.setData(Qt.ItemDataRole.UserRole, len(done) + k)
             it.setForeground(QBrush(QColor(150, 150, 150)))
             self.list.addItem(it)
         self.list.scrollToItem(current)
@@ -65,7 +63,7 @@ class HistoryPanel(QWidget):
     def _clicked(self, item):
         if self._updating:
             return
-        target = item.data(Qt.UserRole)
+        target = item.data(Qt.ItemDataRole.UserRole)
         doc = self.core.document
         done = len(doc.undo_stack_labels())
         while done > target and doc.can_undo:

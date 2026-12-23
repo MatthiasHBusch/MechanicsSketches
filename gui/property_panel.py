@@ -18,14 +18,12 @@ typing in.
 
 import html
 
-from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtWidgets import (QFormLayout, QFrame, QLabel, QPushButton, QScrollArea, QSizePolicy,
-                             QToolButton, QVBoxLayout, QWidget)
-
 from .. import registry
 from ..document import DocumentError
 from . import widgets
 from .i18n import label_of, language, tr
+from .qt import (QFormLayout, QFrame, QLabel, QPushButton, QScrollArea, QSizePolicy, Qt,
+                 QToolButton, QVBoxLayout, QWidget, Signal)
 from .settings import positive
 
 GROUP_ORDER = ("Geometry", "Annotation", "Style", "Advanced")
@@ -66,23 +64,23 @@ class _Section(QWidget):
         self.button.setText(title)
         self.button.setCheckable(True)
         self.button.setChecked(not collapsed)
-        self.button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        self.button.setArrowType(Qt.DownArrow if not collapsed else Qt.RightArrow)
+        self.button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.button.setArrowType(Qt.ArrowType.DownArrow if not collapsed else Qt.ArrowType.RightArrow)
         self.button.setStyleSheet("QToolButton { border: none; font-weight: bold; }")
-        self.button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         lay.addWidget(self.button)
         self.body = QWidget()
         self.form = QFormLayout(self.body)
         self.form.setContentsMargins(14, 2, 2, 4)
-        self.form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
-        self.form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         lay.addWidget(self.body)
         self.body.setVisible(not collapsed)
         self.button.toggled.connect(self._toggle)
 
     def _toggle(self, on):
         self.body.setVisible(on)
-        self.button.setArrowType(Qt.DownArrow if on else Qt.RightArrow)
+        self.button.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
 
 
 class PropertyPanel(QScrollArea):
@@ -92,14 +90,14 @@ class PropertyPanel(QScrollArea):
         sketchSettingsRequested(): the user wants the sketch parameters dialog.
     """
 
-    sketchSettingsRequested = pyqtSignal()
+    sketchSettingsRequested = Signal()
 
     def __init__(self, window, parent=None):
         super().__init__(parent)
         self.win = window
         self.core = window.core
         self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.NoFrame)
+        self.setFrameShape(QFrame.Shape.NoFrame)
         self._key = None
         self._editors = {}          # param name -> editor
         self._errors = {}           # param name -> QLabel
@@ -136,9 +134,9 @@ class PropertyPanel(QScrollArea):
         esc = html.escape
         t = QLabel(f"<b>{esc(str(title))}</b>" + (
             f"<br><span style='color:#667'>{esc(str(subtitle))}</span>" if subtitle else ""))
-        t.setTextFormat(Qt.RichText)
+        t.setTextFormat(Qt.TextFormat.RichText)
         t.setWordWrap(True)
-        t.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        t.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(t)
 
     def _add_row(self, form, name, editor, label=None, doc=""):
@@ -148,7 +146,7 @@ class PropertyPanel(QScrollArea):
         editor.setToolTip(doc)
         editor.setProperty("doc", doc)
         err = QLabel()
-        err.setTextFormat(Qt.PlainText)
+        err.setTextFormat(Qt.TextFormat.PlainText)
         err.setStyleSheet("color: #c00000;")
         err.setWordWrap(True)
         err.setVisible(False)
@@ -227,7 +225,7 @@ class PropertyPanel(QScrollArea):
         if spec is None:
             n = len(obj.get("objects", []))
             info = QLabel(tr("%d objects inside") % n)
-            info.setTextFormat(Qt.PlainText)
+            info.setTextFormat(Qt.TextFormat.PlainText)
             if kind == "unknown_component":
                 info.setText(tr("Unknown element type '%s' (kept as a group).") % obj.get("c_type")
                              + "\n" + info.text())
@@ -236,7 +234,7 @@ class PropertyPanel(QScrollArea):
         else:
             if spec.summary:
                 s = QLabel(spec.summary)
-                s.setTextFormat(Qt.PlainText)
+                s.setTextFormat(Qt.TextFormat.PlainText)
                 s.setWordWrap(True)
                 s.setStyleSheet("color: #556;")
                 lay.addWidget(s)
@@ -385,7 +383,7 @@ class PropertyPanel(QScrollArea):
                     break
         if ed is None:
             return
-        ed.setFocus(Qt.OtherFocusReason)
+        ed.setFocus(Qt.FocusReason.OtherFocusReason)
         if hasattr(ed, "selectAll"):
             ed.selectAll()
 

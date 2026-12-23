@@ -11,8 +11,7 @@ import os
 import threading
 import time
 
-from PyQt5.QtCore import QEventLoop, Qt, QTimer
-from PyQt5.QtWidgets import QApplication
+from .qt import QApplication, QEventLoop, Qt, QTimer
 
 #: Seconds until a drive or server counts as not reachable.
 TIMEOUT = 5.0
@@ -58,9 +57,9 @@ def reachable(path, busy=None):
         timer.timeout.connect(
             lambda: loop.quit() if done.is_set() or time.monotonic() > end else None)
         timer.start(30)
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            loop.exec_(QEventLoop.ExcludeUserInputEvents)
+            loop.exec(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
         finally:
             timer.stop()
             QApplication.restoreOverrideCursor()

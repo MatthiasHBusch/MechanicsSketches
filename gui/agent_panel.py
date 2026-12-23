@@ -16,15 +16,11 @@ notes and marks still work.
 
 import html
 
-from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtGui import QBrush, QColor
-from PyQt5.QtWidgets import (QApplication, QButtonGroup, QGroupBox, QHBoxLayout, QHeaderView,
-                             QLabel, QListWidget, QListWidgetItem, QPushButton, QRadioButton,
-                             QScrollArea, QSizePolicy, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
-                             QWidget)
-
 from ..agent_api import LEVELS
 from .i18n import tr
+from .qt import (QApplication, QBrush, QButtonGroup, QColor, QGroupBox, QHBoxLayout, QHeaderView,
+                 QLabel, QListWidget, QListWidgetItem, QPushButton, QRadioButton, QScrollArea,
+                 QSizePolicy, Qt, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget, Signal)
 
 LEVEL_TEXT = {
     "off": "Agents get no answer.",
@@ -49,7 +45,7 @@ class AgentPanel(QScrollArea):
         agentsChanged(list): the connected agents changed (names).
     """
 
-    agentsChanged = pyqtSignal(list)
+    agentsChanged = Signal(list)
 
     def __init__(self, window, bridge=None, unavailable="", parent=None):
         super().__init__(parent)
@@ -61,7 +57,7 @@ class AgentPanel(QScrollArea):
         lay = QVBoxLayout(root)
         lay.setContentsMargins(6, 6, 6, 6)
         self.status = QLabel()
-        self.status.setTextFormat(Qt.RichText)
+        self.status.setTextFormat(Qt.TextFormat.RichText)
         self.status.setWordWrap(True)
         lay.addWidget(self.status)
 
@@ -77,14 +73,14 @@ class AgentPanel(QScrollArea):
             # name beside the text was squeezed to "of", "lool", "stee", "edi"
             rb = QRadioButton(f"{tr(lvl)}")
             rb.setToolTip(tr(LEVEL_TEXT[lvl]))
-            rb.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
+            rb.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
             self.level_group.addButton(rb, i)
             self.level_buttons[lvl] = rb
             bl.addWidget(rb)
             exp = QLabel(tr(LEVEL_TEXT[lvl]))
             exp.setStyleSheet("color: #556; margin-left: 22px; margin-bottom: 3px;")
             exp.setWordWrap(True)
-            exp.setTextFormat(Qt.PlainText)
+            exp.setTextFormat(Qt.TextFormat.PlainText)
             bl.addWidget(exp)
             self.level_texts[lvl] = exp
         self.level_group.buttonClicked.connect(self._level_clicked)
@@ -95,7 +91,7 @@ class AgentPanel(QScrollArea):
         box = QGroupBox(tr("Connected agents"))
         bl = QVBoxLayout(box)
         self.agents_label = QLabel()
-        self.agents_label.setTextFormat(Qt.RichText)
+        self.agents_label.setTextFormat(Qt.TextFormat.RichText)
         self.agents_label.setWordWrap(True)
         bl.addWidget(self.agents_label)
         lay.addWidget(box)
@@ -107,9 +103,9 @@ class AgentPanel(QScrollArea):
         self.activity.setRootIsDecorated(False)
         self.activity.setHeaderLabels([tr("Time"), tr("Agent"), tr("Tool"), tr("Summary"),
                                        tr("Outcome")])
-        self.activity.header().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.activity.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.activity.header().setStretchLastSection(False)
-        self.activity.header().setSectionResizeMode(3, QHeaderView.Stretch)
+        self.activity.header().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.activity.setMinimumHeight(120)
         bl.addWidget(self.activity)
         row = QHBoxLayout()
@@ -284,7 +280,7 @@ class AgentPanel(QScrollArea):
         self.notes.clear()
         for n in self.core.notes:
             it = QListWidgetItem(f"{n['time']}  {n['text']}")
-            it.setData(Qt.UserRole, n["id"])
+            it.setData(Qt.ItemDataRole.UserRole, n["id"])
             self.notes.addItem(it)
         if self.core.notes:
             self.notes.scrollToBottom()
@@ -296,7 +292,7 @@ class AgentPanel(QScrollArea):
                      f"→ ({m['point'][0]:g}, {m['point'][1]:g})" if "point" in m else
                      "→ [" + ", ".join(f"{v:g}" for v in m["rect"]) + "]")
             it = QListWidgetItem(f"{m['id']} {where}  {m.get('text', '')}")
-            it.setData(Qt.UserRole, m["id"])
+            it.setData(Qt.ItemDataRole.UserRole, m["id"])
             self.marks.addItem(it)
 
     # -------------------------------------------------------------- actions
@@ -325,12 +321,12 @@ class AgentPanel(QScrollArea):
     def _dismiss_note(self):
         for it in self.notes.selectedItems() or ([self.notes.item(self.notes.count() - 1)]
                                                 if self.notes.count() else []):
-            self.core.dismiss_note(it.data(Qt.UserRole))
+            self.core.dismiss_note(it.data(Qt.ItemDataRole.UserRole))
 
     def _dismiss_mark(self):
         for it in self.marks.selectedItems() or ([self.marks.item(self.marks.count() - 1)]
                                                 if self.marks.count() else []):
-            self.core.dismiss_mark(it.data(Qt.UserRole))
+            self.core.dismiss_mark(it.data(Qt.ItemDataRole.UserRole))
 
     def copy(self, key):
         """Copy one of the connection texts ("line", "claude_code", "json")."""

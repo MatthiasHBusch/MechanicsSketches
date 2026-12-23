@@ -1,7 +1,8 @@
-"""The graphical editor of MechanicsSketches (PyQt5).
+"""The graphical editor of MechanicsSketches (Qt 5 or Qt 6).
 
 Module map (each module has its own docstring)::
 
+    qt            the Qt binding (PyQt5 or PySide6); every module imports Qt from here
     qtutil        QApplication on demand, PNG encoding
     textrender    LaTeX / mathtext / Typst typesetting of labels, cached
     items         scene item classes = the library's renderer (GLine ... GGroup)

@@ -32,7 +32,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-editor = ["PyQt5>=5.15"]
+editor = ["PySide6-Essentials>=6.8"]
+pyqt5 = ["PyQt5>=5.15"]                 # instead of editor: Qt 5 (gui/qt.py takes what is installed)
 mcp = ["mcp>=2.3,<3"]
 all = ["MechanicsSketches[editor,mcp]"]
 

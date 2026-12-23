@@ -25,9 +25,8 @@ HOME = tempfile.mkdtemp(prefix="msk_gui_tests_")
 os.environ["MECHANICSSKETCHES_HOME"] = HOME
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QEvent, QPoint, QPointF, Qt, qInstallMessageHandler  # noqa: E402
-from PyQt5.QtGui import QKeyEvent, QMouseEvent, QWheelEvent  # noqa: E402
-from PyQt5.QtWidgets import QApplication  # noqa: E402
+from MechanicsSketches.gui.qt import (QApplication, QEvent, qInstallMessageHandler, QKeyEvent,
+                                      QMouseEvent, QPoint, QPointF, Qt, QWheelEvent)  # noqa: E402
 
 from MechanicsSketches.gui.qtutil import ensure_qapp  # noqa: E402
 
@@ -207,6 +206,10 @@ def close_window(w):
     w.core.document._saved_token = w.core.document._token   # never ask on close
     w.close()
     w.deleteLater()
+    QApplication.clipboard().clear()      # the offscreen one; what is left on it at the exit crashes PySide6
+    # really delete the window: without a running event loop deleteLater() waits for the next one, and
+    # the first test that runs one would be held up by the thousands of widgets of all tests before it
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     process()
 
 
@@ -219,32 +222,32 @@ def to_view(view, x, y):
     return QPointF(p.x(), p.y())
 
 
-def mouse(view, kind, x, y, button=Qt.LeftButton, buttons=None, mods=Qt.NoModifier):
+def mouse(view, kind, x, y, button=Qt.MouseButton.LeftButton, buttons=None, mods=Qt.KeyboardModifier.NoModifier):
     """Send one mouse event to the canvas at sketch point (x, y)."""
     p = to_view(view, x, y)
     mouse_px(view, kind, p.x(), p.y(), button, buttons, mods)
 
 
-def mouse_px(view, kind, px, py, button=Qt.LeftButton, buttons=None, mods=Qt.NoModifier):
+def mouse_px(view, kind, px, py, button=Qt.MouseButton.LeftButton, buttons=None, mods=Qt.KeyboardModifier.NoModifier):
     """Send one mouse event to the canvas at viewport pixel (px, py)."""
     pos = QPointF(px, py)
-    types ={"press": QEvent.MouseButtonPress, "release": QEvent.MouseButtonRelease,
-             "move": QEvent.MouseMove, "double": QEvent.MouseButtonDblClick}
+    types ={"press": QEvent.Type.MouseButtonPress, "release": QEvent.Type.MouseButtonRelease,
+             "move": QEvent.Type.MouseMove, "double": QEvent.Type.MouseButtonDblClick}
     if buttons is None:
-        buttons = Qt.NoButton if kind == "release" else button
+        buttons = Qt.MouseButton.NoButton if kind == "release" else button
         if kind == "move":
-            buttons = Qt.NoButton
-    ev = QMouseEvent(types[kind], pos, view.viewport().mapToGlobal(pos.toPoint()),
-                     Qt.NoButton if kind == "move" else button, buttons, mods)
+            buttons = Qt.MouseButton.NoButton
+    ev = QMouseEvent(types[kind], pos, QPointF(view.viewport().mapToGlobal(pos.toPoint())),
+                     Qt.MouseButton.NoButton if kind == "move" else button, buttons, mods)
     QApplication.sendEvent(view.viewport(), ev)
 
 
-def click(view, x, y, mods=Qt.NoModifier, button=Qt.LeftButton):
+def click(view, x, y, mods=Qt.KeyboardModifier.NoModifier, button=Qt.MouseButton.LeftButton):
     mouse(view, "press", x, y, button=button, mods=mods)
     mouse(view, "release", x, y, button=button, mods=mods)
 
 
-def drag(view, a, b, mods=Qt.NoModifier, steps=6, button=Qt.LeftButton, release=True):
+def drag(view, a, b, mods=Qt.KeyboardModifier.NoModifier, steps=6, button=Qt.MouseButton.LeftButton, release=True):
     """Press at a, move in steps to b (button held), release (sketch coordinates)."""
     mouse(view, "press", a[0], a[1], button=button, mods=mods)
     for k in range(1, steps + 1):
@@ -255,18 +258,18 @@ def drag(view, a, b, mods=Qt.NoModifier, steps=6, button=Qt.LeftButton, release=
         mouse(view, "release", b[0], b[1], button=button, mods=mods)
 
 
-def key(widget, k, mods=Qt.NoModifier, text=""):
-    for t in (QEvent.ShortcutOverride, QEvent.KeyPress, QEvent.KeyRelease):
+def key(widget, k, mods=Qt.KeyboardModifier.NoModifier, text=""):
+    for t in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
         ev = QKeyEvent(t, k, mods, text)
         QApplication.sendEvent(widget, ev)
-        if t == QEvent.ShortcutOverride and ev.isAccepted():
+        if t == QEvent.Type.ShortcutOverride and ev.isAccepted():
             continue
 
 
-def key_click(widget, k, mods=Qt.NoModifier, text=""):
+def key_click(widget, k, mods=Qt.KeyboardModifier.NoModifier, text=""):
     """Press and release one key on a widget (without QtTest, which the Windows
     installer's runtime does not ship). Window shortcuts are not triggered."""
-    for t in (QEvent.KeyPress, QEvent.KeyRelease):
+    for t in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
         QApplication.sendEvent(widget, QKeyEvent(t, k, mods, text))
 
 
@@ -274,13 +277,13 @@ def type_keys(widget, text):
     """Type ``text`` into a widget character by character (see :func:`key_click`)."""
     for ch in text:
         key_click(widget, ord(ch.upper()) if ch.isalpha() and ch.isascii() else 0,
-                  Qt.ShiftModifier if ch.isupper() else Qt.NoModifier, ch)
+                  Qt.KeyboardModifier.ShiftModifier if ch.isupper() else Qt.KeyboardModifier.NoModifier, ch)
 
 
-def wheel(view, x, y, delta, mods=Qt.NoModifier):
+def wheel(view, x, y, delta, mods=Qt.KeyboardModifier.NoModifier):
     pos = to_view(view, x, y)
-    ev = QWheelEvent(pos, view.viewport().mapToGlobal(pos.toPoint()), QPoint(0, 0),
-                     QPoint(0, delta), Qt.NoButton, mods, Qt.NoScrollPhase, False)
+    ev = QWheelEvent(pos, QPointF(view.viewport().mapToGlobal(pos.toPoint())), QPoint(0, 0),
+                     QPoint(0, delta), Qt.MouseButton.NoButton, mods, Qt.ScrollPhase.NoScrollPhase, False)
     QApplication.sendEvent(view.viewport(), ev)
 
 
@@ -302,9 +305,10 @@ def item_signature(it):
         sig += [it.data_obj.get("text"), _r(it.rotation(), 3)]
     elif hasattr(it, "pen"):
         pen = it.pen()
-        sig += [pen.color().name(), _r(pen.widthF(), 4), int(pen.style())]
+        sig += [pen.color().name(), _r(pen.widthF(), 4), pen.style()]
         if hasattr(it, "brush"):
-            sig.append(it.brush().color().name() if it.brush().style() else "none")
+            filled = it.brush().style() != Qt.BrushStyle.NoBrush
+            sig.append(it.brush().color().name() if filled else "none")
     return sig
 
 

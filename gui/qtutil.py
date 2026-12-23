@@ -9,7 +9,7 @@
 import os
 import sys
 
-from PyQt5.QtWidgets import QApplication
+from .qt import QApplication
 
 _app = None  # keeps an application created here alive (else Qt crashes on exit)
 
@@ -39,10 +39,10 @@ def ensure_qapp():
 
 def png_bytes(image):
     """Encode a ``QImage`` as PNG and return the bytes."""
-    from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+    from .qt import QBuffer, QByteArray, QIODevice
     data = QByteArray()
     buf = QBuffer(data)
-    buf.open(QIODevice.WriteOnly)
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
     image.save(buf, "PNG")
     buf.close()
     return bytes(data)

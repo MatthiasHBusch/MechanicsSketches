@@ -16,10 +16,8 @@ fresh scene, so exports never contain selection, grid, marks or previews.
 import math
 import os
 
-from PyQt5.QtCore import QRectF, Qt
-from PyQt5.QtGui import QColor, QImage, QPainter
-
 from . import overlay
+from .qt import QColor, QImage, QPainter, QRectF, Qt
 from .qtutil import png_bytes
 
 MIN_WIDTH, MAX_WIDTH, MAX_HEIGHT = 200, 3000, 3000
@@ -83,12 +81,12 @@ def render_picture(core, rect, width=1200, show_ids=False, show_grid=False,
     # the image covers exactly width x height pixels: adjust y1 to the rounding
     y1 = y0 + height / scale
 
-    image = QImage(width, height, QImage.Format_ARGB32)
+    image = QImage(width, height, QImage.Format.Format_ARGB32)
     image.fill(QColor("white"))
     painter = QPainter(image)
-    painter.setRenderHint(QPainter.Antialiasing)
-    painter.setRenderHint(QPainter.TextAntialiasing)
-    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
     mapper = overlay.Mapper(x0, y1, scale)
     device = QRectF(0, 0, width, height)
     sk = QRectF(x0, y0, x1 - x0, y1 - y0)
@@ -97,7 +95,7 @@ def render_picture(core, rect, width=1200, show_ids=False, show_grid=False,
     painter.save()
     painter.translate(0, height)
     painter.scale(1, -1)
-    core.scene.render(painter, QRectF(0, 0, width, height), sk, Qt.IgnoreAspectRatio)
+    core.scene.render(painter, QRectF(0, 0, width, height), sk, Qt.AspectRatioMode.IgnoreAspectRatio)
     painter.restore()
     if show_grid:      # labels on top of the drawing (small, on white boxes)
         overlay.draw_grid(painter, mapper, sk, device, labels=True,
