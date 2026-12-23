@@ -32,9 +32,10 @@ without Python: Windows 10 or 11, 64-bit, per user, without administrator rights
 Prerequisites: Windows 10/11 x64; any Python 3.11.4 or later on the PATH (the build script uses only the standard
 library; it downloads its own Python for the installation); Inno Setup 6 (tested with 6.7.3; found through `--iscc`,
 the variable `ISCC`, the PATH, `%ProgramFiles(x86)%\Inno Setup 6` or `%LOCALAPPDATA%\Programs\Inno Setup 6`); git;
-internet access to github.com, pypi.org, files.pythonhosted.org and download.visualstudio.microsoft.com; about 1.5 GB
-free in the work folder; a desktop session for the check of the native file dialogs (three dialogs open on the screen
-for about a minute in all and close by themselves; do not click into them).
+internet access to github.com, pypi.org, files.pythonhosted.org, download.visualstudio.microsoft.com and download.qt.io
+(which passes downloads on to a mirror); about 1.5 GB free in the work folder; a desktop session for the check of the
+native file dialogs (three dialogs open on the screen for about a minute in all and close by themselves; do not click
+into them).
 
 From a clean checkout (the build refuses uncommitted changes; `--allow-dirty` for test builds):
 
@@ -53,7 +54,7 @@ folder that a Nextcloud/ownCloud client synchronises (it looks for the client's 
 `--allow-synced-work-dir` is given.
 
 Time and size (December 2026, a desktop PC with a fast connection): under 3 minutes from a fresh clone and an empty work
-folder, the downloads (about 150 MB: Python 49 MB, the wheels) included; ISCC takes under a minute of that. The native
+folder, the downloads (about 150 MB: Python 49 MB, the wheels) included, but not the source archives (another 74 MB); ISCC takes under a minute of that. The native
 file dialogs add about a minute. Setup about 70 MB (estimated from the stage); installed about 290 MB (without the
 trimming it would be about 470 MB).
 
@@ -113,7 +114,9 @@ Windows account or machine, or uninstall first. `--allow-replacing-installation`
 
 - `constraints.txt`: the versions of a tested environment (`pip freeze` of a venv of the bundled Python in which the
   test suite passed, without test tools). `build-constraints.txt`: hatchling and its dependencies.
-- `sources.lock`: source archives to publish next to the Setup; kept by hand.
+- `sources.lock`: the source archives of Qt, PySide6 and shiboken6 (74 MB), which the build downloads into
+  `dist\sources\` to be published next to the Setup; kept by hand. Their version must be that of PySide6 in
+  `requirements.lock`: otherwise the build warns, and `--release` stops.
 - `requirements.lock`, `build-requirements.lock`: generated, with the SHA-256 that PyPI publishes:
   ```
   python installer/build_installer.py --lock --work-dir D:\MechanicsSketches-build
@@ -129,8 +132,20 @@ Windows account or machine, or uninstall first. `--allow-replacing-installation`
   libraries and plugins only it needs) and check the licences of what it brings: some modules of the wheel are GPL only
   (`QT_GPL_ONLY`; the build stops when one is in the stage).
 - A new PySide6: compare the figures of both bindings first (`tests/test_qt_binding.py` covers the known differences;
-  Qt 6.11 introduced a black frame around labels in PDFs), then take the licence texts of the code inside Qt anew
-  (`third_party_native.txt`, from the `qt_attribution.json` files of that Qt version).
+  Qt 6.11 introduced a black frame around labels in PDFs). Then the source and the licence texts of the code inside Qt;
+  until both are of the new version, the build warns (it reads the version of `Qt6Core.dll`), and `--release` stops:
+  1. `sources.lock`: the archives of the new version. Compare each download with the checksum published next to it
+     (`<address>.sha256`) and enter the SHA-256 of the file.
+  2. Unpack the archives into an empty folder outside the checkout, and make a stage (`--stage-only`).
+  3. Write the sections of `third_party_native.txt` and the table `qt6_attributions.md` anew:
+     ```
+     python -I installer/qt_attributions.py --sources <folder> --stage D:\MechanicsSketches-build\stage
+     ```
+     It stops at every third-party part of Qt that it has no decision for (and at strings that are no longer in the
+     DLLs). Look in the CMake files of Qt whether the part is compiled into a file that the installation has, and add the
+     decision with its reason to the script. A Qt module that is new in the installation also needs its source archive
+     in `QT_SOURCES` (`build_installer.py`) and `MODULES` (`qt_attributions.py`).
+  4. Review the difference and commit.
 - The icon: `python tools/make_icon.py --preview <folder>` draws `installer/mechanicssketches.ico` (needs Pillow).
 
 ## Cutting a release
@@ -144,8 +159,10 @@ Windows account or machine, or uninstall first. `--allow-replacing-installation`
    ```
 3. Tag the commit `v<version>` and push the tag.
 4. Create the GitHub release `v<version>` and attach from `dist\`: `MechanicsSketches-Setup-<version>.exe`,
-   `SHA256SUMS.txt` and the archives in `sources\`, if any (the LGPL v3 asks that the source of Qt and PySide6 stays
-   available as long as the Setup is offered; `THIRD_PARTY_NOTICES.txt` names its address on download.qt.io).
+   `SHA256SUMS.txt` and every archive in `sources\` that `SHA256SUMS.txt` lists (`pyside-setup-`, `qtbase-`,
+   `qtimageformats-` and `qtsvg-everywhere-src-<Qt version>.tar.xz`). The archives are not optional:
+   `THIRD_PARTY_NOTICES.txt` in the installation says that the source of Qt and PySide6 is on that page. Keep them there
+   as long as the Setup is offered.
 
 ## Known limitations
 
@@ -169,8 +186,8 @@ that the user may replace; `THIRD_PARTY_NOTICES.txt` (from `installer/THIRD_PART
 the source code is, and `LGPL-3.0.txt` holds the texts of the LGPL v3 and the GPL v3. Qt's GPL-only modules and tools
 are left out. `THIRD_PARTY_LICENSES.txt` holds Python's licence, the curated texts of `installer/third_party_native.txt`
 (libraries compiled into Python, the Visual C++ runtime, PySide6, Qt and the third-party code in it, from Qt's
-`qt_attribution.json` files; still those of Qt 5.15.2, see the note there) and the licence files of every installed
-distribution. Files left out of the packages are listed in `BUILD_INFO.txt` and taken out of the packages' RECORD files;
-no other file of a package is changed. The Visual C++ runtime files are Microsoft Distributable Code: Microsoft lets
+`qt_attribution.json` files; `qt6_attributions.md` says for each of their entries whether it is in the installation, and
+why) and the licence files of every installed distribution. Files left out of the packages are listed in `BUILD_INFO.txt`
+and taken out of the packages' RECORD files; no other file of a package is changed. The Visual C++ runtime files are Microsoft Distributable Code: Microsoft lets
 licensed users of Visual Studio (the free Community edition counts) distribute them with their applications, so whoever
 publishes a Setup needs such a licence.
