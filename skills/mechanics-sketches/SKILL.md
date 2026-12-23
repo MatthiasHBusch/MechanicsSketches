@@ -26,7 +26,7 @@ pip install git+https://github.com/MatthiasHBusch/MechanicsSketches.git
 Or install dependencies manually and add to `PYTHONPATH`:
 
 ```bash
-pip install matplotlib PyQt5
+pip install matplotlib PySide6-Essentials    # nothing for Qt if PyQt5 is there already
 export PYTHONPATH="/path/to/parent/of/MechanicsSketches:$PYTHONPATH"
 ```
 

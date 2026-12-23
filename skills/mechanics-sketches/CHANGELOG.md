@@ -68,6 +68,8 @@
 - Importing the package no longer imports Qt or matplotlib; the renderers load on
   first use
 - Python 3.10 or newer; packaging with `pyproject.toml` extras `editor`, `mcp`, `all`
+- Runs on Qt 6 (PySide6) as well as on Qt 5 (PyQt5), with the same figures; the Windows Setup ships PySide6 (LGPL v3)
+  instead of PyQt5 (GPL v3). Where both are installed, PyQt5 is used unless `MECHANICSSKETCHES_QT=pyside6`
 - Elements new in 1.5 reworked after review: labels beside the symbol, aligned away
   from it (no overlap at large absolute `fontsize`, no jump on rotation), also for
   the label parameters new in 1.5 of supports, hinge, beam and truss; `damper`
