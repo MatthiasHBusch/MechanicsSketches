@@ -271,6 +271,7 @@ def test_drop_file_on_window_and_canvas(win, tmp_path):
     md = QMimeData()
     md.setUrls([QUrl.fromLocalFile(p)])
     _drop(win, md)
+    process()
     assert win.document.path == os.path.abspath(p)
     # dropped on the canvas while dirty: asks, "cancel" keeps the sketch
     win.place_at("force", 0, 0)
@@ -279,10 +280,31 @@ def test_drop_file_on_window_and_canvas(win, tmp_path):
     md2.setUrls([QUrl.fromLocalFile(q)])
     win.dialogs.answers["ask_save"] = "cancel"
     _drop(win.view, md2)
+    process()
     assert win.document.path == os.path.abspath(p) and win.document.dirty
     win.dialogs.answers["ask_save"] = "discard"
     _drop(win.view, md2)
+    process()
     assert win.document.path == os.path.abspath(q)
+
+
+@pytest.mark.parametrize("target", ["window", "canvas"])
+def test_a_drop_is_over_before_any_dialog_is_shown(win, tmp_path, target):
+    """Explorer waits until the drop handler returns; it used to wait for the message boxes."""
+    widget = win if target == "window" else win.view
+    bad = tmp_path / "kaputt.msketch"
+    bad.write_text("{ not json", encoding="utf-8")
+    win.place_at("force", 0, 0)
+    win.dialogs.answers["ask_save"] = "discard"
+    md = QMimeData()
+    md.setUrls([QUrl.fromLocalFile(str(bad))])
+    calls = len(win.dialogs.calls)
+    _drop(widget, md)
+    assert len(win.dialogs.calls) == calls                      # the handler has returned: nothing yet
+    process()
+    assert win.dialogs.calls[calls] == "ask_save"               # now it asks, tries and reports
+    assert win.dialogs.calls[calls + 1][:2] == ("error", "Cannot open file")
+    assert len(win.dialogs.calls) == calls + 2
 
 
 def test_drop_library_element_on_canvas(win):

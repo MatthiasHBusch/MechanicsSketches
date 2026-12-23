@@ -105,7 +105,7 @@ class MainWindow(QMainWindow, HostBase):
         v.cursorMoved.connect(self._cursor_moved)
         v.zoomChanged.connect(self._zoom_changed)
         v.contextMenuRequested.connect(self._canvas_menu)
-        v.fileDropped.connect(self.open_path)
+        v.fileDropped.connect(self._open_dropped)
         v.elementDropped.connect(self._element_dropped)
         self.setAcceptDrops(True)
         self._looking = False            # in _reachable
@@ -1015,8 +1015,13 @@ class MainWindow(QMainWindow, HostBase):
     def dropEvent(self, ev):
         for url in ev.mimeData().urls():
             if url.isLocalFile():
-                self.open_path(url.toLocalFile())
+                self._open_dropped(url.toLocalFile())
                 break
+
+    def _open_dropped(self, path):
+        """Open a dropped file once the drop is over: until the drop handler returns, the program
+        the file comes from (Explorer) waits, and opening may ask or report something."""
+        QTimer.singleShot(0, lambda: self.open_path(path))
 
     # ============================================================ closing
     def closeEvent(self, ev):
