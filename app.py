@@ -222,6 +222,10 @@ def main(argv=None):
         QApplication.setAttribute(Qt.ApplicationAttribute.AA_EnableHighDpiScaling, True)
         QApplication.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps, True)
     app = QApplication.instance() or QApplication(sys.argv[:1])
+    if qt.QT6 and sys.platform == "win32":
+        # the look Qt 5 has; Qt 6's own style for Windows 11 follows the dark mode, and the colours
+        # of the panels are made for a light window
+        app.setStyle("windowsvista")
     app.setApplicationName("MechanicsSketches")
     app.setOrganizationName("MechanicsSketches")
 

@@ -56,8 +56,22 @@ def _arrow_arc(p, ccw):
     p.drawPolygon(QPolygonF([tip, b1, b2]))
 
 
+def _round_arrow(p, back):
+    """Undo and redo: the round green arrows of Qt 5's standard icons (Qt 6 has bare triangles)."""
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QBrush(QColor(62, 150, 44)))
+    p.drawEllipse(QPointF(11, 11), 9, 9)
+    if not back:
+        p.translate(22, 0)
+        p.scale(-1, 1)
+    p.setBrush(QBrush(QColor("white")))
+    p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in (
+        (4.5, 11), (11, 5), (11, 9.2), (17, 9.2), (17, 12.8), (11, 12.8), (11, 17))]))
+
+
 def icon(name):
-    """A QIcon by name: grid, snap_grid, snap_objects, zoom_fit, rotate_ccw, rotate_cw, select."""
+    """A QIcon by name: grid, snap_grid, snap_objects, zoom_fit, rotate_ccw, rotate_cw, select,
+    undo, redo."""
     if name in _cache:
         return _cache[name]
     pm, p = _canvas()
@@ -85,6 +99,8 @@ def icon(name):
         p.drawRect(QRectF(7.5, 8, 7, 6))
     elif name in ("rotate_ccw", "rotate_cw"):
         _arrow_arc(p, name == "rotate_ccw")
+    elif name in ("undo", "redo"):
+        _round_arrow(p, name == "undo")
     elif name == "select":
         path = QPainterPath()
         path.moveTo(6, 3)

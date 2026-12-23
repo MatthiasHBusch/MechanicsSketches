@@ -173,9 +173,9 @@ class MainWindow(QMainWindow, HostBase):
         self.a_settings = A("Sketch &Settings...", self.sketch_settings_dialog)
         self.a_quit = A("&Quit", self.close, QKeySequence.StandardKey.Quit)
         self.a_undo = A("&Undo", self.undo, QKeySequence.StandardKey.Undo,
-                        icon=st.standardIcon(QStyle.StandardPixmap.SP_ArrowBack))
+                        icon=icons.icon("undo"))
         self.a_redo = A("&Redo", self.redo, [QKeySequence.StandardKey.Redo, "Ctrl+Y"],
-                        icon=st.standardIcon(QStyle.StandardPixmap.SP_ArrowForward))
+                        icon=icons.icon("redo"))
         self.a_cut = A("Cu&t", self.cut, QKeySequence.StandardKey.Cut)
         self.a_copy = A("&Copy", self.copy, QKeySequence.StandardKey.Copy)
         self.a_paste = A("&Paste", self.paste, QKeySequence.StandardKey.Paste)
