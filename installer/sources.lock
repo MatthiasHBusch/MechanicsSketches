@@ -1,5 +1,10 @@
 # Source archives that build_installer.py downloads into dist/sources, to be published next to the Setup (SHA-256
 # checked). Format: name==version url sha256. Kept by hand.
-# Empty: the source code of the LGPL parts (Qt, PySide6, shiboken6) is named with its address on download.qt.io in
-# THIRD_PARTY_NOTICES.txt. To offer the source of PySide6 and shiboken6 next to the Setup as well (17 MB), add
-#   pyside6-essentials==6.12.1 https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz <sha256>
+# The source of the parts under the LGPL, as The Qt Company publishes it: PySide6 with shiboken6, and the archives of Qt
+# whose libraries or plugins are in the installation (installer/qt6_attributions.md lists them), 74 MB in all. Each SHA-256
+# was computed from the downloaded file, after comparing the file with the checksum published next to it (.sha256).
+# The version is that of PySide6 in requirements.lock; the build warns when it is not (--release stops).
+pyside-setup==6.12.1 https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz 0aa1cc6fccad1a3d326c01a793597d2c7cc9c81a9da2c2dd37e5d0bab04f2300
+qtbase==6.12.1 https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53
+qtimageformats==6.12.1 https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtimageformats-everywhere-src-6.12.1.tar.xz 20a40732228cf0734c5b2335d4a816c1cab97dcdcc6d13073c0b1065e1c6c608
+qtsvg==6.12.1 https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz 6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1

@@ -25,10 +25,13 @@ Source code
   - MechanicsSketches, and the scripts that build this installer from it (the folder installer/ of the
     repository): {repo}, the release tag v{version}
     (this installation was built from {source}).
-  - PySide6 and shiboken6 {pyside6}:
+  - Qt {qt}, PySide6 {pyside6} and shiboken6 {shiboken6}: the complete source archives, unchanged as The Qt Company
+    publishes them, are next to the Setup on the page of its release,
+    {repo}/releases/tag/v{version}
+{archives}
+    The Qt Company offers them, too:
+    https://download.qt.io/archive/qt/{qt_series}/{qt}/submodules/ and
     https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-{pyside6}-src/
-  - Qt {pyside6}: https://download.qt.io/official_releases/qt/{qt_series}/{pyside6}/ (after some time under
-    https://download.qt.io/archive/qt/{qt_series}/{pyside6}/)
   - Python {python} and every other package: https://www.python.org and https://pypi.org, under the names and
     versions listed at the top of THIRD_PARTY_LICENSES.txt.
 
@@ -45,6 +48,8 @@ The other components
   Python, matplotlib, NumPy, Pillow, the MCP SDK and the other packages are under permissive licences (PSF, BSD,
   MIT, Apache 2.0 and similar), and so is the code that the Qt libraries contain (FreeType, HarfBuzz, libpng,
   libjpeg-turbo, PCRE2, zlib and others). THIRD_PARTY_LICENSES.txt lists every component with its licence text.
+  This software is based in part on the work of the Independent JPEG Group and on the work of the FreeType Team.
+  Portions of this software are copyright (c) 2026 The FreeType Project (www.freetype.org). All rights reserved.
   The Visual C++ runtime files (msvcp140*.dll, vcruntime140*.dll) are not free software: they are system libraries of
   Microsoft's compiler, copyright Microsoft Corporation, passed on unmodified as Microsoft Distributable Code; the
   terms are in the section 'Microsoft Visual C++ runtime files' of THIRD_PARTY_LICENSES.txt.

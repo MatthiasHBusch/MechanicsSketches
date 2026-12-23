@@ -47,7 +47,8 @@ Steps:
     it with the MIT licence before the installation. Also LICENSE.txt, BUILD_INFO.txt, the icon and the marker file
     mechanicssketches-installation.txt (with the AppId; the installer recognises its own folders by it).
  7. ISCC compiles installer/mechanicssketches.iss with the version of the package; the source archives named in
-    installer/sources.lock are downloaded into dist/sources; dist/SHA256SUMS.txt lists the Setup and those archives.
+    installer/sources.lock (Qt, PySide6 and shiboken6, about 74 MB) are downloaded into dist/sources, to be published
+    next to the Setup; dist/SHA256SUMS.txt lists the Setup and those archives.
 
 Options: --stage-only (steps 1-6), --skip-stage (only step 7, on an existing stage), --allow-dirty (see above),
 --lock (write the lock files anew and stop, see below), --require-mcp-server (a missing MCP server stops the build),
@@ -63,7 +64,9 @@ Updating:
       python installer/build_installer.py --lock --allow-dirty
   which resolves them with the staged Python (binary wheels only) and writes installer/requirements.lock,
   installer/build-requirements.lock with the SHA-256 that PyPI publishes for each file. sources.lock (the source of
-  PySide6) is kept by hand: its archives are on download.qt.io, not on PyPI.
+  Qt and PySide6) is kept by hand: its archives are on download.qt.io, not on PyPI. After a new PySide6 it and the
+  licence texts of the code inside Qt must follow (installer/qt_attributions.py; README.md, Locks and updates); the
+  build warns until they do (qt_problems).
   Review the difference, check NATIVE_COVERAGE and installer/third_party_native.txt against what the new wheels
   bundle (the build stops on any .dll it does not know), and commit.
 The installer is not signed: Windows SmartScreen warns for every newly downloaded copy (installer/README.md).
@@ -98,7 +101,9 @@ LOCK = HERE / "requirements.lock"
 BUILD_LOCK = HERE / "build-requirements.lock"
 SOURCES_LOCK = HERE / "sources.lock"
 NATIVE = HERE / "third_party_native.txt"
-QT_NOTE = "TO BE UPDATED FOR QT 6"                       # in third_party_native.txt while that is not done
+# the archives that sources.lock must name: the source of every shipped file of Qt, PySide6 and shiboken6
+# (qt_attributions.py, SHIPPED, says which file comes from which)
+QT_SOURCES = ("pyside-setup", "qtbase", "qtimageformats", "qtsvg")
 NOTICES = HERE / "THIRD_PARTY_NOTICES.txt"
 LGPL = HERE / "LGPL-3.0.txt"                             # with the GPL v3, which it supplements
 APP = "MechanicsSketches"
@@ -496,8 +501,8 @@ def make_locks() -> None:
            "--report", tmp / "report.json", f"{wheel}[all]"))
     write_lock(LOCK, lock_from_report(tmp / "report.json"), CONSTRAINTS,
                "every dependency of MechanicsSketches[all] (editor and MCP server)")
-    if locked_versions()["pyside6-essentials"] not in SOURCES_LOCK.read_text(encoding="utf-8"):
-        say(f"  {SOURCES_LOCK.name} names the source of another PySide6: change it by hand")
+    for problem in qt_problems(qt_version(locked_versions()["pyside6-essentials"])):
+        say(f"  to be done by hand: {problem}")
 
 
 # ---------------------------------------------------------------------------------------------- 4. clean-up
@@ -968,6 +973,46 @@ def locked_versions() -> dict:
             for line in LOCK.read_text(encoding="utf-8").splitlines() if "==" in line and not line.startswith("#")}
 
 
+def qt_version(pyside6: str) -> str:
+    """The version of Qt in a PySide6: its first three numbers (6.8.2.1 is a second PySide6 for Qt 6.8.2)"""
+    return ".".join(pyside6.split(".")[:3])
+
+
+def source_archives() -> list:
+    """The entries of sources.lock: (name, version, url, SHA-256). The names are those of the archives, not PyPI's."""
+    out = []
+    for line in SOURCES_LOCK.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        m = re.fullmatch(r"([\w.-]+)==([\w.]+) (https://\S+/([^/\s]+)) ([0-9a-f]{64})", line.strip())
+        if not m or m[1] not in m[4] or m[2] not in m[4]:
+            raise SystemExit(f"{SOURCES_LOCK.name}: not 'name==version url sha256', or the file of the address is not of "
+                             f"that name and version:\n  {line}")
+        out.append((m[1], m[2], m[3], m[5]))
+    names = [name for name, *_ in out]
+    if len(set(names)) != len(names):
+        raise SystemExit(f"{SOURCES_LOCK.name} names an archive twice: {', '.join(names)}")
+    return out
+
+
+def qt_problems(qt: str) -> list:
+    """What does not belong to this version of Qt: the licence texts of the third-party code inside Qt and shiboken6
+    (the titles of the sections in third_party_native.txt) and the source archives in sources.lock."""
+    versions = {"Qt": qt, "shiboken6": locked_versions()["shiboken6"]}
+    titles = re.findall(r"^[^\n]* \(in (Qt|shiboken6) ([^\s()]+)\)$", NATIVE.read_text(encoding="utf-8"), re.M)
+    out = []
+    for product, version in versions.items():
+        found = sorted({v for p, v in titles if p == product}) or ["no version"]
+        if found != [version]:
+            out.append(f"{NATIVE.name}: the licence texts of the code inside {product} are of {', '.join(found)}, not of "
+                       f"{product} {version} (run installer/qt_attributions.py)")
+    archives = {name: version for name, version, *_ in source_archives()}
+    versions = {n: locked_versions()["pyside6-essentials"] if n == "pyside-setup" else qt for n in QT_SOURCES}
+    out += [f"{SOURCES_LOCK.name}: the source archive {name} is {archives.get(name, 'missing')}, needed is {version}"
+            for name, version in versions.items() if archives.get(name) != version]
+    return out
+
+
 def unlocked() -> list:
     """Installed distributions that are not in requirements.lock (pip comes with the runtime, MechanicsSketches is
     the checkout)."""
@@ -1075,7 +1120,9 @@ def notice_values(v: str, src: dict) -> dict:
         source = f"commit {src['commit']}" + (" with uncommitted changes" if src["dirty"] else "")
     return {"version": v, "source": source, "repo": REPO_URL, "python": PYTHON["version"],
             "pyside6": pinned["pyside6-essentials"], "shiboken6": pinned["shiboken6"],
-            "qt_series": pinned["pyside6-essentials"].rpartition(".")[0],
+            "qt": qt_version(pinned["pyside6-essentials"]),
+            "qt_series": qt_version(pinned["pyside6-essentials"]).rpartition(".")[0],
+            "archives": "\n".join(f"      {url.rpartition('/')[2]}" for _, _, url, _ in source_archives()),
             "vc_runtime": VC_RUNTIME_SOURCE["version"]}
 
 
@@ -1139,9 +1186,12 @@ def stage(src: dict, require_mcp_server: bool, release: bool) -> None:
     say(f"  every .dll of the runtime is one of the {len(NATIVE_COVERAGE)} listed in NATIVE_COVERAGE; the {n_pyd} "
         ".pyd files are extension modules of Python (DLLs\\) or of a distribution whose RECORD lists them")
     write_notes(v, src)
-    if QT_NOTE in NATIVE.read_text(encoding="utf-8"):
-        warn("third_party_native.txt: the licence texts of the code inside Qt are still those of Qt 5.15.2, not of the "
-             f"Qt in PySide6 {locked_versions()['pyside6-essentials']}", release, "--release")
+    qt = dotted((file_version(RUNTIME / SP / "PySide6/Qt6Core.dll") or ())[:3])
+    problems = qt_problems(qt)
+    for problem in problems:
+        warn(problem, release, "--release")
+    if not problems:
+        say(f"  licence texts of the code inside Qt and source archives (sources.lock): of Qt {qt}, as Qt6Core.dll")
     n = write_licences(STAGE / "THIRD_PARTY_LICENSES.txt", v)
     say(f"THIRD_PARTY_LICENSES.txt: Python, the native libraries and {n} distributions; THIRD_PARTY_NOTICES.txt")
     hits = find_build_paths()
@@ -1186,15 +1236,16 @@ def fetch_sources() -> list:
     """The source archives of sources.lock into dist/sources (hash-checked); returns their paths."""
     say("Source archives (sources.lock)")
     out = []
-    for line in SOURCES_LOCK.read_text(encoding="utf-8").splitlines():
-        if not line.strip() or line.startswith("#"):
-            continue
-        _, url, digest = line.split()
+    for _, _, url, digest in source_archives():
         cached = download(url, DOWNLOADS / "sources" / url.rsplit("/", 1)[1], digest)
         target = DIST / "sources" / cached.name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(cached, target)
         out.append(target)
+    say(f"  {len(out)} archives, {sum(map(size_mb, out)):.0f} MB, to be published next to the Setup")
+    other = sorted(f.name for f in (DIST / "sources").glob("*") if f not in out)
+    if other:
+        say(f"  not of this version, do not publish: {', '.join(other)}")
     return out
 
 
@@ -1222,7 +1273,7 @@ def main(argv=None):
     ap.add_argument("--release", action="store_true",
                     help="a release build: every warning of the checks stops the build (implies --require-mcp-server)")
     ap.add_argument("--lock", action="store_true",
-                    help="write requirements.lock, build-requirements.lock and sources.lock anew, then stop")
+                    help="write requirements.lock and build-requirements.lock anew, then stop")
     args = ap.parse_args(argv)
     if sys.platform != "win32":
         raise SystemExit("The installer is built on Windows.")
