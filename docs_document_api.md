@@ -66,6 +66,7 @@ for h in registry.handles(obj):                     # what the editor lets the u
 changes = registry.drag_handle(obj, "tip", 60, 60)  # {"length": ..., "angle_deg": ..., "cx": ...}
 doc.update(oid, changes)
 registry.connection_points(obj)                     # points that snap onto other objects
+registry.reference_point(obj)                       # the one point an element hangs on, or None
 registry.direction(obj)                             # angle an object is turned by, or None
 ```
 

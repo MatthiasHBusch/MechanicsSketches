@@ -41,7 +41,7 @@
   `label_de`, `label_for(language)`), so the editor need not show raw names such as
   `cx` or `angle_deg`
 - Direct manipulation in the editor: drag the dashed selection frame to resize one or
-  several objects in proportion; two end handles on arrows, forces, moment vectors,
+  several objects in proportion (a support or force stays on its point); two end handles on arrows, forces, moment vectors,
   loads, walls and dimensions (the other end stays), handles for the single sizes and
   angles of gears, pulleys, masses, cross-sections, arcs, springs, circles, ellipses,
   rectangles ...; angles and sizes snap with the grid (Alt: free)

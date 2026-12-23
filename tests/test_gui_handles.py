@@ -335,6 +335,7 @@ def frame(win):
 
 
 def test_drag_the_frame_scales_about_the_opposite_corner(win):
+    """Here with Shift: a mass hangs on one point, see test_a_support_stays_on_its_beam_end."""
     m = add(win, "mass", cx=50, cy=20, width=80, height=40, scale_factor=SF, annotation="m")
     x0, y0, x1, y1 = frame(win)
     before = win.core.visual_rect([m])
@@ -349,13 +350,13 @@ def test_drag_the_frame_scales_about_the_opposite_corner(win):
     start = json.dumps(params_of(win, m))
     k = 0.5                                                            # half the diagonal further
     end = (x1 + k * (x1 - x0), y1 + k * (y1 - y0))
-    drag(win.view, (x1, y1), end, release=False)
+    drag(win.view, (x1, y1), end, mods=SHIFT, release=False)
     live = win.core.visual_rect([m])                                   # the preview: same items
     assert len(win.document.undo_stack_labels()) == n and "1.5" in text(win)
     label = registry.get_spec("mass").param("scale_factor").label
     assert f"{label} = 30" in text(win)
     win.view.grab()
-    mouse(win.view, "release", *end)
+    mouse(win.view, "release", *end, mods=SHIFT)
     p = params_of(win, m)
     assert (p["width"], p["height"], p["scale_factor"]) == (120, 60, 30)      # ratio kept
     after = win.core.visual_rect([m])
@@ -408,6 +409,85 @@ def test_scale_several_objects_in_one_step(win):
     assert json.dumps(doc.to_sketch()["objects"]) == start
 
 
+def test_a_support_stays_on_its_beam_end(win):
+    """The frame of a single support resizes it about its hinge; Shift: about the opposite corner."""
+    win.document.add("beam", {"ax": 100, "ay": 0, "bx": 200, "by": 0, "scale_factor": SF})
+    s = add(win, "pinned_support", cx=100, cy=0, scale_factor=SF, annotation="A")
+    x0, y0, x1, y1 = frame(win)
+    mouse(win.view, "move", x1, y0)
+    assert "Fixed: reference point (Shift: opposite corner)" in text(win)
+    assert win.view.viewport().toolTip() == text(win)
+    end = (100 + 1.5 * (x1 - 100), 1.5 * y0)              # 1.5 times as far from the hinge
+    n = len(win.document.undo_stack_labels())
+    drag(win.view, (x1, y0), end, release=False)
+    assert "Size × 1.5 " in text(win) and "Fixed: reference point" in text(win)
+    live, dashed = win.core.visual_rect([s]), frame(win)
+    assert win.tool._scale_pivot == (100, 0)
+    win.view.grab()
+    mouse(win.view, "release", *end)
+    p = params_of(win, s)
+    assert (p["cx"], p["cy"], p["scale_factor"]) == (100, 0, 1.5 * SF)
+    after = win.core.visual_rect([s])                     # what the preview and its frame showed
+    for side in ("left", "right", "top", "bottom"):
+        assert getattr(live, side)() == pytest.approx(getattr(after, side)(), abs=0.3), side
+    assert dashed == pytest.approx(frame(win), abs=0.3)
+    assert len(win.document.undo_stack_labels()) == n + 1
+    assert_scene_matches(win.core.scene, win.document)
+    win.document.undo()
+    before = win.core.visual_rect([s])
+    end = (x1 + 0.5 * (x1 - x0), y0 - 0.5 * (y1 - y0))
+    drag(win.view, (x1, y0), end, mods=SHIFT, release=False)
+    assert "Size × 1.5 " in text(win) and "Fixed: opposite corner" in text(win)
+    mouse(win.view, "release", *end, mods=SHIFT)
+    after = win.core.visual_rect([s])
+    assert (after.left(), after.bottom()) == pytest.approx((before.left(), before.bottom()), abs=0.3)
+    p = params_of(win, s)
+    assert p["scale_factor"] == 1.5 * SF and (p["cx"], p["cy"]) != (100, 0)
+
+
+@pytest.mark.parametrize("corner", [(0, 0), (0, 1), (1, 0), (1, 1)])
+def test_a_force_stays_on_the_point_it_acts_on(win, corner):
+    f = add(win, "force", cx=60, cy=10, scale_factor=SF, angle_deg=0, annotation="F")
+    x0, y0, x1, y1 = frame(win)
+    grab = (x1 if corner[0] else x0, y1 if corner[1] else y0)
+    far = (60 + 1.6 * (grab[0] - 60), 10 + 1.6 * (grab[1] - 10))
+    drag(win.view, grab, far)
+    p = params_of(win, f)
+    assert (p["cx"], p["cy"]) == (60, 10)
+    if corner[1]:
+        assert p["scale_factor"] == pytest.approx(1.6 * SF)
+    else:                                                 # 24 px beside the point: less sensitive
+        assert 1.3 * SF < p["scale_factor"] < 1.6 * SF
+    point = next(h for h in registry.handles(win.document.get(f)) if h.name == "point")
+    assert (point.x, point.y) == (60, 10)
+    x0, y0, x1, y1 = frame(win)
+    grab = (x1 if corner[0] else x0, y1 if corner[1] else y0)
+    sf = p["scale_factor"]
+    drag(win.view, grab, (0.5 * (grab[0] + 60), 0.5 * (grab[1] + 10)))
+    p = params_of(win, f)
+    assert (p["cx"], p["cy"]) == (60, 10) and p["scale_factor"] < sf
+
+
+def test_what_stays_when_the_frame_is_dragged(win):
+    """One reference point: that; two points, dimensions, primitives, several objects: the corner."""
+    doc = win.document
+    ids = {n: doc.add(n, example(n)) for n in ("hinge", "gear_cut", "distributed_load", "beam", "circle",
+                                               "text", "dimension_arrow", "dimension_arrow_pp")}
+    ids["group"] = doc.group([doc.add("force", {"scale_factor": SF})], name="G")
+    fixed = {}
+    for name, oid in ids.items():
+        win.core.set_selection([oid])
+        fixed[name] = [f[1] for f in win.tool._fixed_points()]
+    point, corner, centre = "reference point", "opposite corner", "centre"
+    assert fixed == {"hinge": [point, corner], "gear_cut": [point, corner],
+                     "distributed_load": [point, corner], "beam": [corner, centre],
+                     "circle": [corner, point], "text": [corner, point],
+                     "dimension_arrow": [corner, point], "dimension_arrow_pp": [corner, centre],
+                     "group": [corner, centre]}
+    win.core.set_selection([ids["hinge"], ids["gear_cut"]])
+    assert [f[1] for f in win.tool._fixed_points()] == [corner, centre]
+
+
 def test_frame_drag_escape_shift_alt_and_limits(win):
     s = add(win, "pinned_support", cx=100, cy=0, scale_factor=SF)
     rev = win.document.revision
@@ -417,18 +497,22 @@ def test_frame_drag_escape_shift_alt_and_limits(win):
     mouse(win.view, "release", x1 + 30, y0 - 30)
     assert win.document.revision == rev and win.core.selection == [s]
     assert_scene_matches(win.core.scene, win.document)
-    drag(win.view, (x1, y0), (x1 + 30, y0 - 30), mods=SHIFT)           # about the hinge point
+    drag(win.view, (x1, y0), (x1 + 30, y0 - 30))
     p = params_of(win, s)
-    assert (p["cx"], p["cy"]) == (100, 0) and p["scale_factor"] > 25
-    assert round(p["scale_factor"] / SF * 50, 6) % 1 == 0              # tidy factors
+    assert p["scale_factor"] > 25 and round(p["scale_factor"] / SF * 50, 6) % 1 == 0    # tidy factors
     win.document.undo()
     drag(win.view, (x1, y0), (x1 + 7.3, y0 - 4.1), mods=ALT)
     assert round(params_of(win, s)["scale_factor"] / SF * 50, 3) % 1 != 0      # free
     win.document.undo()
-    drag(win.view, (x1, y0), (x0 - 500, y1 + 500))                     # through the fixed corner
-    assert 0 < params_of(win, s)["scale_factor"] < SF
-    r = win.core.visual_rect([s])
-    assert max(r.width(), r.height()) * win.view.scale_factor > 5      # still visible
+    for mods in (Qt.NoModifier, SHIFT):                                # through the fixed point
+        drag(win.view, (x1, y0), (x0 - 500, y1 + 500), mods=mods)
+        assert 0 < params_of(win, s)["scale_factor"] < 0.5 * SF
+        r = win.core.visual_rect([s])
+        assert max(r.width(), r.height()) * win.view.scale_factor > 5  # still visible
+        win.document.undo()
+    x0, y0, x1, y1 = frame(win)
+    drag(win.view, (100, y1), (100, y1 + 3), mods=ALT)                 # 9 px, right above the hinge
+    assert SF < params_of(win, s)["scale_factor"] < 1.5 * SF           # not too sensitive there
 
 
 def test_right_button_during_a_drag(win):
@@ -624,7 +708,7 @@ def test_a_file_with_the_old_hatchings_is_drawn_and_edited(win, tmp_path):
     win.core.set_selection([w])
     process()
     x0, y0, x1, y1 = frame(win)
-    drag(win.view, (x1, y1), (x1 + (x1 - x0), y1 + (y1 - y0)))
-    assert params_of(win, w)["length"] == 120 and params_of(win, w)["side"] == "right"
+    drag(win.view, (x1, y1), (120 + 2 * (x1 - 120), 2 * y1))
+    assert params_of(win, w)["length"] == 120 and params_of(win, w)["cx"] == 120 and params_of(win, w)["side"] == "right"
     assert_scene_matches(win.core.scene, win.document)
     assert "add_ground_hatching(" in to_python(win.document)

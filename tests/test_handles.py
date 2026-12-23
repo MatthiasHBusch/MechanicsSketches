@@ -13,6 +13,7 @@ import pytest
 
 from MechanicsSketches import registry
 from MechanicsSketches.handles import KINDS, dimension_between
+from test_registry import sample_params
 from test_scale import variants
 
 ALL = registry.element_names()
@@ -291,6 +292,18 @@ def test_connection_points():
                   helper_line_1_length=30, helper_line_2_length=30) == [(0, 0), (100, 0)]
     assert points("wall_hatching", cx=0, cy=0, length=40) == [(0, 0), (0, -20), (0, 20)]
     assert registry.connection_points({"type": "group", "name": "g", "objects": []}) == []
+
+
+def test_reference_point_is_the_one_an_element_hangs_on():
+    with_one = {n for n in registry.element_names()
+                if registry.reference_point(registry.create(n, **sample_params(
+                    registry.get_spec(n)))) is not None}
+    assert {"pinned_support", "fixed_support", "force", "moment", "hinge", "gear_cut", "arrow",
+            "distributed_load", "center_of_mass", "point"} <= with_one
+    assert not with_one & {"beam", "spring", "damper", "dimension_arrow", "dimension_arrow_pp",
+                           "dimension_thickness", "circle", "text", "line", "polygon", "rectangle"}
+    assert registry.reference_point(registry.create("force", cx=3, cy=4)) == (3, 4)
+    assert registry.reference_point({"type": "group", "name": "g", "objects": []}) is None
 
 
 def test_gear_sizes_are_independent():

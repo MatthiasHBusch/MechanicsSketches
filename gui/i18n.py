@@ -175,9 +175,11 @@ GERMAN = {
         "Anfangs- und Endpunkt von %s klicken (oder ziehen). Umschalt: 15°-Schritte.",
     "Agent: %s": "Agent: %s", "Recovered sketch": "Wiederhergestellte Skizze",
     # direct manipulation on the canvas (handles, frame, rotating)
-    "Drag to resize, the proportions stay. Shift: about the reference point, Alt: without steps.":
-        "Ziehen ändert die Größe, die Proportionen bleiben. Umschalt: um den Bezugspunkt, "
+    "Drag to resize, the proportions stay. Fixed: %s (Shift: %s). Alt: without steps.":
+        "Ziehen ändert die Größe, die Proportionen bleiben. Fest: %s (Umschalt: %s). "
         "Alt: ohne Stufen.",
+    "Fixed: %s": "Fest: %s", "reference point": "Bezugspunkt",
+    "opposite corner": "gegenüberliegende Ecke", "centre": "Mitte",
     "Drag to rotate. Shift: 15° steps, Alt: free.":
         "Ziehen dreht. Umschalt: 15°-Schritte, Alt: frei.",
     "Drag to change: %s": "Ziehen ändert: %s",

@@ -122,10 +122,13 @@ What a drag does depends on where it starts; the cursor and the status bar say s
 
 - **The object itself: move.** Its nearest point snaps - the hinge of a support, the point a force acts on, an
   end of a beam - wherever you grab it.
-- **The dashed frame: resize**, with the proportions kept, line widths and labels included. The opposite corner
-  stays; hold **Shift** to keep the reference point instead (a support stays on its beam end). The factor moves
-  in even steps, with **Alt** freely. With several objects selected, the dashed frame around all of them resizes
-  them together.
+- **The dashed frame: resize**, with the proportions kept, line widths and labels included. A single support,
+  force, moment, hinge, wheel or another element placed with one click keeps its **reference point**: a support
+  stays on its beam end, a force on the point it acts on. Anything else - beams and other elements between two
+  points, dimensions, circles, rectangles, text, groups, several objects - keeps the **opposite corner**. Hold
+  **Shift** for the other choice (for objects without a reference point: their centre). A dot marks the point that
+  stays, and the status bar names it. The size follows the distance of the mouse from that point, in even steps,
+  with **Alt** freely. With several objects selected, the dashed frame around all of them resizes them together.
 - **The round knob above the frame: rotate.** A single element placed with one click (support, force, moment, ...)
   turns about its point, anything else about the middle.
 - **A white square: a point or an end.** Drag one end and the other one stays: length and direction follow. That
@@ -287,7 +290,7 @@ elsewhere.
 | Right click | Context menu; while drawing a polygon or polyline: finish it; during a drag: cancel it |
 | Drag the dashed frame | Resize, proportions kept |
 | Shift while drawing, rotating or dragging an end | 15° steps |
-| Shift while dragging the frame | Resize about the reference point instead of the opposite corner |
+| Shift while dragging the frame | Swap the point that stays: reference point (or centre) and opposite corner |
 | Alt while placing or dragging | No snapping, no steps |
 
 ## Troubleshooting

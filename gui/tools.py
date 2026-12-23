@@ -7,7 +7,9 @@ document operation when the gesture ends:
 * drag objects            -> ``move``
 * drag a handle           -> ``update`` of the parameters the registry
   declares for it (:mod:`MechanicsSketches.handles`)
-* drag the frame          -> ``scale`` about the opposite corner
+* drag the frame          -> ``scale`` about the reference point of a single
+  element that has one (a support stays on its beam end), else about the
+  opposite corner; Shift swaps
 * drag the rotate handle  -> ``rotate`` about the pivot (an element's anchor
   for a single one-anchor element, else the centre of the selection)
 * rubber band             -> selection only
@@ -39,9 +41,10 @@ FRAME_OUTSIDE_PX = 4
 HANDLE_SPACING_PX = 14
 #: Objects smaller than this on the screen (and ends nearer together) show no handles.
 SMALL_PX = 22
-#: Fixed point when the frame is dragged. False: the opposite corner, with Shift the reference
-#: point (a support's hinge; else the centre). True: the other way round.
-SCALE_ABOUT_POINT = False
+
+#: Dragging the frame this far (or further: the distance of the grabbed place from the point that
+#: stays) doubles the size.
+MIN_LEVER_PX = 24
 
 #: Values for required, non-anchor parameters of newly placed elements.
 PLACE_DEFAULTS = {"theta1": 0.0, "theta2": 60.0, "text": "Text"}
@@ -286,7 +289,9 @@ class SelectTool(Tool):
         self._changes = None
         self._preview = None        # the object dict shown instead of the dragged one
         self._angle = 0.0
-        self._pivot = None
+        self._pivot = None          # rotating: the point it turns about
+        self._corner = None         # scaling: the corner opposite to the grabbed one
+        self._scale_pivot = None    # scaling: the point that stays (see _fixed_points)
         self._factor = 1.0
         self._hover = None          # ("handle", index) / ("frame", corner)
         self._rects_key = None
@@ -377,8 +382,9 @@ class SelectTool(Tool):
                 hover, cursor, hint = ("handle", i), _handle_cursor(hs[i]), self._handle_hint(hs[i])
             elif corner is not None:
                 hover, cursor = ("frame", corner), _corner_cursor(corner)
-                hint = tr("Drag to resize, the proportions stay. Shift: about the reference point, "
-                          "Alt: without steps.")
+                fixed = [f[1] for f in self._fixed_points()]
+                hint = tr("Drag to resize, the proportions stay. Fixed: %s (Shift: %s). "
+                          "Alt: without steps.") % tuple(fixed)
         self.view.viewport().setCursor(cursor)
         if hover != self._hover:
             had, self._hover = self._hover, hover
@@ -456,12 +462,32 @@ class SelectTool(Tool):
             self._changes = None
             self._state = "handle"
 
+    def _fixed_points(self):
+        """What stays where it is when the frame is dragged, without and with Shift.
+
+        A single element that hangs on one point is resized about that point; everything else
+        about the corner opposite to the grabbed one. Shift takes the other choice; for objects
+        without a reference point that is their centre.
+
+        Returns:
+            Two pairs (point, name); the point of the corner is None.
+        """
+        ids = [i for i in self.core.top_level(self.core.selection) if self.core.document.has(i)]
+        obj = self.core.document.get(ids[0]) if len(ids) == 1 else None
+        spec = registry.spec_for(obj) if obj else None
+        corner = (None, tr("opposite corner"))
+        if obj and registry.reference_point(obj) is not None:
+            return (registry.reference_point(obj), tr("reference point")), corner
+        one = spec is not None and len(spec.anchors) == 1
+        return corner, (self.core.rotation_pivot(ids),
+                        tr("reference point") if one else tr("centre"))
+
     def _start_scale(self, corner):
         whole = overlay.united(self._selection_rects())
         right, top = corner
         self._drag_ids = self.core.top_level(self.core.selection)
-        self._pivot = (whole.left() if right else whole.right(),          # the opposite corner
-                       whole.top() if top else whole.bottom())            # (y up: top() is below)
+        self._corner = (whole.left() if right else whole.right(),         # the opposite corner
+                        whole.top() if top else whole.bottom())           # (y up: top() is below)
         self._press["size"] = math.hypot(whole.width(), whole.height())
         self._factor = 1.0
         self._state = "scale"
@@ -618,24 +644,33 @@ class SelectTool(Tool):
                              f"{_angle_text(old + angle)}   ({angle:+.4g}°)")
 
     def _drag_scale(self, ev, p):
-        """The grabbed place of the frame follows the cursor along its line to the fixed point."""
+        """The size follows the cursor's distance from the fixed point: twice as far away as the
+        grabbed place of the frame is twice as large."""
         shift, _ctrl, alt = _mods(ev)
         ids = [i for i in self._drag_ids if self.core.document.has(i)]
-        pivot = self.core.rotation_pivot(ids) if shift != SCALE_ABOUT_POINT else self._pivot
+        if not ids:
+            self.cancel()
+            return
+        point, name = self._fixed_points()[1 if shift else 0]
+        pivot = self._corner if point is None else point
         p0, size, s = self._press["p"], self._press["size"], self.view.scale_factor
-        ux, uy = p0.x() - pivot[0], p0.y() - pivot[1]
-        reach = math.hypot(ux, uy) or 1.0
-        way = ((p.x() - p0.x()) * ux + (p.y() - p0.y()) * uy) / reach
-        reach = max(reach, size / 3.0, 1e-12)      # near the reference point: not too sensitive
-        factor = 1.0 + way / reach
+        gx, gy = p0.x() - pivot[0], p0.y() - pivot[1]
+        cx, cy = p.x() - pivot[0], p.y() - pivot[1]
+        reach = math.hypot(gx, gy)
+        # beyond the fixed point the distance counts negative: the drawing does not grow again
+        behind = min(0.0, (cx * gx + cy * gy) / reach) if reach else 0.0
+        distance = math.hypot(cx, cy) + 2.0 * behind
+        # grabbed right beside the fixed point: as if further away, it would be too sensitive
+        lever = max(reach, size / 5.0, MIN_LEVER_PX / s)
+        factor = 1.0 + (distance - reach) / lever
         if self.win.settings.get("snap_grid") and not alt:
-            step = next((q for q in (0.1, 0.05, 0.02) if q * reach * s <= 20.0), 0.01)
+            step = next((q for q in (0.1, 0.05, 0.02) if q * lever * s <= 20.0), 0.01)
             factor = round(factor / step) * step
         smallest = min(1.0, max(0.02, 8.0 / max(size * s, 1e-9)))
         self._factor = max(round(factor, 6), smallest)
         self._scale_pivot = pivot
         self.core.scene.set_scaling(ids, self._factor, *pivot)
-        self.win.show_status(self._scale_text(ids))
+        self.win.show_status(self._scale_text(ids) + "   " + tr("Fixed: %s") % name)
 
     def _scale_text(self, ids):
         text = tr("Size × %s") % f"{self._factor:.4g}"

@@ -50,7 +50,7 @@ __all__ = [
     "element_names", "get_spec", "spec_for", "is_component_type", "object_kind", "catalogue",
     "create", "regenerate", "validate_params", "get_params", "set_params", "default_name",
     "translate_component", "rotate_component", "scale_component", "scale_params",
-    "anchor_points", "connection_points", "direction", "handles", "drag_handle", "PRIMITIVE_TYPES",
+    "anchor_points", "connection_points", "reference_point", "direction", "handles", "drag_handle", "PRIMITIVE_TYPES",
 ]
 
 #: Parameter kinds (how a value is edited and validated).
@@ -1996,6 +1996,27 @@ def connection_points(obj):
                      "wall_hatching", "dimension_thickness"):
         points += [(h.x, h.y) for h in handles(obj)]
     return points
+
+
+def reference_point(obj):
+    """The one point (x, y) an element hangs on, or None if there is no such point.
+
+    The hinge of a support, the point a force acts on, the centre of a wheel or of a load: the
+    anchor of an element that has exactly one. The editor resizes such an element about this
+    point, so that it stays where it is attached. None for elements between two points, for
+    dimensions (they measure between two points, however they are stored), primitives and groups.
+
+    Example:
+        >>> reference_point(create("force", cx=40, cy=5))
+        (40, 5)
+        >>> reference_point(create("beam", ax=0, ay=0, bx=50, by=0)) is None
+        True
+    """
+    spec = spec_for(obj)
+    if (spec is None or spec.kind != "component" or len(spec.anchors) != 1
+            or spec.name.startswith("dimension_")):
+        return None
+    return anchor_points(obj)[0]
 
 
 def direction(obj):
