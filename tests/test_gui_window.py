@@ -15,7 +15,7 @@ import math
 import os
 
 import pytest
-from PyQt5.QtCore import QPointF, Qt
+from MechanicsSketches.gui.qt import QPointF, Qt
 
 from gui_helpers import (FakeBridge, assert_scene_matches, click, close_window, drag,  # noqa: F401
                          gui_guard, key, key_click, make_window, mouse, mouse_px, process,
@@ -99,7 +99,7 @@ def test_place_every_element_with_its_tool(win, name):
         for x, y in ((0, 0), (60, 0), (60, 40)):
             mouse(v, "move", x, y)
             click(v, x, y)
-        key(v, Qt.Key_Return)
+        key(v, Qt.Key.Key_Return)
     process()
     doc = win.document
     assert len(doc.ids()) == 1, f"{name}: {doc.ids()}"
@@ -168,7 +168,7 @@ def test_two_point_element_by_dragging_and_escape(win):
     beam = win.document.get(win.document.ids()[0])
     assert (beam["c_params"]["ax"], beam["c_params"]["bx"]) == (0, 200)
     win.set_tool("place:force")
-    key(win.view, Qt.Key_Escape)
+    key(win.view, Qt.Key.Key_Escape)
     assert win.state()["tool"] == "select"
 
 
@@ -194,13 +194,13 @@ def test_snapping_grid_objects_and_angle(win):
     assert (h["c_params"]["cx"], h["c_params"]["cy"]) == (100, 50)
     win.set_tool("place:line")
     click(win.view, 0, 100)
-    mouse(win.view, "move", 100, 120, mods=Qt.ShiftModifier)
-    click(win.view, 100, 120, mods=Qt.ShiftModifier)      # Shift: 15 degree steps
+    mouse(win.view, "move", 100, 120, mods=Qt.KeyboardModifier.ShiftModifier)
+    click(win.view, 100, 120, mods=Qt.KeyboardModifier.ShiftModifier)      # Shift: 15 degree steps
     ln = registry.get_params(win.document.get(win.document.ids()[-1]))
     ang = math.degrees(math.atan2(ln["y1"] - ln["y0"], ln["x1"] - ln["x0"]))
     assert abs(ang / 15 - round(ang / 15)) < 1e-9
     win.set_tool("place:hinge")
-    click(win.view, 203, 48, mods=Qt.AltModifier)    # Alt: no snapping
+    click(win.view, 203, 48, mods=Qt.KeyboardModifier.AltModifier)    # Alt: no snapping
     h = win.document.get(win.document.ids()[-1])
     assert (h["c_params"]["cx"], h["c_params"]["cy"]) == pytest.approx((203, 48), abs=0.6)
     win.settings.set("snap_objects", True)
@@ -210,8 +210,8 @@ def test_polyline_backspace_and_escape(win):
     win.set_tool("place:polyline")
     for p in ((0, 0), (50, 0), (50, 50)):
         click(win.view, *p)
-    key(win.view, Qt.Key_Backspace)                  # removes (50, 50), no object deleted
-    key(win.view, Qt.Key_Return)
+    key(win.view, Qt.Key.Key_Backspace)                  # removes (50, 50), no object deleted
+    key(win.view, Qt.Key.Key_Return)
     pl = win.document.get(win.document.ids()[0])
     assert [list(p) for p in pl["points"]] == [[0, 0], [50, 0]]
 
@@ -223,7 +223,7 @@ def test_text_tool_focuses_the_text_field(win):
     ed = win.properties.editor("text")
     assert ed is not None and ed.hasFocus()
     type_keys(ed, "$M_A$")
-    key_click(ed, Qt.Key_Return)
+    key_click(ed, Qt.Key.Key_Return)
     t = win.document.get(win.document.ids()[0])
     assert t["text"] == "$M_A$"
 
@@ -274,9 +274,9 @@ def _new_value(p, current, varied):
 def _type_into(ed, text):
     ed.setFocus()
     ed.selectAll()
-    key_click(ed, Qt.Key_Delete)
+    key_click(ed, Qt.Key.Key_Delete)
     type_keys(ed, text)
-    key_click(ed, Qt.Key_Return)
+    key_click(ed, Qt.Key.Key_Return)
 
 
 def _enter(editor, p, value):
@@ -438,14 +438,14 @@ def test_click_selects_shift_and_ctrl_toggle_escape_clears(win):
     b, f, h = _beam_scene(win)
     click(win.view, 150, 30)                         # the force arrow above the beam
     assert win.state()["selection"] == [f]
-    click(win.view, 60, 0, mods=Qt.ShiftModifier)
+    click(win.view, 60, 0, mods=Qt.KeyboardModifier.ShiftModifier)
     assert win.state()["selection"] == [f, b]
-    click(win.view, 150, 30, mods=Qt.ControlModifier)
+    click(win.view, 150, 30, mods=Qt.KeyboardModifier.ControlModifier)
     assert win.state()["selection"] == [b]
     click(win.view, 150, -200)                       # empty space
     assert win.state()["selection"] == []
     win.core.set_selection([b])
-    key(win.view, Qt.Key_Escape)
+    key(win.view, Qt.Key.Key_Escape)
     assert win.state()["selection"] == []
     assert win.properties._ids == []
     assert win.tree.selectedItems() == []
@@ -455,7 +455,7 @@ def test_rubber_band_selects_touched_objects(win):
     b, f, h = _beam_scene(win)
     drag(win.view, (120, 60), (180, -30))
     assert set(win.state()["selection"]) == {b, f}
-    drag(win.view, (280, 20), (320, -20), mods=Qt.ShiftModifier)
+    drag(win.view, (280, 20), (320, -20), mods=Qt.KeyboardModifier.ShiftModifier)
     assert set(win.state()["selection"]) == {b, f, h}
 
 
@@ -485,7 +485,7 @@ def test_click_without_drag_changes_nothing(win):
     b, f, h = _beam_scene(win)
     rev = win.document.revision
     mouse(win.view, "press", 150, 30)
-    mouse(win.view, "move", 150.5, 30.5, buttons=Qt.LeftButton)   # below the threshold
+    mouse(win.view, "move", 150.5, 30.5, buttons=Qt.MouseButton.LeftButton)   # below the threshold
     mouse(win.view, "release", 150.5, 30.5)
     assert win.document.revision == rev
 
@@ -521,7 +521,7 @@ def test_rotate_handle_turns_about_the_anchor(win):
     r = math.hypot(rot[1] - cx, rot[2] - cy)
     a0 = math.atan2(rot[2] - cy, rot[1] - cx)
     end = (cx + r * math.cos(a0 + math.radians(88)), cy + r * math.sin(a0 + math.radians(88)))
-    drag(win.view, (rot[1], rot[2]), end, mods=Qt.ShiftModifier)
+    drag(win.view, (rot[1], rot[2]), end, mods=Qt.KeyboardModifier.ShiftModifier)
     p = win.document.get(f)["c_params"]
     assert p["angle_deg"] == pytest.approx(90)
     assert (p["cx"], p["cy"]) == pytest.approx((150, 0))
@@ -532,8 +532,8 @@ def test_arrow_keys_nudge_by_grid_step(win):
     b, f, h = _beam_scene(win)
     win.core.set_selection([h])
     win.view.setFocus()
-    key(win.view, Qt.Key_Right)
-    key(win.view, Qt.Key_Up, Qt.ShiftModifier)
+    key(win.view, Qt.Key.Key_Right)
+    key(win.view, Qt.Key.Key_Up, Qt.KeyboardModifier.ShiftModifier)
     p = win.document.get(h)["c_params"]
     assert (p["cx"], p["cy"]) == (310, 100)
 
@@ -632,15 +632,15 @@ def test_tree_drop_reorders_within_parent(win):
     class _Ev:                          # what QTreeWidget.dropEvent reads
         def __init__(self, pos):
             self._pos = pos
-        def pos(self):
+        def position(self):
             return self._pos
         def setDropAction(self, a):
             pass
         def accept(self):
             pass
     rect = tree.visualItemRect(tree.item_for(h))
-    tree.dropIndicatorPosition = lambda: tree.BelowItem
-    tree.dropEvent(_Ev(rect.center()))
+    tree.dropIndicatorPosition = lambda: tree.DropIndicatorPosition.BelowItem
+    tree.dropEvent(_Ev(QPointF(rect.center())))
     assert win.document.ids() == [f, h, b]
 
 
@@ -688,21 +688,21 @@ def test_zoom_pan_and_context_menu(win):
     v = win.view
     s0 = v.scale_factor
     before = v.to_scene(QPointF(v.mapFromScene(QPointF(100, 0))))
-    wheel(v, 100, 0, 120, Qt.ControlModifier)
+    wheel(v, 100, 0, 120, Qt.KeyboardModifier.ControlModifier)
     assert v.scale_factor == pytest.approx(s0 * 1.15)
     after = v.to_scene(QPointF(v.mapFromScene(QPointF(100, 0))))
     assert abs(after.x() - before.x()) < 2 / v.scale_factor + 1e-6
     c0 = v.center()
     pa = v.mapFromScene(QPointF(100, 0))
     dx = 50 * v.scale_factor
-    mouse_px(v, "press", pa.x(), pa.y(), button=Qt.RightButton)
+    mouse_px(v, "press", pa.x(), pa.y(), button=Qt.MouseButton.RightButton)
     for k in range(1, 6):
-        mouse_px(v, "move", pa.x() + dx * k / 5, pa.y(), buttons=Qt.RightButton)
-    mouse_px(v, "release", pa.x() + dx, pa.y(), button=Qt.RightButton)
+        mouse_px(v, "move", pa.x() + dx * k / 5, pa.y(), buttons=Qt.MouseButton.RightButton)
+    mouse_px(v, "release", pa.x() + dx, pa.y(), button=Qt.MouseButton.RightButton)
     c1 = v.center()
     assert c1.x() == pytest.approx(c0.x() - 50, abs=1.0)        # content follows the mouse
     assert win.document.revision == 3                              # panning edits nothing
-    click(v, 150, 30, button=Qt.RightButton)                       # context menu on the force
+    click(v, 150, 30, button=Qt.MouseButton.RightButton)                       # context menu on the force
     assert win.state()["selection"] == [f]
     menu = win._last_menu
     assert any(a.text() == "&Delete" for a in menu.actions())
@@ -739,13 +739,13 @@ def test_agent_change_during_a_drag(win):
     v = win.view
     mouse(v, "press", 150, 30)
     for x in (155, 160, 170):
-        mouse(v, "move", x, 30, buttons=Qt.LeftButton)
+        mouse(v, "move", x, 30, buttons=Qt.MouseButton.LeftButton)
     # the agent edits the dragged force and another object mid-drag
     win.document.apply([{"op": "update", "id": f, "params": {"color": "red"}},
                         {"op": "move", "ids": [h], "dx": 0, "dy": 10}], author="agent")
     it = win.core.scene.item_for(f)
     assert it.child_items[0].pos().x() == pytest.approx(20)          # offset re-applied
-    mouse(v, "move", 180, 30, buttons=Qt.LeftButton)
+    mouse(v, "move", 180, 30, buttons=Qt.MouseButton.LeftButton)
     mouse(v, "release", 180, 30)
     p = win.document.get(f)["c_params"]
     assert (p["cx"], p["color"]) == (180, "red")
@@ -753,9 +753,9 @@ def test_agent_change_during_a_drag(win):
     assert_scene_matches(win.core.scene, win.document)
     # the agent deletes the object while it is being dragged: the drag is dropped
     mouse(v, "press", 180, 30)
-    mouse(v, "move", 200, 30, buttons=Qt.LeftButton)
+    mouse(v, "move", 200, 30, buttons=Qt.MouseButton.LeftButton)
     win.document.apply([{"op": "remove", "ids": [f]}], author="agent")
-    mouse(v, "move", 210, 30, buttons=Qt.LeftButton)
+    mouse(v, "move", 210, 30, buttons=Qt.MouseButton.LeftButton)
     mouse(v, "release", 210, 30)
     assert not win.document.has(f)
     assert_scene_matches(win.core.scene, win.document)
@@ -767,9 +767,9 @@ def test_agent_change_during_handle_drag_and_placement(win):
     process()
     v = win.view
     mouse(v, "press", 300, 0)
-    mouse(v, "move", 300, 30, buttons=Qt.LeftButton)
+    mouse(v, "move", 300, 30, buttons=Qt.MouseButton.LeftButton)
     win.document.apply([{"op": "update", "id": b, "params": {"color": "blue"}}], author="agent")
-    mouse(v, "move", 300, 40, buttons=Qt.LeftButton)
+    mouse(v, "move", 300, 40, buttons=Qt.MouseButton.LeftButton)
     mouse(v, "release", 300, 40)
     p = win.document.get(b)["c_params"]
     assert (p["by"], p["color"]) == (40, "blue")
@@ -833,14 +833,13 @@ def test_no_keyboard_shortcut_is_ambiguous(win):
     """Ctrl+Y sat twice on Redo (QKeySequence.Redo already holds it on Windows): Qt called it
     ambiguous and Ctrl+Y - as the manual and the Edit menu promise - did nothing."""
     from collections import defaultdict
-    from PyQt5.QtGui import QKeySequence
-    from PyQt5.QtWidgets import QAction
+    from MechanicsSketches.gui.qt import QAction, QKeySequence
     owners = defaultdict(list)
     for a in win.findChildren(QAction):
         for ks in a.shortcuts():
-            owners[ks.toString(QKeySequence.PortableText)].append(a.text())
+            owners[ks.toString(QKeySequence.SequenceFormat.PortableText)].append(a.text())
     assert not {k: v for k, v in owners.items() if len(v) > 1}
-    redo = {ks.toString(QKeySequence.PortableText) for ks in win.a_redo.shortcuts()}
+    redo = {ks.toString(QKeySequence.SequenceFormat.PortableText) for ks in win.a_redo.shortcuts()}
     assert {"Ctrl+Y", "Ctrl+Shift+Z"} <= redo
 
 

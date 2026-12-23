@@ -31,15 +31,20 @@ def _r(v):
     return 0.0 if v == 0 else v
 
 
+def _int(member):
+    """Number of a Qt enum member (PyQt5: an int, PySide6: an Enum)."""
+    return int(getattr(member, "value", member))
+
+
 def _pen(it):
     out = []
     if hasattr(it, "pen"):
         pen = it.pen()
-        out += [pen.color().name(), _r(pen.widthF()), int(pen.style()), int(pen.capStyle()),
-                int(pen.joinStyle()), [_r(d) for d in pen.dashPattern()] if int(pen.style()) > 1 else []]
+        out += [pen.color().name(), _r(pen.widthF()), _int(pen.style()), _int(pen.capStyle()),
+                _int(pen.joinStyle()), [_r(d) for d in pen.dashPattern()] if _int(pen.style()) > 1 else []]
     if hasattr(it, "brush"):
         b = it.brush()
-        out.append(b.color().name() + ("@%d" % b.color().alpha()) if b.style() else "none")
+        out.append(b.color().name() + ("@%d" % b.color().alpha()) if _int(b.style()) else "none")
     return out
 
 
@@ -51,14 +56,14 @@ def _geometry(it):
         return [_r(a.x()), _r(a.y()), _r(b.x()), _r(b.y())]
     if hasattr(it, "path"):
         p = t.map(it.path())
-        return [[int(p.elementAt(i).type), _r(p.elementAt(i).x), _r(p.elementAt(i).y)]
+        return [[_int(p.elementAt(i).type), _r(p.elementAt(i).x), _r(p.elementAt(i).y)]
                 for i in range(p.elementCount())]
     if hasattr(it, "polygon"):
         return [[_r(q.x()), _r(q.y())] for q in t.map(it.polygon())]
     if hasattr(it, "rect"):
-        from PyQt5.QtGui import QPolygonF
-        poly = t.map(QPolygonF(it.rect()))
-        out = [[_r(q.x()), _r(q.y())] for q in poly]
+        r = it.rect()
+        corners = (r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft(), r.topLeft())
+        out = [[_r(q.x()), _r(q.y())] for q in map(t.map, corners)]
         if hasattr(it, "spanAngle"):
             out.append([it.startAngle(), it.spanAngle()])
         return out
@@ -67,11 +72,10 @@ def _geometry(it):
 
 def fingerprint(scene):
     """Canonical (sorted) list of the drawing items of a scene."""
-    from PyQt5.QtWidgets import QGraphicsItem
     rows = []
     for it in scene.items():
         name = type(it).__name__
-        if name == "GGroup" or (it.flags() & QGraphicsItem.ItemHasNoContents):
+        if name == "GGroup" or (it.flags() & it.GraphicsItemFlag.ItemHasNoContents):
             continue
         if name == "GText":
             d = getattr(it, "data_obj", None) or getattr(it, "text_data", None) or {}
@@ -146,7 +150,10 @@ def main():
         print(f"{len(cases)} cases written")
     elif "--check" in sys.argv:
         sys.path.insert(0, sys.argv[sys.argv.index("--check") + 1])
-        from PyQt5.QtWidgets import QApplication
+        try:
+            from MechanicsSketches.gui.qt import QApplication
+        except ImportError:                               # releases up to 1.5
+            from PyQt5.QtWidgets import QApplication
         app = QApplication.instance() or QApplication([])  # noqa: F841
         import MechanicsSketches
         print("package:", MechanicsSketches.__file__)

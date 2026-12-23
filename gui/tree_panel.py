@@ -10,11 +10,10 @@ The generated primitives of an element are not listed (they are not
 addressable); explode the element to edit them individually.
 """
 
-from PyQt5.QtCore import QItemSelection, QItemSelectionModel, Qt, pyqtSignal
-from PyQt5.QtWidgets import QAbstractItemView, QHeaderView, QTreeWidget, QTreeWidgetItem
-
 from .. import registry
 from .i18n import label_of, tr
+from .qt import (QAbstractItemView, QHeaderView, QItemSelection, QItemSelectionModel, Qt,
+                 QTreeWidget, QTreeWidgetItem, Signal, event_pos)
 
 
 def _type_text(obj):
@@ -33,7 +32,7 @@ class ObjectTree(QTreeWidget):
         contextMenuRequested(global_pos)
     """
 
-    contextMenuRequested = pyqtSignal(object)
+    contextMenuRequested = Signal(object)
 
     def __init__(self, core, parent=None):
         super().__init__(parent)
@@ -41,14 +40,15 @@ class ObjectTree(QTreeWidget):
         self.setColumnCount(3)
         self.setHeaderLabels([tr("Name"), tr("Type"), "Id"])
         self.header().setStretchLastSection(False)
-        self.header().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.header().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        self.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
-        self.setDragDropMode(QAbstractItemView.InternalMove)
-        self.setDefaultDropAction(Qt.MoveAction)
-        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.header().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked
+                             | QAbstractItemView.EditTrigger.EditKeyPressed)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(
             lambda pos: self.contextMenuRequested.emit(self.viewport().mapToGlobal(pos)))
         self._items = {}
@@ -56,8 +56,9 @@ class ObjectTree(QTreeWidget):
         self._collapsed = set()
         self.itemSelectionChanged.connect(self._selection_from_tree)
         self.itemChanged.connect(self._renamed)
-        self.itemExpanded.connect(lambda it: self._collapsed.discard(it.data(0, Qt.UserRole)))
-        self.itemCollapsed.connect(lambda it: self._collapsed.add(it.data(0, Qt.UserRole)))
+        role = Qt.ItemDataRole.UserRole
+        self.itemExpanded.connect(lambda it: self._collapsed.discard(it.data(0, role)))
+        self.itemCollapsed.connect(lambda it: self._collapsed.add(it.data(0, role)))
         core.documentChanged.connect(self._on_document_changed)
         core.documentReplaced.connect(self._replaced)
         core.selectionChanged.connect(self.sync_selection)
@@ -80,9 +81,10 @@ class ObjectTree(QTreeWidget):
             oid = obj.get("id")
             name = obj.get("name") or ""
             item = QTreeWidgetItem(parent, [name or _type_text(obj), _type_text(obj), oid or ""])
-            item.setData(0, Qt.UserRole, oid)
-            item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable |
-                          Qt.ItemIsDragEnabled | Qt.ItemIsDropEnabled)
+            item.setData(0, Qt.ItemDataRole.UserRole, oid)
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                          | Qt.ItemFlag.ItemIsEditable | Qt.ItemFlag.ItemIsDragEnabled
+                          | Qt.ItemFlag.ItemIsDropEnabled)
             if not name:
                 f = item.font(0)
                 f.setItalic(True)
@@ -119,8 +121,8 @@ class ObjectTree(QTreeWidget):
                         p.setExpanded(True)
                         p = p.parent()
                     first = first or it
-            self.selectionModel().select(selection, QItemSelectionModel.ClearAndSelect
-                                         | QItemSelectionModel.Rows)
+            self.selectionModel().select(selection, QItemSelectionModel.SelectionFlag.ClearAndSelect
+                                         | QItemSelectionModel.SelectionFlag.Rows)
             if first is not None:
                 self.scrollToItem(first)
         finally:
@@ -129,7 +131,7 @@ class ObjectTree(QTreeWidget):
     def _selection_from_tree(self):
         if self._syncing:
             return
-        ids = [it.data(0, Qt.UserRole) for it in self.selectedItems()]
+        ids = [it.data(0, Qt.ItemDataRole.UserRole) for it in self.selectedItems()]
         # keep the order of the existing selection where possible
         order = [i for i in self.core.selection if i in ids] + \
                 [i for i in ids if i not in self.core.selection]
@@ -142,7 +144,7 @@ class ObjectTree(QTreeWidget):
     def _renamed(self, item, column):
         if self._syncing or column != 0:
             return
-        oid = item.data(0, Qt.UserRole)
+        oid = item.data(0, Qt.ItemDataRole.UserRole)
         if not oid or not self.core.document.has(oid):
             return
         new = item.text(0).strip()
@@ -156,9 +158,9 @@ class ObjectTree(QTreeWidget):
 
     def dropEvent(self, ev):
         """Reorder within the same parent instead of letting Qt move the items."""
-        target = self.itemAt(ev.pos())
-        moving = [it.data(0, Qt.UserRole) for it in self.selectedItems()]
-        ev.setDropAction(Qt.IgnoreAction)
+        target = self.itemAt(event_pos(ev).toPoint())
+        moving = [it.data(0, Qt.ItemDataRole.UserRole) for it in self.selectedItems()]
+        ev.setDropAction(Qt.DropAction.IgnoreAction)
         ev.accept()
         if not moving:
             return
@@ -170,14 +172,15 @@ class ObjectTree(QTreeWidget):
         siblings = ([o["id"] for o in doc.get(parent)["objects"]] if parent else doc.ids())
         rest = [i for i in siblings if i not in moving]
         pos = self.dropIndicatorPosition()
-        if target is None or pos == QAbstractItemView.OnViewport:
+        if target is None or pos == QAbstractItemView.DropIndicatorPosition.OnViewport:
             index = len(rest)
         else:
-            tid = target.data(0, Qt.UserRole)
+            tid = target.data(0, Qt.ItemDataRole.UserRole)
             if tid in moving or doc.parent_of(tid) != parent:
                 return
             index = rest.index(tid)
-            if pos in (QAbstractItemView.BelowItem, QAbstractItemView.OnItem):
+            if pos in (QAbstractItemView.DropIndicatorPosition.BelowItem,
+                       QAbstractItemView.DropIndicatorPosition.OnItem):
                 index += 1
         moved = [i for i in siblings if i in moving]
         if rest[:index] + moved + rest[index:] == siblings:

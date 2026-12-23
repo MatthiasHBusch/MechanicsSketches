@@ -110,7 +110,7 @@ def create_bridge(host, invoke=None):
         invoke: ``f(callable) -> result`` that runs a call where the host lives
             and returns its result (raising its exception). Default: a queued
             call to the Qt GUI thread - then ``create_bridge`` must be called
-            on the GUI thread (PyQt5 is imported here, not at module import).
+            on the GUI thread (Qt is imported here, not at module import).
 
     Returns:
         A :class:`Bridge` (an ``agent_api.AgentBridge``).
@@ -160,12 +160,12 @@ class _QtInvoker:
     """Runs calls on the GUI thread by a queued Qt signal (created on the GUI thread)."""
 
     def __init__(self):
-        from PyQt5.QtCore import QCoreApplication, QObject, Qt, pyqtSignal, pyqtSlot
+        from .gui.qt import QCoreApplication, QObject, Qt, Signal, Slot
 
         class _Poster(QObject):
-            posted = pyqtSignal(object)
+            posted = Signal(object)
 
-            @pyqtSlot(object)
+            @Slot(object)
             def run(self, job):
                 job()
 
@@ -173,7 +173,7 @@ class _QtInvoker:
         app = QCoreApplication.instance()
         if app is not None and self._poster.thread() is not app.thread():
             self._poster.moveToThread(app.thread())
-        self._poster.posted.connect(self._poster.run, Qt.QueuedConnection)
+        self._poster.posted.connect(self._poster.run, Qt.ConnectionType.QueuedConnection)
         self.gui_ident = threading.get_ident()
 
     def on_gui_thread(self):

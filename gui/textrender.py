@@ -20,8 +20,7 @@ import re
 from collections import OrderedDict
 from io import BytesIO
 
-from PyQt5.QtCore import QByteArray
-from PyQt5.QtSvg import QSvgRenderer
+from .qt import QByteArray, QSvgRenderer, font_families
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +94,7 @@ def render_mpl_svg(text, fontsize, color="black", use_latex=True, fontset=None):
 
 
 def _hex_color(color):
-    from PyQt5.QtGui import QColor
+    from .qt import QColor
     c = QColor(str(color))
     return c.name() if c.isValid() else "#000000"
 
@@ -156,8 +155,7 @@ def get_math_font():
     global _cached_math_font
     if _cached_math_font is not None:
         return _cached_math_font
-    from PyQt5.QtGui import QFontDatabase
-    available = QFontDatabase().families()
+    available = font_families()
     for font_name in MATH_FONTS:
         if font_name in available:
             _cached_math_font = font_name

@@ -3,7 +3,8 @@
 applied as ONE undo step that keeps the ids of unchanged objects; errors are
 shown with their line and change nothing; Revert; Ctrl+Enter."""
 import pytest
-from PyQt5.QtCore import Qt
+from MechanicsSketches.gui import qt
+from MechanicsSketches.gui.qt import Qt
 
 from gui_helpers import assert_scene_matches, close_window, gui_guard, make_window, process  # noqa: F401
 
@@ -70,7 +71,7 @@ def test_broken_code_changes_nothing(win, bad, line, words):
     assert (win.document.revision, win.document.ids()) == before
     assert code.error.isVisible() and words in code.error.text()
     # shown as typed: "<code panel>" in the message is not swallowed as an HTML tag
-    assert code.error.textFormat() == Qt.PlainText and win.msg_label.textFormat() == Qt.PlainText
+    assert code.error.textFormat() == Qt.TextFormat.PlainText and win.msg_label.textFormat() == Qt.TextFormat.PlainText
     assert code.error_line() == line + 1               # +1 for the import line
     assert code.edited and words in win.msg_label.text()
     # fixing it clears the error
@@ -94,12 +95,14 @@ def test_revert_and_external_change_while_editing(win):
 
 def test_ctrl_enter_applies(win):
     # a QShortcut only fires through QtTest's key events (the installer's runtime has no QtTest)
-    QTest = pytest.importorskip("PyQt5.QtTest").QTest
+    QTest = getattr(qt, "QTest", None)
+    if QTest is None:
+        pytest.skip("this Qt has no QtTest")
     code = win.code
     code.set_code("from MechanicsSketches import *\nsketch = create_sketch('k')\n"
                   "add_force(sketch, cx=1, cy=2)\n")
     code.editor.setFocus()
-    QTest.keyClick(code.editor, Qt.Key_Return, Qt.ControlModifier)
+    QTest.keyClick(code.editor, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
     process()
     assert [win.document.get(i)["c_type"] for i in win.document.ids()] == ["force"]
     assert not code.edited

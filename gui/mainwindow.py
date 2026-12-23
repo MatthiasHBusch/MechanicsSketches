@@ -17,11 +17,6 @@ import html
 import logging
 import os
 
-from PyQt5.QtCore import QByteArray, QSize, Qt, QTimer, QUrl
-from PyQt5.QtGui import QDesktopServices, QIcon, QKeySequence
-from PyQt5.QtWidgets import (QAction, QActionGroup, QApplication, QDockWidget, QLabel,
-                             QMainWindow, QMenu, QStyle, QToolBar)
-
 from .. import __version__, registry
 from ..codegen import ScriptError, from_python, to_python
 from ..document import DocumentError, SketchDocument
@@ -35,6 +30,9 @@ from .host import SKETCH_EXTENSIONS, HostBase
 from .i18n import LANGUAGES, label_of, set_language, tr
 from .library_panel import LibraryPanel, element_icon
 from .property_panel import PropertyPanel
+from .qt import (QAction, QActionGroup, QApplication, QByteArray, QDesktopServices, QDockWidget,
+                 QIcon, QKeySequence, QLabel, QMainWindow, QMenu, QSize, QStyle, Qt, QTimer,
+                 QToolBar, QUrl)
 from .settings import Settings
 from .snapping import Snapper
 from .tools import PlaceTool, SelectTool, params_at
@@ -137,9 +135,9 @@ class MainWindow(QMainWindow, HostBase):
                 # QKeySequence.Redo already holds Ctrl+Y on Windows, so Ctrl+Y did not redo
                 seqs, seen = [], set()
                 for item in shortcut:
-                    for ks in (QKeySequence.keyBindings(item) if isinstance(item, QKeySequence.StandardKey)
-                               else [QKeySequence(item)]):
-                        text = ks.toString(QKeySequence.PortableText)
+                    for ks in (QKeySequence.keyBindings(item)
+                               if isinstance(item, QKeySequence.StandardKey) else [QKeySequence(item)]):
+                        text = ks.toString(QKeySequence.SequenceFormat.PortableText)
                         if text and text not in seen:
                             seen.add(text)
                             seqs.append(ks)
@@ -162,28 +160,29 @@ class MainWindow(QMainWindow, HostBase):
     def _make_actions(self):
         st = self.style()
         A = self._act
-        self.a_new = A("&New", self.new_file, QKeySequence.New, icon=st.standardIcon(QStyle.SP_FileIcon))
-        self.a_open = A("&Open...", self.open_dialog, QKeySequence.Open,
-                        icon=st.standardIcon(QStyle.SP_DialogOpenButton))
-        self.a_save = A("&Save", self.save_file, QKeySequence.Save,
-                        icon=st.standardIcon(QStyle.SP_DialogSaveButton))
+        self.a_new = A("&New", self.new_file, QKeySequence.StandardKey.New,
+                       icon=st.standardIcon(QStyle.StandardPixmap.SP_FileIcon))
+        self.a_open = A("&Open...", self.open_dialog, QKeySequence.StandardKey.Open,
+                        icon=st.standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton))
+        self.a_save = A("&Save", self.save_file, QKeySequence.StandardKey.Save,
+                        icon=st.standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton))
         self.a_save_as = A("Save &As...", self.save_as, "Ctrl+Shift+S")
         self.a_export = A("&Export...", self.export_dialog, "Ctrl+E")
         self.a_import_py = A("Import Python Script...", self.import_python_dialog)
         self.a_export_py = A("Export Python Script...", self.export_python_dialog)
         self.a_settings = A("Sketch &Settings...", self.sketch_settings_dialog)
-        self.a_quit = A("&Quit", self.close, QKeySequence.Quit)
-        self.a_undo = A("&Undo", self.undo, QKeySequence.Undo,
-                        icon=st.standardIcon(QStyle.SP_ArrowBack))
-        self.a_redo = A("&Redo", self.redo, [QKeySequence.Redo, "Ctrl+Y"],
-                        icon=st.standardIcon(QStyle.SP_ArrowForward))
-        self.a_cut = A("Cu&t", self.cut, QKeySequence.Cut)
-        self.a_copy = A("&Copy", self.copy, QKeySequence.Copy)
-        self.a_paste = A("&Paste", self.paste, QKeySequence.Paste)
+        self.a_quit = A("&Quit", self.close, QKeySequence.StandardKey.Quit)
+        self.a_undo = A("&Undo", self.undo, QKeySequence.StandardKey.Undo,
+                        icon=st.standardIcon(QStyle.StandardPixmap.SP_ArrowBack))
+        self.a_redo = A("&Redo", self.redo, [QKeySequence.StandardKey.Redo, "Ctrl+Y"],
+                        icon=st.standardIcon(QStyle.StandardPixmap.SP_ArrowForward))
+        self.a_cut = A("Cu&t", self.cut, QKeySequence.StandardKey.Cut)
+        self.a_copy = A("&Copy", self.copy, QKeySequence.StandardKey.Copy)
+        self.a_paste = A("&Paste", self.paste, QKeySequence.StandardKey.Paste)
         self.a_duplicate = A("&Duplicate", self.duplicate, "Ctrl+D")
-        self.a_delete = A("&Delete", self.delete, [QKeySequence.Delete, "Backspace"],
-                          icon=st.standardIcon(QStyle.SP_TrashIcon))
-        self.a_select_all = A("Select &All", self.core.select_all, QKeySequence.SelectAll)
+        self.a_delete = A("&Delete", self.delete, [QKeySequence.StandardKey.Delete, "Backspace"],
+                          icon=st.standardIcon(QStyle.StandardPixmap.SP_TrashIcon))
+        self.a_select_all = A("Select &All", self.core.select_all, QKeySequence.StandardKey.SelectAll)
         self.a_select_none = A("Select &None", lambda: self.core.set_selection([]),
                                "Ctrl+Shift+A")
         self.a_rot_ccw = A("Rotate 90° CCW", lambda: self.run(self.core.rotate, None, 90.0),
@@ -210,9 +209,10 @@ class MainWindow(QMainWindow, HostBase):
                           lambda: self.run(self.core.distribute, None, "x"))
         self.a_dist_y = A("Distribute Vertically",
                           lambda: self.run(self.core.distribute, None, "y"))
-        self.a_zoom_in = A("Zoom &In", lambda: self.view.zoom_at(1.25), [QKeySequence.ZoomIn,
-                                                                         "Ctrl+="])
-        self.a_zoom_out = A("Zoom &Out", lambda: self.view.zoom_at(0.8), QKeySequence.ZoomOut)
+        self.a_zoom_in = A("Zoom &In", lambda: self.view.zoom_at(1.25),
+                           [QKeySequence.StandardKey.ZoomIn, "Ctrl+="])
+        self.a_zoom_out = A("Zoom &Out", lambda: self.view.zoom_at(0.8),
+                            QKeySequence.StandardKey.ZoomOut)
         self.a_zoom_fit = A("Zoom to &Fit", self.zoom_fit, "Ctrl+0", icon=icons.icon("zoom_fit"))
         self.a_zoom_sel = A("Zoom to &Selection", self.zoom_selection, "Ctrl+9")
         self.a_zoom_100 = A("Actual Size", lambda: self.view.set_scale(self.unit_px()), "Ctrl+1")
@@ -232,7 +232,7 @@ class MainWindow(QMainWindow, HostBase):
         self.a_select_tool = A("Select", lambda: self.set_tool("select"), "V",
                                tip=tr("Select tool") + " (V, Esc)", icon=icons.icon("select"))
         self.a_select_tool.setCheckable(True)
-        self.a_manual = A("Editor Manual", self.show_manual, QKeySequence.HelpContents)
+        self.a_manual = A("Editor Manual", self.show_manual, QKeySequence.StandardKey.HelpContents)
         self.a_about = A("About", self.show_about)
         # quick tools for primitives (toolbar)
         self.tool_actions = {}
@@ -259,28 +259,30 @@ class MainWindow(QMainWindow, HostBase):
                 d.setWidget(widget)
             self.addDockWidget(area, d)
             return d
+        left, right, bottom = (Qt.DockWidgetArea.LeftDockWidgetArea, Qt.DockWidgetArea.RightDockWidgetArea,
+                               Qt.DockWidgetArea.BottomDockWidgetArea)
         self.library = LibraryPanel(self.settings)
         self.library.elementChosen.connect(self._element_chosen)
         self.library.elementActivated.connect(self.place_in_view)
-        self.dock_library = dock("Library", "DockLibrary", self.library, Qt.LeftDockWidgetArea)
+        self.dock_library = dock("Library", "DockLibrary", self.library, left)
         self.tree = ObjectTree(self.core)
         self.tree.contextMenuRequested.connect(self._context_menu)
-        self.dock_tree = dock("Objects", "DockTree", self.tree, Qt.LeftDockWidgetArea)
+        self.dock_tree = dock("Objects", "DockTree", self.tree, left)
         self.properties = PropertyPanel(self)
         self.properties.sketchSettingsRequested.connect(self.sketch_settings_dialog)
-        self.dock_props = dock("Properties", "DockProps", self.properties, Qt.RightDockWidgetArea)
-        self.dock_agent = dock("Agent", "DockAgent", None, Qt.RightDockWidgetArea)
+        self.dock_props = dock("Properties", "DockProps", self.properties, right)
+        self.dock_agent = dock("Agent", "DockAgent", None, right)
         self.code = CodePanel(self)
-        self.dock_code = dock("Code", "DockCode", self.code, Qt.BottomDockWidgetArea)
+        self.dock_code = dock("Code", "DockCode", self.code, bottom)
         self.history = HistoryPanel(self.core)
-        self.dock_history = dock("History", "DockHistory", self.history, Qt.BottomDockWidgetArea)
+        self.dock_history = dock("History", "DockHistory", self.history, bottom)
         self.tabifyDockWidget(self.dock_code, self.dock_history)
         self.dock_code.raise_()
         self.tabifyDockWidget(self.dock_props, self.dock_agent)
         self.dock_props.raise_()
-        self.resizeDocks([self.dock_library, self.dock_props], [270, 330], Qt.Horizontal)
-        self.resizeDocks([self.dock_code], [220], Qt.Vertical)
-        self.resizeDocks([self.dock_library, self.dock_tree], [520, 280], Qt.Vertical)
+        self.resizeDocks([self.dock_library, self.dock_props], [270, 330], Qt.Orientation.Horizontal)
+        self.resizeDocks([self.dock_code], [220], Qt.Orientation.Vertical)
+        self.resizeDocks([self.dock_library, self.dock_tree], [520, 280], Qt.Orientation.Vertical)
 
     def _make_menus(self):
         mb = self.menuBar()
@@ -347,7 +349,7 @@ class MainWindow(QMainWindow, HostBase):
         tb = QToolBar(tr("Tools"))
         tb.setObjectName("ToolbarMain")
         tb.setIconSize(QSize(22, 22))
-        self.addToolBar(Qt.TopToolBarArea, tb)
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, tb)
         tb.addActions([self.a_new, self.a_open, self.a_save])
         tb.addSeparator()
         tb.addActions([self.a_undo, self.a_redo])
@@ -364,11 +366,11 @@ class MainWindow(QMainWindow, HostBase):
     def _make_statusbar(self):
         sb = self.statusBar()
         self.msg_label = QLabel()
-        self.msg_label.setTextFormat(Qt.PlainText)     # messages may contain "<code panel>" etc.
+        self.msg_label.setTextFormat(Qt.TextFormat.PlainText)     # messages may contain "<code panel>" etc.
         self.msg_label.setMinimumWidth(200)
         sb.addWidget(self.msg_label, 1)
         self.agent_label = QLabel()
-        self.agent_label.setTextFormat(Qt.RichText)     # coloured dot; names are escaped
+        self.agent_label.setTextFormat(Qt.TextFormat.RichText)     # coloured dot; names are escaped
         self.coord_label = QLabel("x = 0   y = 0")
         self.coord_label.setMinimumWidth(170)
         self.zoom_label = QLabel()
@@ -644,7 +646,7 @@ class MainWindow(QMainWindow, HostBase):
         if not objs:
             return False
         import json
-        from PyQt5.QtCore import QMimeData
+        from .qt import QMimeData
         md = QMimeData()
         md.setData(CLIPBOARD_MIME, QByteArray(json.dumps({"format": 1, "objects": objs})
                                               .encode("utf-8")))
@@ -905,7 +907,7 @@ class MainWindow(QMainWindow, HostBase):
         import tokenize
         from .code_panel import script_timeout
         error = None
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             with tokenize.open(path) as f:        # BOM and "# -*- coding: ... -*-" as Python reads them
                 code = f.read()

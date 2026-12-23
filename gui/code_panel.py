@@ -16,15 +16,12 @@ terminal.
 import keyword
 import re
 
-from PyQt5.QtCore import QRegularExpression, Qt
-from PyQt5.QtGui import (QColor, QFont, QFontDatabase, QKeySequence, QSyntaxHighlighter,
-                         QTextCharFormat, QTextCursor, QTextFormat)
-from PyQt5.QtWidgets import (QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QShortcut,
-                             QTextEdit, QVBoxLayout, QWidget)
-
 from ..codegen import ScriptError, run_script, to_python
 from ..document import DocumentError
 from .i18n import tr
+from .qt import (QColor, QFont, QFontDatabase, QHBoxLayout, QKeySequence, QLabel, QPlainTextEdit,
+                 QPushButton, QRegularExpression, QShortcut, QSyntaxHighlighter, Qt,
+                 QTextCharFormat, QTextCursor, QTextEdit, QTextFormat, QVBoxLayout, QWidget)
 
 
 class PythonHighlighter(QSyntaxHighlighter):
@@ -37,7 +34,7 @@ class PythonHighlighter(QSyntaxHighlighter):
             f = QTextCharFormat()
             f.setForeground(QColor(color))
             if bold:
-                f.setFontWeight(QFont.Bold)
+                f.setFontWeight(QFont.Weight.Bold)
             f.setFontItalic(italic)
             return f
         kw = r"\b(" + "|".join(keyword.kwlist) + r")\b"
@@ -93,19 +90,19 @@ class CodePanel(QWidget):
         self.banner.setVisible(False)
         lay.addWidget(self.banner)
         self.editor = QPlainTextEdit()
-        font = QFontDatabase.systemFont(QFontDatabase.FixedFont)
+        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         font.setFamily("Consolas")
-        font.setStyleHint(QFont.Monospace)
+        font.setStyleHint(QFont.StyleHint.Monospace)
         font.setPointSize(int(window.settings.get("code_font_size") or 10))
         self.editor.setFont(font)
-        self.editor.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.editor.setTabStopDistance(4 * self.editor.fontMetrics().horizontalAdvance(" "))
         self.highlighter = PythonHighlighter(self.editor.document())
         lay.addWidget(self.editor, 1)
         self.error = QLabel()
-        self.error.setTextFormat(Qt.PlainText)     # "<code panel>" must not vanish as a tag
+        self.error.setTextFormat(Qt.TextFormat.PlainText)     # "<code panel>" must not vanish as a tag
         self.error.setWordWrap(True)
-        self.error.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.error.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.error.setStyleSheet("color: #c00000; background: #fff0f0; padding: 3px;")
         self.error.setVisible(False)
         lay.addWidget(self.error)
@@ -118,7 +115,7 @@ class CodePanel(QWidget):
         self.revert_btn.clicked.connect(self.revert)
         for seq in ("Ctrl+Return", "Ctrl+Enter"):
             sc = QShortcut(QKeySequence(seq), self.editor)
-            sc.setContext(Qt.WidgetShortcut)
+            sc.setContext(Qt.ShortcutContext.WidgetShortcut)
             sc.activated.connect(self.apply)
         self.core.documentChanged.connect(self._doc_changed)
         self.core.documentReplaced.connect(self._replaced)
@@ -202,10 +199,10 @@ class CodePanel(QWidget):
         setting ``script_timeout_seconds`` (default 30 s), so an endless loop
         cannot freeze the editor for good.
         """
-        from PyQt5.QtWidgets import QApplication
+        from .qt import QApplication
         code = self.text()
         self._clear_error()
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             result = run_script(self.core.document, code, author="user", label="Apply code",
                                 filename="<code panel>", timeout=script_timeout(self.win.settings))
@@ -235,7 +232,7 @@ class CodePanel(QWidget):
             if block.isValid():
                 sel = QTextEdit.ExtraSelection()
                 sel.format.setBackground(QColor(255, 210, 210))
-                sel.format.setProperty(QTextFormat.FullWidthSelection, True)
+                sel.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
                 cur = QTextCursor(block)
                 sel.cursor = cur
                 self.editor.setExtraSelections([sel])

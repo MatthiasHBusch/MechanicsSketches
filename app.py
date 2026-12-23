@@ -21,7 +21,7 @@ Errors: the editor logs to ``<data folder>/logs/editor.log`` (a window started
 with ``pythonw.exe`` has no console) and installs :func:`install_error_handler`:
 an exception that escapes a Qt slot or event handler is logged and shown in
 the status bar - without it PyQt5 ends the whole process (``qFatal``) and the
-user loses the unsaved sketch.
+user loses the unsaved sketch, and PySide6 prints it where nobody sees it.
 """
 
 import argparse
@@ -135,7 +135,7 @@ def install_error_handler(status=None):
         if status is not None:
             status(text)
             return
-        from PyQt5.QtWidgets import QApplication
+        from .gui.qt import QApplication
         from .gui.mainwindow import MainWindow
         for w in QApplication.topLevelWidgets():
             if isinstance(w, MainWindow):
@@ -211,16 +211,16 @@ def main(argv=None):
     log.info("editor %s starting (Python %s, %s)", _version(), sys.version.split()[0], sys.executable)
     install_error_handler()
 
-    from PyQt5.QtCore import Qt, QTimer
-    from PyQt5.QtGui import QIcon
-    from PyQt5.QtWidgets import QApplication
+    from .gui import qt
+    from .gui.qt import QApplication, QIcon, Qt, QTimer
 
     from .platform_util import EDITOR_MUTEX, hold_named_mutex
 
     hold_named_mutex(EDITOR_MUTEX)
-    if QApplication.instance() is None:
-        QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
-        QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
+    log.info("%s %s, Qt %s", qt.API, qt.BINDING_VERSION, qt.QT_VERSION)
+    if QApplication.instance() is None and not qt.QT6:       # Qt 6 always scales
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_EnableHighDpiScaling, True)
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps, True)
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("MechanicsSketches")
     app.setOrganizationName("MechanicsSketches")
@@ -234,7 +234,7 @@ def main(argv=None):
         window.open_path(args.file, ask=False)
     else:
         QTimer.singleShot(300, window.offer_recovery)
-    return app.exec_()
+    return app.exec()
 
 
 if __name__ == "__main__":

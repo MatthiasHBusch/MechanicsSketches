@@ -21,7 +21,7 @@ def home(tmp_path, monkeypatch):
 
 @pytest.fixture(scope="module")
 def app():
-    from PyQt5.QtWidgets import QApplication
+    from MechanicsSketches.gui.qt import QApplication
     if QApplication.instance() is None:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     return QApplication.instance() or QApplication([])

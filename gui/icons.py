@@ -2,8 +2,8 @@
 
 import math
 
-from PyQt5.QtCore import QPointF, QRectF, Qt
-from PyQt5.QtGui import QBrush, QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from .qt import (QBrush, QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPointF, QPolygonF,
+                 QRectF, Qt)
 
 _SIZE = 22
 _RATIO = 2
@@ -14,17 +14,17 @@ ACCENT = QColor(0, 120, 215)
 
 def _canvas():
     pm = QPixmap(_SIZE * _RATIO, _SIZE * _RATIO)
-    pm.fill(Qt.transparent)
+    pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.scale(_RATIO, _RATIO)
     return pm, p
 
 
 def _pen(color=INK, width=1.6):
     pen = QPen(color, width)
-    pen.setCapStyle(Qt.RoundCap)
-    pen.setJoinStyle(Qt.RoundJoin)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     return pen
 
 
@@ -37,7 +37,7 @@ def _grid(p, color=QColor(120, 130, 150)):
 
 def _arrow_arc(p, ccw):
     p.setPen(_pen(INK, 1.8))
-    p.setBrush(Qt.NoBrush)
+    p.setBrush(Qt.BrushStyle.NoBrush)
     rect = QRectF(4, 4, 14, 14)
     path = QPainterPath()
     start, sweep = (300, 270) if ccw else (240, -270)
@@ -72,7 +72,7 @@ def icon(name):
         p.setPen(_pen(INK, 1.6))
         p.drawLine(QPointF(3, 17), QPointF(14, 6))
         p.setPen(_pen(ACCENT, 1.6))
-        p.setBrush(Qt.NoBrush)
+        p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(QRectF(11, 3, 6, 6))
         p.drawLine(QPointF(14, 1.5), QPointF(14, 10.5))
         p.drawLine(QPointF(9.5, 6), QPointF(18.5, 6))

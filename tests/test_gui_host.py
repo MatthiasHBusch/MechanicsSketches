@@ -6,7 +6,7 @@ import os
 import threading
 
 import pytest
-from PyQt5.QtGui import QColor, QImage
+from MechanicsSketches.gui.qt import QColor, QImage
 
 from gui_helpers import close_window, gui_guard, make_window  # noqa: F401
 
@@ -220,7 +220,7 @@ def test_main_thread_invoker():
 def test_picture_with_ids_of_a_large_sketch_is_quick(monkeypatch):
     """show_ids compared every tag with every placed tag (quadratic): 5 s with the window frozen for
     3000 objects. Count the box comparisons: they must grow linearly."""
-    from PyQt5.QtCore import QRectF
+    from MechanicsSketches.gui.qt import QRectF
     from MechanicsSketches.document import SketchDocument
     from MechanicsSketches.gui import overlay
     calls = [0]

@@ -26,7 +26,7 @@ def _setup_headless_qt():
     
     # Check if a QApplication already exists (e.g., running inside editor)
     # Can't import Qt to check this, but we can check if Qt modules are loaded
-    if 'PyQt5.QtWidgets' in sys.modules:
+    if 'PyQt5.QtWidgets' in sys.modules or 'PySide6.QtWidgets' in sys.modules:
         return  # Qt already loaded, don't change platform
     
     # Set offscreen platform for headless use
@@ -46,7 +46,7 @@ from .document import SketchDocument       # ids, operations, undo/redo, file I/
 from .codegen import to_python, from_python, run_script
 
 # The renderers are loaded on first use: importing them pulls in matplotlib
-# (renderer) and PyQt5 with a QApplication (qt_renderer). Processes that never
+# (renderer) and Qt with a QApplication (qt_renderer). Processes that never
 # draw - the MCP server above all, which must not load Qt - stay light.
 # ``MechanicsSketches.render``, ``from MechanicsSketches import render`` and
 # ``from MechanicsSketches import *`` work as before (see __all__ below).

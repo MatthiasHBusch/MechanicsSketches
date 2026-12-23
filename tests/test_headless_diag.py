@@ -9,12 +9,10 @@ print("Step 1: Setting environment for headless mode...")
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 print(f"  QT_QPA_PLATFORM = {os.environ.get('QT_QPA_PLATFORM')}")
 
-print("\nStep 2: Importing PyQt5...")
+print("\nStep 2: Importing Qt...")
 try:
-    from PyQt5.QtWidgets import QApplication
-    from PyQt5.QtWidgets import QGraphicsScene
-    from PyQt5.QtCore import Qt, QRectF
-    print("  PyQt5 imported successfully")
+    from MechanicsSketches.gui.qt import QApplication, QGraphicsScene, QRectF, Qt
+    print("  Qt imported successfully")
 except ImportError as e:
     print(f"  ERROR: {e}")
     sys.exit(1)

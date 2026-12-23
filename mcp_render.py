@@ -30,11 +30,10 @@ def _picture(sketch, bounds, path, width):
     dpi = 72.0 * width / (span * 1.1) if span > 0 else 150.0
     dpi = max(5.0, min(2400.0, dpi))
     render(sketch, path, dpi=dpi)
-    from PyQt5.QtCore import Qt
-    from PyQt5.QtGui import QImage
+    from .gui.qt import QImage, Qt
     img = QImage(path)
     if img.width() > width:
-        img = img.scaledToWidth(width, Qt.SmoothTransformation)
+        img = img.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)
         img.save(path, "PNG")
     return img.width(), img.height()
 

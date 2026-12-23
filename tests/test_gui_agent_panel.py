@@ -3,8 +3,7 @@
 connected agents, activity, Undo of the last agent edit, notes and marks,
 copy buttons, and the status when agents are unavailable or the bridge failed."""
 import pytest
-from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QApplication
+from MechanicsSketches.gui.qt import QApplication, Qt
 
 from gui_helpers import FakeBridge, close_window, gui_guard, make_window, process  # noqa: F401
 
@@ -33,7 +32,7 @@ def test_level_names_are_readable_in_a_narrow_dock_and_edit_warns_about_scripts(
     p = win.agent_panel
     win.dock_agent.show()
     win.dock_agent.raise_()
-    win.resizeDocks([win.dock_agent], [300], Qt.Horizontal)
+    win.resizeDocks([win.dock_agent], [300], Qt.Orientation.Horizontal)
     process()
     for lvl, rb in p.level_buttons.items():
         assert rb.width() >= rb.sizeHint().width(), (lvl, rb.width(), rb.sizeHint().width())

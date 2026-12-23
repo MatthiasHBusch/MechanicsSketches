@@ -18,11 +18,9 @@ changes with offsets/previews and commit document operations.
 import math
 import time
 
-from PyQt5.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QPainter, QPen, QTransform
-from PyQt5.QtWidgets import QGraphicsView
-
 from . import overlay
+from .qt import (QColor, QEvent, QGraphicsView, QPainter, QPen, QPointF, QRectF, Qt, QTimer,
+                 QTransform, Signal, event_global_pos, event_pos)
 
 LIBRARY_MIME = "application/x-mechanicssketches-element"
 MIN_SCALE, MAX_SCALE = 0.002, 500.0
@@ -42,31 +40,31 @@ class SketchView(QGraphicsView):
         elementDropped(name, x, y)
     """
 
-    cursorMoved = pyqtSignal(float, float)
-    zoomChanged = pyqtSignal(float)
-    contextMenuRequested = pyqtSignal(QPointF, object)
-    fileDropped = pyqtSignal(str)
-    elementDropped = pyqtSignal(str, float, float)
+    cursorMoved = Signal(float, float)
+    zoomChanged = Signal(float)
+    contextMenuRequested = Signal(QPointF, object)
+    fileDropped = Signal(str)
+    elementDropped = Signal(str, float, float)
 
     def __init__(self, core, settings, parent=None):
         super().__init__(core.scene, parent)
         self.core = core
         self.settings = settings
         self.tool = None
-        self.setRenderHint(QPainter.Antialiasing)
-        self.setRenderHint(QPainter.TextAntialiasing)
-        self.setRenderHint(QPainter.SmoothPixmapTransform)
-        self.setTransformationAnchor(QGraphicsView.NoAnchor)
-        self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
-        self.setDragMode(QGraphicsView.NoDrag)
+        self.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
+        self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
+        self.setDragMode(QGraphicsView.DragMode.NoDrag)
         self.setSceneRect(QRectF(-SCENE_LIMIT, -SCENE_LIMIT, 2 * SCENE_LIMIT, 2 * SCENE_LIMIT))
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
-        self.setFocusPolicy(Qt.StrongFocus)
-        self.setFrameShape(QGraphicsView.NoFrame)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFrameShape(QGraphicsView.Shape.NoFrame)
         self._scale = 2.0
         self._pan_last = None
         self._pan_start = None
@@ -178,7 +176,7 @@ class SketchView(QGraphicsView):
     def drawForeground(self, painter, rect):
         painter.save()
         painter.resetTransform()
-        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         m = self.mapper()
         core = self.core
         if self._flashes:
@@ -218,24 +216,24 @@ class SketchView(QGraphicsView):
 
     # ------------------------------------------------------------------ mouse
     def _start_pan(self, ev, button):
-        self._pan_last = self._pan_start = ev.pos()
+        self._pan_last = self._pan_start = event_pos(ev).toPoint()
         self._pan_button = button
-        self._panning = button != Qt.RightButton       # the right button may become a click
+        self._panning = button != Qt.MouseButton.RightButton       # the right button may become a click
         if self._panning:
-            self.viewport().setCursor(Qt.ClosedHandCursor)
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
 
     def mousePressEvent(self, ev):
-        self.setFocus(Qt.MouseFocusReason)
+        self.setFocus(Qt.FocusReason.MouseFocusReason)
         if self._pan_button is not None:
             ev.accept()
             return
-        if ev.button() in (Qt.RightButton, Qt.MiddleButton) or (
-                ev.button() == Qt.LeftButton and self._space):
+        if ev.button() in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton) or (
+                ev.button() == Qt.MouseButton.LeftButton and self._space):
             self._start_pan(ev, ev.button())
             ev.accept()
             return
-        if ev.button() == Qt.LeftButton:
-            p = ev.localPos()
+        if ev.button() == Qt.MouseButton.LeftButton:
+            p = event_pos(ev)
             for mid, r in self._mark_closers.items():
                 if r.contains(p):
                     self.core.dismiss_mark(mid)
@@ -246,17 +244,18 @@ class SketchView(QGraphicsView):
         ev.accept()
 
     def mouseMoveEvent(self, ev):
-        p = self.to_scene(ev.localPos())
+        p = self.to_scene(event_pos(ev))
         self.cursorMoved.emit(p.x(), p.y())
         if self._pan_last is not None:
+            pos = event_pos(ev).toPoint()
             if not self._panning:
-                if (ev.pos() - self._pan_start).manhattanLength() < RIGHT_CLICK_PX:
+                if (pos - self._pan_start).manhattanLength() < RIGHT_CLICK_PX:
                     ev.accept()
                     return
                 self._panning = True
-                self.viewport().setCursor(Qt.ClosedHandCursor)
-            delta = ev.pos() - self._pan_last
-            self._pan_last = ev.pos()
+                self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            delta = pos - self._pan_last
+            self._pan_last = pos
             self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - delta.x())
             self.verticalScrollBar().setValue(self.verticalScrollBar().value() - delta.y())
             ev.accept()
@@ -271,33 +270,33 @@ class SketchView(QGraphicsView):
             self._pan_last = self._pan_start = None
             self._pan_button = None
             self._panning = False
-            self.viewport().setCursor(self.tool.cursor if self.tool else Qt.ArrowCursor)
+            self.viewport().setCursor(self.tool.cursor if self.tool else Qt.CursorShape.ArrowCursor)
             if clicked:
-                p = self.to_scene(ev.localPos())
+                p = self.to_scene(event_pos(ev))
                 right_click = getattr(self.tool, "right_click", None)
                 if right_click is None or not right_click(ev, p):
-                    self.contextMenuRequested.emit(p, ev.globalPos())
+                    self.contextMenuRequested.emit(p, event_global_pos(ev))
             ev.accept()
             return
-        if ev.button() == Qt.LeftButton and self.tool is not None:
-            self.tool.release(ev, self.to_scene(ev.localPos()))
+        if ev.button() == Qt.MouseButton.LeftButton and self.tool is not None:
+            self.tool.release(ev, self.to_scene(event_pos(ev)))
         ev.accept()
 
     def mouseDoubleClickEvent(self, ev):
-        if ev.button() == Qt.LeftButton and self.tool is not None:
-            self.tool.double_click(ev, self.to_scene(ev.localPos()))
+        if ev.button() == Qt.MouseButton.LeftButton and self.tool is not None:
+            self.tool.double_click(ev, self.to_scene(event_pos(ev)))
         ev.accept()
 
     def wheelEvent(self, ev):
         delta = ev.angleDelta()
-        if ev.modifiers() & Qt.ControlModifier:
+        if ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
             steps = delta.y() / 120.0
             if steps:
-                self.zoom_at(1.15 ** steps, ev.posF())
+                self.zoom_at(1.15 ** steps, event_pos(ev))
             ev.accept()
             return
         dx, dy = delta.x(), delta.y()
-        if ev.modifiers() & Qt.ShiftModifier and not dx:
+        if ev.modifiers() & Qt.KeyboardModifier.ShiftModifier and not dx:
             dx, dy = dy, 0
         self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - int(dx / 2))
         self.verticalScrollBar().setValue(self.verticalScrollBar().value() - int(dy / 2))
@@ -312,16 +311,16 @@ class SketchView(QGraphicsView):
     def event(self, ev):
         # Keys the tool needs (Esc, Enter, Backspace while placing points) must
         # not trigger window shortcuts such as Delete = Backspace.
-        if ev.type() == QEvent.ShortcutOverride and self.tool is not None and \
+        if ev.type() == QEvent.Type.ShortcutOverride and self.tool is not None and \
                 self.tool.wants_key(ev):
             ev.accept()
             return True
         return super().event(ev)
 
     def keyPressEvent(self, ev):
-        if ev.key() == Qt.Key_Space and not ev.isAutoRepeat():
+        if ev.key() == Qt.Key.Key_Space and not ev.isAutoRepeat():
             self._space = True
-            self.viewport().setCursor(Qt.OpenHandCursor)
+            self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
             ev.accept()
             return
         if self.tool is not None and self.tool.key_press(ev):
@@ -330,9 +329,9 @@ class SketchView(QGraphicsView):
         super().keyPressEvent(ev)
 
     def keyReleaseEvent(self, ev):
-        if ev.key() == Qt.Key_Space and not ev.isAutoRepeat():
+        if ev.key() == Qt.Key.Key_Space and not ev.isAutoRepeat():
             self._space = False
-            self.viewport().setCursor(self.tool.cursor if self.tool else Qt.ArrowCursor)
+            self.viewport().setCursor(self.tool.cursor if self.tool else Qt.CursorShape.ArrowCursor)
             ev.accept()
             return
         super().keyReleaseEvent(ev)
@@ -356,7 +355,7 @@ class SketchView(QGraphicsView):
         md = ev.mimeData()
         if md.hasFormat(LIBRARY_MIME):
             name = bytes(md.data(LIBRARY_MIME)).decode("utf-8")
-            p = self.to_scene(ev.posF())
+            p = self.to_scene(event_pos(ev))
             self.elementDropped.emit(name, p.x(), p.y())
             ev.acceptProposedAction()
             return

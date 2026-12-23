@@ -7,12 +7,10 @@ scripted replacement with the same methods.
 
 import json
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
-                             QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
-                             QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
-
 from .i18n import tr
+from .qt import (QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
+                 QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, Qt, QTableWidget,
+                 QTableWidgetItem, QVBoxLayout)
 
 SKETCH_FILTER = "Sketches (*.msketch *.json);;All files (*)"
 SAVE_FILTER = "Sketch (*.msketch);;JSON sketch (*.json)"
@@ -29,13 +27,14 @@ class Dialogs:
 
     def ask_save(self, name):
         """'save', 'discard' or 'cancel'."""
-        box = QMessageBox(QMessageBox.Warning, tr("Unsaved changes"),
+        button = QMessageBox.StandardButton
+        box = QMessageBox(QMessageBox.Icon.Warning, tr("Unsaved changes"),
                           tr("Save the changes to '%s'?") % name,
-                          QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
-                          self.parent)
-        box.setDefaultButton(QMessageBox.Save)
-        r = box.exec_()
-        return {QMessageBox.Save: "save", QMessageBox.Discard: "discard"}.get(r, "cancel")
+                          button.Save | button.Discard | button.Cancel, self.parent)
+        box.setDefaultButton(button.Save)
+        box.exec()
+        clicked = box.standardButton(box.clickedButton())
+        return {button.Save: "save", button.Discard: "discard"}.get(clicked, "cancel")
 
     def open_path(self, title, start, filters=SKETCH_FILTER):
         path, _f = QFileDialog.getOpenFileName(self.parent, title, start, filters)
@@ -46,20 +45,22 @@ class Dialogs:
         return path, selected
 
     def info(self, title, text, details=None):
-        box = QMessageBox(QMessageBox.Information, title, text, QMessageBox.Ok, self.parent)
+        box = QMessageBox(QMessageBox.Icon.Information, title, text, QMessageBox.StandardButton.Ok,
+                          self.parent)
         if details:
             box.setDetailedText(details)
-        box.exec_()
+        box.exec()
 
     def error(self, title, text, details=None):
-        box = QMessageBox(QMessageBox.Critical, title, text, QMessageBox.Ok, self.parent)
+        box = QMessageBox(QMessageBox.Icon.Critical, title, text, QMessageBox.StandardButton.Ok,
+                          self.parent)
         if details:
             box.setDetailedText(details)
-        box.exec_()
+        box.exec()
 
     def ask_yes_no(self, title, text):
-        return QMessageBox.question(self.parent, title, text,
-                                    QMessageBox.Yes | QMessageBox.No) == QMessageBox.Yes
+        button = QMessageBox.StandardButton
+        return QMessageBox.question(self.parent, title, text, button.Yes | button.No) == button.Yes
 
     def ask_float(self, title, label, value, minimum=-1e9, maximum=1e9, decimals=4):
         v, ok = QInputDialog.getDouble(self.parent, title, label, value, minimum, maximum,
@@ -69,7 +70,7 @@ class Dialogs:
     def sketch_settings(self, name, parameters):
         """Edit name and free parameters; returns (name, parameters) or None."""
         dlg = SketchSettingsDialog(name, parameters, self.parent)
-        if dlg.exec_() == QDialog.Accepted:
+        if dlg.exec() == QDialog.DialogCode.Accepted:
             return dlg.result_values()
         return None
 
@@ -89,7 +90,7 @@ class SketchSettingsDialog(QDialog):
         lay.addWidget(QLabel(tr("Free parameters of the sketch (name and value):")))
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels([tr("Name"), tr("Value")])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         for k, v in parameters.items():
             self._add_row(k, json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else v)
         lay.addWidget(self.table, 1)
@@ -103,10 +104,11 @@ class SketchSettingsDialog(QDialog):
         row.addStretch(1)
         lay.addLayout(row)
         self.error = QLabel()
-        self.error.setTextFormat(Qt.PlainText)
+        self.error.setTextFormat(Qt.TextFormat.PlainText)
         self.error.setStyleSheet("color: #c00000;")
         lay.addWidget(self.error)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
+                              | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(self._accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)

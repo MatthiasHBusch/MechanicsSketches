@@ -1,7 +1,7 @@
 """The MCP server's process must not load Qt or matplotlib, and must print nothing on stdout.
 
 ``python -m MechanicsSketches.mcp_server`` imports the package first. Before the
-renderers became lazy (``__init__.py``), that import loaded matplotlib and PyQt5
+renderers became lazy (``__init__.py``), that import loaded matplotlib and Qt
 and created an offscreen QApplication - in the MCP server, and in the editor
 (where ``app.main`` then found that offscreen application). These tests run a
 fresh interpreter each, with the environment set explicitly.
@@ -25,7 +25,7 @@ def run_python(code, tmp_path, timeout=120):
                           cwd=str(tmp_path), timeout=timeout)
 
 
-HEAVY = ("PyQt5", "matplotlib")
+HEAVY = ("PyQt5", "PySide6", "shiboken6", "matplotlib")
 PROBE = ("import sys, json\n"
          "heavy = sorted({m.split('.')[0] for m in sys.modules if m.split('.')[0] in %r})\n"
          "sys.stderr.write('HEAVY=' + json.dumps(heavy) + '\\n')\n" % (HEAVY,))

@@ -13,7 +13,7 @@ import json
 import math
 
 import pytest
-from PyQt5.QtCore import QPointF, Qt
+from MechanicsSketches.gui.qt import QPointF, Qt
 
 from gui_helpers import (assert_scene_matches, click, close_window, drag, gui_guard,  # noqa: F401
                          key, make_window, mouse, mouse_px, process, to_view)
@@ -23,7 +23,7 @@ from MechanicsSketches.gui import overlay, tools
 
 ALL = registry.element_names()
 SF = 20.0
-ALT, SHIFT = Qt.AltModifier, Qt.ShiftModifier
+ALT, SHIFT = Qt.KeyboardModifier.AltModifier, Qt.KeyboardModifier.ShiftModifier
 
 
 @pytest.fixture
@@ -110,7 +110,7 @@ def test_drag_every_handle_of_every_element(win, name):
         n = len(doc.undo_stack_labels())
         mouse(win.view, "press", h.x, h.y)
         for k in (0.25, 0.5, 0.75, 1.0):
-            mouse(win.view, "move", h.x + k * d * ux, h.y + k * d * uy, buttons=Qt.LeftButton,
+            mouse(win.view, "move", h.x + k * d * ux, h.y + k * d * uy, buttons=Qt.MouseButton.LeftButton,
                   mods=ALT)
             assert len(doc.undo_stack_labels()) == n                    # only a preview so far
             assert len(win.core.scene._previews) == 1
@@ -152,7 +152,7 @@ def test_escape_cancels_a_handle_drag(win, name):
         zoom_until_shown(win, h.name)
         drag(win.view, (h.x, h.y), (h.x + 20, h.y + 20), release=False)
         assert win.core.scene._previews
-        key(win.view, Qt.Key_Escape)
+        key(win.view, Qt.Key.Key_Escape)
         assert not win.core.scene._previews and win.core.selection == [oid]
         mouse(win.view, "release", h.x + 20, h.y + 20)
     assert win.document.revision == rev
@@ -283,7 +283,7 @@ def test_arc_angles_snap(win):
     assert params_of(win, a)["theta2"] == pytest.approx(101.7, abs=0.5)
 
 
-def _turn(win, oid, degrees, mods=Qt.NoModifier):
+def _turn(win, oid, degrees, mods=Qt.KeyboardModifier.NoModifier):
     """Drag the rotate handle by about ``degrees`` around the pivot."""
     r = shown(win)["rotate"]
     cx, cy = win.core.rotation_pivot([oid])
@@ -341,11 +341,11 @@ def test_drag_the_frame_scales_about_the_opposite_corner(win):
     before = win.core.visual_rect([m])
     vp = win.view.viewport()
     mouse(win.view, "move", x1, y1 - 3)
-    assert vp.cursor().shape() == Qt.SizeBDiagCursor and "resize" in text(win) and vp.toolTip()
+    assert vp.cursor().shape() == Qt.CursorShape.SizeBDiagCursor and "resize" in text(win) and vp.toolTip()
     mouse(win.view, "move", x0, y1 - 3)
-    assert vp.cursor().shape() == Qt.SizeFDiagCursor
+    assert vp.cursor().shape() == Qt.CursorShape.SizeFDiagCursor
     mouse(win.view, "move", 50, 32)                                    # inside: moves it
-    assert vp.cursor().shape() == Qt.ArrowCursor and not vp.toolTip()
+    assert vp.cursor().shape() == Qt.CursorShape.ArrowCursor and not vp.toolTip()
     n = len(win.document.undo_stack_labels())
     start = json.dumps(params_of(win, m))
     k = 0.5                                                            # half the diagonal further
@@ -493,7 +493,7 @@ def test_frame_drag_escape_shift_alt_and_limits(win):
     rev = win.document.revision
     x0, y0, x1, y1 = frame(win)
     drag(win.view, (x1, y0), (x1 + 30, y0 - 30), release=False)
-    key(win.view, Qt.Key_Escape)
+    key(win.view, Qt.Key.Key_Escape)
     mouse(win.view, "release", x1 + 30, y0 - 30)
     assert win.document.revision == rev and win.core.selection == [s]
     assert_scene_matches(win.core.scene, win.document)
@@ -504,7 +504,7 @@ def test_frame_drag_escape_shift_alt_and_limits(win):
     drag(win.view, (x1, y0), (x1 + 7.3, y0 - 4.1), mods=ALT)
     assert round(params_of(win, s)["scale_factor"] / SF * 50, 3) % 1 != 0      # free
     win.document.undo()
-    for mods in (Qt.NoModifier, SHIFT):                                # through the fixed point
+    for mods in (Qt.KeyboardModifier.NoModifier, SHIFT):                                # through the fixed point
         drag(win.view, (x1, y0), (x0 - 500, y1 + 500), mods=mods)
         assert 0 < params_of(win, s)["scale_factor"] < 0.5 * SF
         r = win.core.visual_rect([s])
@@ -523,19 +523,19 @@ def test_right_button_during_a_drag(win):
     for start in ((x1, y1), (30, 0), (0, 30)):           # frame, radius handle, the circle's line
         drag(win.view, start, (start[0] + 20, start[1] + 20), release=False)
         assert win.tool._state in ("scale", "handle", "moving")
-        click(win.view, start[0] + 20, start[1] + 20, button=Qt.RightButton)
+        click(win.view, start[0] + 20, start[1] + 20, button=Qt.MouseButton.RightButton)
         assert win.tool._state is None and getattr(win, "_last_menu", None) is None
         mouse(win.view, "release", start[0] + 20, start[1] + 20)
         assert win.document.revision == rev and win.core.selection == [c]
     assert_scene_matches(win.core.scene, win.document)
     drag(win.view, (30, 0), (50, 0), release=False)
     before, q = win.view.center().x(), to_view(win.view, 50, 0)
-    mouse_px(win.view, "press", q.x(), q.y(), button=Qt.RightButton)
+    mouse_px(win.view, "press", q.x(), q.y(), button=Qt.MouseButton.RightButton)
     for k in range(1, 7):
-        mouse_px(win.view, "move", q.x() + 15 * k, q.y(), buttons=Qt.LeftButton | Qt.RightButton)
-    mouse_px(win.view, "release", q.x() + 90, q.y(), button=Qt.RightButton)
+        mouse_px(win.view, "move", q.x() + 15 * k, q.y(), buttons=Qt.MouseButton.LeftButton | Qt.MouseButton.RightButton)
+    mouse_px(win.view, "release", q.x() + 90, q.y(), button=Qt.MouseButton.RightButton)
     assert win.view.center().x() == pytest.approx(before - 30, abs=1)
-    mouse(win.view, "move", 50, 0, buttons=Qt.LeftButton)
+    mouse(win.view, "move", 50, 0, buttons=Qt.MouseButton.LeftButton)
     mouse(win.view, "release", 50, 0)
     assert params_of(win, c)["r"] == 50 and win.document.revision == rev + 1
 
@@ -616,8 +616,8 @@ def test_rotate_knob_keeps_clear_of_a_point_above_the_drawing(win):
 def test_hover_names_the_parameter_and_highlights_the_handle(win):
     add(win, "gear_cut", cx=0, cy=0, r_i=12, r_a=45, b=30, scale_factor=SF)
     vp = win.view.viewport()
-    cursors = {"inner": Qt.SizeVerCursor, "outer": Qt.SizeVerCursor, "width": Qt.SizeHorCursor,
-               "position": Qt.SizeAllCursor, "rotate": Qt.CrossCursor}
+    cursors = {"inner": Qt.CursorShape.SizeVerCursor, "outer": Qt.CursorShape.SizeVerCursor, "width": Qt.CursorShape.SizeHorCursor,
+               "position": Qt.CursorShape.SizeAllCursor, "rotate": Qt.CursorShape.CrossCursor}
     words = {"inner": "Bore radius = 12", "outer": "Pitch radius = 45", "width": "Gear width = 30",
              "position": "move the point", "rotate": "rotate"}
     for name, h in shown(win).items():
@@ -627,7 +627,7 @@ def test_hover_names_the_parameter_and_highlights_the_handle(win):
         assert list(shown(win))[win.tool._hover[1]] == name               # drawn filled
         win.view.grab()
     mouse(win.view, "move", 0, -300)
-    assert vp.cursor().shape() == Qt.ArrowCursor and text(win) == "" and not vp.toolTip()
+    assert vp.cursor().shape() == Qt.CursorShape.ArrowCursor and text(win) == "" and not vp.toolTip()
     from MechanicsSketches.gui import i18n
     i18n.set_language("de")
     try:
@@ -657,7 +657,7 @@ def test_a_jittering_click_on_a_handle_changes_nothing(win):
     f = add(win, "force", cx=101.3, cy=2.7, scale_factor=SF)
     rev = win.document.revision
     mouse(win.view, "press", 101.3, 2.7)
-    mouse(win.view, "move", 101.9, 2.7, buttons=Qt.LeftButton)
+    mouse(win.view, "move", 101.9, 2.7, buttons=Qt.MouseButton.LeftButton)
     mouse(win.view, "release", 101.9, 2.7)
     assert win.document.revision == rev and win.core.selection == [f]
 
