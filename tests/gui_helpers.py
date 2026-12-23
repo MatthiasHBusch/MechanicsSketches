@@ -206,6 +206,7 @@ def close_window(w):
     w.core.document._saved_token = w.core.document._token   # never ask on close
     w.close()
     w.deleteLater()
+    QApplication.clipboard().clear()      # the offscreen one; what is left on it at the exit crashes PySide6
     process()
 
 
