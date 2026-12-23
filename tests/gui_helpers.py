@@ -207,6 +207,9 @@ def close_window(w):
     w.close()
     w.deleteLater()
     QApplication.clipboard().clear()      # the offscreen one; what is left on it at the exit crashes PySide6
+    # really delete the window: without a running event loop deleteLater() waits for the next one, and
+    # the first test that runs one would be held up by the thousands of widgets of all tests before it
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     process()
 
 
