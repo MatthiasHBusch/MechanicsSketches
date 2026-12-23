@@ -6,8 +6,9 @@
 ;   {app}\mechanicssketches-installation.txt   marker: this folder is an installation of MechanicsSketches
 ;   {app}\mechanicssketches.ico    icon of the shortcuts, of .msketch files and of the uninstall entry
 ;   {app}\LICENSE.txt              the MIT licence of MechanicsSketches
-;   {app}\THIRD_PARTY_NOTICES.txt  the licence of the installation as a whole (GPL v3, because of PyQt5) and where
+;   {app}\THIRD_PARTY_NOTICES.txt  the licences of Qt and PySide6 (LGPL v3), how to replace them and where
 ;                                  the source code is
+;   {app}\LGPL-3.0.txt             the texts of the LGPL v3 and the GPL v3
 ;   {app}\THIRD_PARTY_LICENSES.txt licences of everything bundled (written at build time)
 ;   {app}\BUILD_INFO.txt           version, commit and Python of this build
 ; The shortcuts run  runtime\pythonw.exe -I -m MechanicsSketches.app  (app.py); .msketch files open the same way.
@@ -61,7 +62,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 AppMutex={#EditorMutex},{#McpMutex}
-; information, not an agreement: the MIT licence and the GPL v3 need no acceptance to install or run the program
+; information, not an agreement: the MIT licence and the LGPL v3 need no acceptance to install or run the program
 InfoBeforeFile={#InfoPage}
 SetupIconFile={#RepoDir}\installer\mechanicssketches.ico
 UninstallDisplayIcon={app}\mechanicssketches.ico

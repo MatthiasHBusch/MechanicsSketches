@@ -29,14 +29,13 @@ pydantic==2.14.4
 pydantic_core==2.50.5
 PyJWT==2.15.1
 pyparsing==3.3.4
-PyQt5==5.15.11
-PyQt5-Qt5==5.15.2
-PyQt5_sip==12.20.1
+PySide6_Essentials==6.12.1
 python-dateutil==4.0.0
 python-multipart==0.0.37
 pywin32==312
 referencing==0.37.0
 rpds-py==2026.9.1
+shiboken6==6.12.1
 sse-starlette==4.0.1
 starlette==1.11.0
 truststore==0.10.5

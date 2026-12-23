@@ -6,46 +6,40 @@ MechanicsSketches itself
   Matthias Busch. Its source code: {repo}
   (this installation was built from {source}).
 
-The installation as a whole is distributed under the GNU GPL version 3
+Qt, PySide6 and shiboken6: GNU LGPL version 3
   Besides MechanicsSketches, this installation contains Python {python} and the Python packages it needs, among them
-  PyQt5 {pyqt5} (copyright Riverbank Computing Limited), which is licensed under the GNU General Public License
-  version 3 (GPL v3), and the Qt 5.15.2 libraries (copyright The Qt Company Ltd. and others) of the package
-  PyQt5-Qt5 {pyqt5_qt5}, which are licensed under the GNU Lesser General Public License version 3 (LGPL v3).
-  Because the editor of MechanicsSketches uses PyQt5, this installation as a whole is distributed under the terms
-  of the GPL v3. The MIT licence of MechanicsSketches' own code is compatible with the GPL v3 and is not changed by
-  this: the code of MechanicsSketches may still be used on its own under the MIT licence, but whoever passes on
-  this installation, or a program based on it that contains PyQt5, must do so under the GPL v3.
+  PySide6 {pyside6} and shiboken6 {shiboken6} (copyright The Qt Company Ltd.) with the Qt {pyside6} libraries (copyright
+  The Qt Company Ltd. and others). They are used under the GNU Lesser General Public License version 3 (LGPL v3). Its
+  text and that of the GNU GPL version 3, which it supplements, are in LGPL-3.0.txt in this folder. There is NO
+  WARRANTY, to the extent permitted by law.
 
-  The GPL v3 allows you to run, study, change and pass on this software. You do not need to accept it to install
-  or use the program; it applies when you pass the software on. Its full text, and that of the LGPL v3, is in
-  THIRD_PARTY_LICENSES.txt (section PyQt5_Qt5) and at https://www.gnu.org/licenses/gpl-3.0.html and
-  https://www.gnu.org/licenses/lgpl-3.0.html. There is NO WARRANTY, to the extent permitted by law (GPL v3,
-  sections 15 and 16; MIT licence).
+  MechanicsSketches uses these libraries as separate files, which it loads when it runs. You may replace them with
+  your own versions, also modified ones, and you may reverse engineer the program to debug such modifications:
+  - Qt: runtime\Lib\site-packages\PySide6\Qt6*.dll and the folder plugins next to them (an interface-compatible
+    build of Qt {qt_series});
+  - PySide6 and shiboken6: the folders PySide6 and shiboken6 in runtime\Lib\site-packages, or with
+    runtime\python.exe -m pip install --upgrade PySide6-Essentials
+  Nothing checks or prevents such a change.
 
 Source code
-  The source code of this installation (the "Corresponding Source" in the sense of the GPL v3 and the LGPL v3):
   - MechanicsSketches, and the scripts that build this installer from it (the folder installer/ of the
     repository): {repo}, the release tag v{version}
     (this installation was built from {source}).
-  - PyQt5 {pyqt5}: the source archive PyQt5-{pyqt5}.tar.gz on https://pypi.org/project/PyQt5/{pyqt5}/#files
-  - PyQt5-sip {pyqt5_sip}: the source archive pyqt5_sip-{pyqt5_sip}.tar.gz on
-    https://pypi.org/project/PyQt5-sip/{pyqt5_sip}/#files
-    Both archives are also published next to this installer, in the folder sources/ of the release:
-    {repo}/releases/tag/v{version}
-  - Qt 5.15.2: https://download.qt.io/archive/qt/5.15/5.15.2/single/ (qt-everywhere-src-5.15.2), the release from
-    which the Qt libraries of PyQt5-Qt5 {pyqt5_qt5} were built. The Qt libraries are used unchanged, as separate
-    files (runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5*.dll); you may replace them with your own build of Qt 5.15.
+  - PySide6 and shiboken6 {pyside6}:
+    https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-{pyside6}-src/
+  - Qt {pyside6}: https://download.qt.io/official_releases/qt/{qt_series}/{pyside6}/ (after some time under
+    https://download.qt.io/archive/qt/{qt_series}/{pyside6}/)
   - Python {python} and every other package: https://www.python.org and https://pypi.org, under the names and
     versions listed at the top of THIRD_PARTY_LICENSES.txt.
 
 Changes to the bundled packages
   The packages are installed from the files that PyPI publishes, unchanged, except that files this program does not
   use were left out to make the installation smaller: the Qt modules other than QtCore, QtGui, QtWidgets, QtSvg,
-  QtPrintSupport, QtNetwork, QtXml, QtDBus, QtOpenGL and QtWinExtras (with their libraries and plugins), Qt's QML
-  files and translations, Qt's OpenGL fallback libraries and its copies of OpenSSL 1.x, the test suites of the
+  QtSvgWidgets and QtPrintSupport (with their libraries and plugins; every part of Qt that is available under the GPL
+  only is among them), Qt's tools, QML files and translations, its OpenGL fallback library, the test suites of the
   packages and matplotlib's sample data (BUILD_INFO.txt names them). Python modules were compiled to .pyc files.
-  The Visual C++ runtime files that Python and PyQt5-Qt5 bring were replaced by one set of version {vc_runtime} from
-  Microsoft, next to python.exe.
+  The Visual C++ runtime files that Python, PySide6 and shiboken6 bring were replaced by one set of version
+  {vc_runtime} from Microsoft, next to python.exe.
 
 The other components
   Python, matplotlib, NumPy, Pillow, the MCP SDK and the other packages are under permissive licences (PSF, BSD,
@@ -56,7 +50,7 @@ The other components
   terms are in the section 'Microsoft Visual C++ runtime files' of THIRD_PARTY_LICENSES.txt.
 
 Kurz auf Deutsch
-  MechanicsSketches selbst steht unter der MIT-Lizenz. Diese Installation enthält außerdem PyQt5 (GPL v3) und Qt
-  (LGPL v3); als Ganzes wird sie deshalb unter der GNU GPL Version 3 weitergegeben. Sie müssen keiner Lizenz
-  zustimmen, um das Programm zu installieren oder zu benutzen. Den Quellcode finden Sie unter {repo}, den von PyQt5
-  und PyQt5-sip auch neben dem Installer auf der Release-Seite; alle Lizenztexte stehen in THIRD_PARTY_LICENSES.txt.
+  MechanicsSketches selbst steht unter der MIT-Lizenz. Diese Installation enthält außerdem Qt, PySide6 und shiboken6
+  unter der GNU LGPL Version 3 (Text in LGPL-3.0.txt). Sie dürfen diese Bibliotheken durch eigene Fassungen ersetzen;
+  oben steht, wo die Dateien liegen und wo der Quellcode ist. Sie müssen keiner Lizenz zustimmen, um das Programm zu
+  installieren oder zu benutzen. Alle anderen Lizenztexte stehen in THIRD_PARTY_LICENSES.txt.

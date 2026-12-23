@@ -8,8 +8,8 @@ Coverage of the native code of the installation (build_installer.py checks every
                                   ...), 'Tix', 'SQLite' and 'liblzma (xz)'
   vcruntime140*, msvcp140* (next to python.exe; the copy with a hash in its name in numpy.libs)
                                   'Microsoft Visual C++ runtime files' below
-  PyQt5\*.pyd                     PyQt5: GPL v3, see 'PyQt5' below
-  PyQt5\Qt5\bin\Qt5*.dll, PyQt5\Qt5\plugins\   'Qt 5.15.2' below: the Qt libraries under the LGPL v3, and the
+  PySide6\*.pyd, PySide6\pyside6.abi3.dll, shiboken6\   'PySide6 and shiboken6' below: LGPL v3
+  PySide6\Qt6*.dll, PySide6\plugins\   'Qt 6' below: the Qt libraries under the LGPL v3, and the
                                   third-party code compiled into them, each part with its licence
   numpy.libs\                     OpenBLAS and the GCC runtime: numpy's own LICENSE.txt
   matplotlib\*.pyd                FreeType, Qhull and the others it lists: matplotlib's own LICENSE
@@ -1006,9 +1006,9 @@ Terms: Microsoft Visual Studio Community 2026, section 'Distributable Code' (htt
 ----------------------------------------------------------------------------------------------------
 These files are Microsoft Distributable Code (the Visual C++ redistributable runtime), copyright Microsoft
 Corporation; they are not under the GPL or the MIT licence. They are redistributed unmodified, as object code and as
-part of this application: the four files next to python.exe come from Microsoft's package
+part of this application: the five files next to python.exe come from Microsoft's package
 Microsoft.VC.14.52.CRT.Redist.X64.base (folder Microsoft.VC145.CRT, signed by Microsoft; BUILD_INFO.txt names its
-SHA-256) and take the place of the older copies in the Python runtime and in PyQt5-Qt5.
+SHA-256) and take the place of the copies in the Python runtime, PySide6 and shiboken6.
 Microsoft lets licensed users of Visual Studio distribute them with their applications and asks that whoever passes
 them on or uses them accepts terms that protect them at least as much as Microsoft's own. In particular: do not
 modify them or alter Microsoft's notices, do not use Microsoft's trademarks in the names of your programs or in a way
@@ -1020,36 +1020,31 @@ installer:
 https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist
 
 ----------------------------------------------------------------------------------------------------
-PyQt5 (Riverbank Computing Limited)
-Files: runtime\Lib\site-packages\PyQt5\*.pyd and the Python files next to them
-Licence: GPL-3.0-only (PyQt5 is also offered under a commercial licence, which this distribution does not use)
+PySide6 and shiboken6 (The Qt Company Ltd.)
+Files: runtime\Lib\site-packages\PySide6\*.pyd, pyside6.abi3.dll and the Python files next to them; shiboken6\
+Licence: LGPL-3.0-only (also offered under GPL-2.0, GPL-3.0 and commercial licences)
 ----------------------------------------------------------------------------------------------------
-PyQt5 is copyright (c) Riverbank Computing Limited and licensed under the GNU General Public License version 3. The
-wheel of PyQt5 carries no licence file of its own; the full text of the GPL v3 is in the section PyQt5_Qt5 of this
-file (its LICENSE holds the GPL v3 and the LGPL v3) and at https://www.gnu.org/licenses/gpl-3.0.html.
-Because the editor uses PyQt5, the installation as a whole is distributed under the GPL v3; THIRD_PARTY_NOTICES.txt
-explains this and where the source code of PyQt5, PyQt5-sip, Qt and MechanicsSketches is.
+The text of the LGPL v3 and of the GPL v3 that it supplements is in LGPL-3.0.txt; THIRD_PARTY_NOTICES.txt says where the
+source code is and how to replace the files.
 
 ----------------------------------------------------------------------------------------------------
-Qt 5.15.2 (The Qt Company Ltd. and other contributors), as built for the wheel PyQt5-Qt5 5.15.2
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll, Qt5Gui.dll, Qt5Widgets.dll, Qt5Svg.dll, Qt5PrintSupport.dll, Qt5Network.dll, Qt5Xml.dll, Qt5DBus.dll, Qt5OpenGL.dll, Qt5WinExtras.dll and the plugins in PyQt5\Qt5\plugins (platforms, imageformats, iconengines, styles, printsupport, platformthemes, generic, bearer)
-Licence: LGPL-3.0-only (Qt is also offered under GPL-2.0/GPL-3.0 and commercial licences); the third-party parts below under their own licences
+Qt 6 (The Qt Company Ltd. and other contributors), as built for the wheel PySide6_Essentials
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll, Qt6Gui.dll, Qt6Widgets.dll, Qt6Svg.dll, Qt6SvgWidgets.dll, Qt6PrintSupport.dll and the plugins in PySide6\plugins (platforms, imageformats, iconengines, styles)
+Licence: LGPL-3.0-only (also offered under GPL-2.0/GPL-3.0 and commercial licences); the third-party parts below under their own licences
 ----------------------------------------------------------------------------------------------------
-The Qt libraries are used as separate, unmodified DLL files; you may replace them with a modified build of Qt 5.15
-(interface-compatible). The text of the LGPL v3 (and of the GPL v3 that it supplements) is in the section PyQt5_Qt5
-of this file; Qt's source code is at https://download.qt.io/archive/qt/5.15/5.15.2/single/ (see
-THIRD_PARTY_NOTICES.txt).
+The Qt libraries are used as separate, unmodified DLL files; you may replace them with a modified, interface-compatible
+build. The licence texts are in LGPL-3.0.txt; the source code is named in THIRD_PARTY_NOTICES.txt.
 
-The Qt libraries and plugins of this installation contain code of third parties. The following sections list each
-part with its licence, taken from the attribution files (qt_attribution.json) of Qt 5.15.2's source (modules qtbase,
-qtsvg, qtimageformats; qtwinextras has none), restricted to what is compiled into the files named above on Windows.
-Not listed, because not in this installation: ANGLE (libEGL/libGLESv2 are left out), SQLite of QtSql (left out),
-the test library's parts (QtTest is left out), and parts used only on Android, macOS, Linux (XCB, forkfd) or
-WebAssembly.
+[TO BE UPDATED FOR QT 6: the sections below were taken from the attribution files (qt_attribution.json) of Qt 5.15.2's
+source (modules qtbase, qtsvg, qtimageformats). Qt 6 contains newer versions of most of these parts, no longer some of
+them, and others in addition (according to https://doc.qt.io/qt-6/licenses-used-in-qt.html among them MD4C, TinyCBOR,
+Unicode CLDR, Emoji Segmenter, D3D12 Memory Allocator, Vulkan Memory Allocator, BLAKE2, SipHash and tl::expected). Take
+the sections anew from the qt_attribution.json files of the Qt version in installer/requirements.lock and remove this
+note; until then build_installer.py --release stops.]
 
 ----------------------------------------------------------------------------------------------------
 Vulkan Memory Allocator 2.2.0 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/VulkanMemoryAllocator/LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -1075,7 +1070,7 @@ THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 Efficient Binary-Decimal and Decimal-Binary Conversion Routines for IEEE Doubles 3.1.5 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 3-clause "New" or "Revised" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/double-conversion/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -1110,7 +1105,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 Easing Equations by Robert Penner (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 3-clause "New" or "Revised" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/easing/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -1142,7 +1137,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 FreeBSD strtoll and strtoull 18b29f3fb8abee5d57ed8f4a44f806bec7e0eeff (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 3-clause "New" or "Revised" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/freebsd/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -1183,7 +1178,7 @@ SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 Freetype 2 2.10.1 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll and the platform plugins (FreeType font engine)
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll and the platform plugins (FreeType font engine)
 Licence: Freetype Project License or GNU General Public License v2.0 only
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/freetype/LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -1742,7 +1737,7 @@ Public License instead of this License.
 
 ----------------------------------------------------------------------------------------------------
 Freetype 2 - zlib (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll and the platform plugins (FreeType font engine)
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll and the platform plugins (FreeType font engine)
 Licence: zlib License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/freetype/ZLIB-LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -1769,7 +1764,7 @@ jloup@gzip.org          madler@alumni.caltech.edu
 
 ----------------------------------------------------------------------------------------------------
 Freetype 2 - Bitmap Distribution Format (BDF) support (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll and the platform plugins (FreeType font engine)
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll and the platform plugins (FreeType font engine)
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/freetype/BDF-LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -1819,7 +1814,7 @@ THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 Freetype 2 - Portable Compiled Format (PCF) support (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll and the platform plugins (FreeType font engine)
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll and the platform plugins (FreeType font engine)
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/freetype/PCF-LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -1846,7 +1841,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 HarfBuzz-NG 1.7.4 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/harfbuzz-ng/COPYING
 ----------------------------------------------------------------------------------------------------
@@ -1889,7 +1884,7 @@ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 ----------------------------------------------------------------------------------------------------
 HarfBuzz (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/harfbuzz/COPYING
 ----------------------------------------------------------------------------------------------------
@@ -1926,7 +1921,7 @@ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 ----------------------------------------------------------------------------------------------------
 IAccessible2 IDL Specification 1.3.0 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\plugins\platforms\qwindows.dll
+Files: runtime\Lib\site-packages\PySide6\plugins\platforms\qwindows.dll
 Licence: BSD 3-clause "New" or "Revised" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/iaccessible2/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -1977,7 +1972,7 @@ http://www.opensource.org/licenses/bsd-license.php
 
 ----------------------------------------------------------------------------------------------------
 sRGB color profile icc file (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: International Color Consortium License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/icc/LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -1994,7 +1989,7 @@ shall not be misrepresented as the original profile.
 
 ----------------------------------------------------------------------------------------------------
 LibJPEG-turbo 2.0.5 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\plugins\imageformats\qjpeg.dll
+Files: runtime\Lib\site-packages\PySide6\plugins\imageformats\qjpeg.dll
 Licence: Independent JPEG Group License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/libjpeg/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2145,7 +2140,7 @@ that were granted to the IJG for code derived from their software.
 
 ----------------------------------------------------------------------------------------------------
 LibPNG 1.6.37 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: libpng License and PNG Reference Library version 2
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/libpng/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2308,7 +2303,7 @@ be appreciated.
 
 ----------------------------------------------------------------------------------------------------
 MD4 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: Public Domain
 Attribution from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/md4/qt_attribution.json
 ----------------------------------------------------------------------------------------------------
@@ -2316,7 +2311,7 @@ Written by Alexander Peslyak - better known as Solar Designer <solar@openwall.co
 
 ----------------------------------------------------------------------------------------------------
 MD4C 0.4.3 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/md4c/LICENSE.md
 ----------------------------------------------------------------------------------------------------
@@ -2347,7 +2342,7 @@ IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 MD5 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: Public Domain
 Attribution from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/md5/qt_attribution.json
 ----------------------------------------------------------------------------------------------------
@@ -2356,7 +2351,7 @@ Ian Jackson <ian@chiark.greenend.org.uk>.
 
 ----------------------------------------------------------------------------------------------------
 PCRE2 10.35 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 3-clause "New" or "Revised" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/pcre2/LICENCE
 ----------------------------------------------------------------------------------------------------
@@ -2457,7 +2452,7 @@ End
 
 ----------------------------------------------------------------------------------------------------
 PCRE2 - Stack-less Just-In-Time Compiler 10.35 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 2-clause "Simplified" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/pcre2/LICENCE-SLJIT
 ----------------------------------------------------------------------------------------------------
@@ -2489,7 +2484,7 @@ ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF S
 
 ----------------------------------------------------------------------------------------------------
 Pixman 0.17.12 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/pixman/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2516,7 +2511,7 @@ DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 Secure Hash Algorithms SHA-384 and SHA-512 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 3-clause "New" or "Revised" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/rfc6234/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2557,7 +2552,7 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 Secure Hash Algorithm SHA-1 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: Public Domain
 Attribution from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/sha1/qt_attribution.json
 ----------------------------------------------------------------------------------------------------
@@ -2566,7 +2561,7 @@ Copyright (C) 2016 The Qt Company Ltd
 
 ----------------------------------------------------------------------------------------------------
 Secure Hash Algorithm SHA-3 - brg_endian https://github.com/BrianGladman/sha/ commit 4b9e13ead2c5b5e41ca27c65de4dd69ae0bac228 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 2-clause "Simplified" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/sha3/BRG_ENDIAN_LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2587,7 +2582,7 @@ and fitness for purpose.
 
 ----------------------------------------------------------------------------------------------------
 Secure Hash Algorithm SHA-3 - Keccak 3.2 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: Creative Commons Zero v1.0 Universal
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/sha3/CC0_LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2698,7 +2693,7 @@ d. Affirmer understands and acknowledges that Creative Commons is not a party to
 
 ----------------------------------------------------------------------------------------------------
 TinyCBOR 0.6+patches (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/tinycbor/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2728,7 +2723,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 Wintab API (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\plugins\platforms\qwindows.dll
+Files: runtime\Lib\site-packages\PySide6\plugins\platforms\qwindows.dll
 Licence: LCS-Telegraphics License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/wintab/LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -2739,7 +2734,7 @@ copied, or distributed without compensation or licensing restrictions.
 
 ----------------------------------------------------------------------------------------------------
 Data Compression Library (zlib) 1.2.11 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: zlib License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/zlib/LICENSE
 ----------------------------------------------------------------------------------------------------
@@ -2775,7 +2770,7 @@ the FAQ for more information on the distribution of modified source versions.
 
 ----------------------------------------------------------------------------------------------------
 Text Codecs: Big5, Big5-HKSCS (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 2-clause "Simplified" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/corelib/codecs/QBIG5CODEC_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -2807,7 +2802,7 @@ SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 Text Codec: EUC-JP (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 2-clause "Simplified" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/corelib/codecs/QEUCJPCODEC_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -2838,7 +2833,7 @@ SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 Text Codec: EUC-KR (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 2-clause "Simplified" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/corelib/codecs/QEUCKRCODEC_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -2867,7 +2862,7 @@ SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 Text Codec: ISO 2022-JP (JIS) (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 2-clause "Simplified" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/corelib/codecs/QJISCODEC_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -2898,7 +2893,7 @@ SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 Text Codec: Shift-JIS (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 2-clause "Simplified" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/corelib/codecs/QSJISCODEC_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -2929,7 +2924,7 @@ SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 Text Codec: TSCII (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 2-clause "Simplified" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/corelib/codecs/QTSCIICODEC_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -2958,7 +2953,7 @@ SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 Text Codec: GBK (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: BSD 2-clause "Simplified" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/corelib/codecs/QBKCODEC_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -2989,7 +2984,7 @@ SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 The Public Suffix List b880425f09bca902da412bdece4f68e942f3a23b, fetched on 2020-03-13 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: Mozilla Public License 2.0
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/corelib/io/PSL-LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3372,7 +3367,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 ----------------------------------------------------------------------------------------------------
 Unicode Character Database (UCD) 26 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: Unicode License Agreement - Data Files and Software (2016)
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/corelib/text/UNICODE_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3427,7 +3422,7 @@ written authorization of the copyright holder.
 
 ----------------------------------------------------------------------------------------------------
 Unicode Common Locale Data Repository (CLDR) v36 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Core.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Core.dll
 Licence: Unicode License Agreement - Data Files and Software (2016)
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/corelib/text/UNICODE_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3482,7 +3477,7 @@ written authorization of the copyright holder.
 
 ----------------------------------------------------------------------------------------------------
 libdus-1 headers dbus-1.13.12 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5DBus.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6DBus.dll
 Licence: Academic Free License v2.1, or GNU General Public License v2.0 or later
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/dbus/LIBDBUS-1-LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3649,7 +3644,7 @@ Yoyodyne, Inc., hereby disclaims all copyright interest in the program `Gnomovis
 
 ----------------------------------------------------------------------------------------------------
 OpenGL Headers Revision 27684 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/gui/opengl/KHRONOS_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3676,7 +3671,7 @@ MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
 
 ----------------------------------------------------------------------------------------------------
 OpenGL ES 2 Headers Revision 27673 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/gui/opengl/KHRONOS_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3703,7 +3698,7 @@ MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
 
 ----------------------------------------------------------------------------------------------------
 Anti-aliasing rasterizer from FreeType 2 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: Freetype Project License or GNU General Public License v2.0 only
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/3rdparty/freetype/docs/LICENSE.TXT
 ----------------------------------------------------------------------------------------------------
@@ -3751,7 +3746,7 @@ is in the public domain.
 
 ----------------------------------------------------------------------------------------------------
 Smooth Scaling Algorithm (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: BSD 2-clause "Simplified" License and Imlib2 License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/gui/painting/QIMAGETRANSFORM_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3818,7 +3813,7 @@ DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 WebGradients (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/gui/painting/WEBGRADIENTS_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3846,7 +3841,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 X Server helper (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: X11 License and Historical Permission Notice and Disclaimer
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/gui/painting/XCONSORTIUM_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3899,7 +3894,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 Adobe Glyph List For New Fonts 1.7 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: BSD 3-Clause "New" or "Revised" License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/gui/text/AGLFN_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3934,7 +3929,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 Vulkan API Registry 1.0.39 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Gui.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Gui.dll
 Licence: MIT License
 Text from: https://raw.githubusercontent.com/qt/qtbase/v5.15.2/src/gui/vulkan/KHRONOS_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3961,7 +3956,7 @@ MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
 
 ----------------------------------------------------------------------------------------------------
 XSVG (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\bin\Qt5Svg.dll
+Files: runtime\Lib\site-packages\PySide6\Qt6Svg.dll
 Licence: Historical Permission Notice and Disclaimer - sell variant
 Text from: https://raw.githubusercontent.com/qt/qtsvg/v5.15.2/src/svg/XSVG_LICENSE.txt
 ----------------------------------------------------------------------------------------------------
@@ -3992,7 +3987,7 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 TIFF Software Distribution (libtiff) 4.1.0 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\plugins\imageformats\qtiff.dll
+Files: runtime\Lib\site-packages\PySide6\plugins\imageformats\qtiff.dll
 Licence: libtiff License
 Text from: https://raw.githubusercontent.com/qt/qtimageformats/v5.15.2/src/3rdparty/libtiff/COPYRIGHT
 ----------------------------------------------------------------------------------------------------
@@ -4020,7 +4015,7 @@ OF THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 WebP (libwebp) 1.1.0 (in Qt 5.15.2)
-Files: runtime\Lib\site-packages\PyQt5\Qt5\plugins\imageformats\qwebp.dll
+Files: runtime\Lib\site-packages\PySide6\plugins\imageformats\qwebp.dll
 Licence: BSD 3-clause "New" or "Revised" License
 Text from: https://raw.githubusercontent.com/qt/qtimageformats/v5.15.2/src/3rdparty/libwebp/COPYING
 ----------------------------------------------------------------------------------------------------

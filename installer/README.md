@@ -6,7 +6,7 @@ without Python: Windows 10 or 11, 64-bit, per user, without administrator rights
 ## What the Setup does
 
 - Installs into `%LOCALAPPDATA%\Programs\MechanicsSketches` (about 290 MB, 9,900 files): `runtime\` (CPython 3.13
-  with MechanicsSketches, PyQt5, matplotlib, the MCP SDK and what they need), the icon, `LICENSE.txt`,
+  with MechanicsSketches, PySide6, matplotlib, the MCP SDK and what they need), the icon, `LICENSE.txt`,
   `THIRD_PARTY_NOTICES.txt`, `THIRD_PARTY_LICENSES.txt`, `BUILD_INFO.txt` (version, commit, Python) and the marker file
   `mechanicssketches-installation.txt`.
 - It installs only into a new or empty folder, or over an earlier installation of MechanicsSketches (recognised by
@@ -43,8 +43,8 @@ python installer/build_installer.py --work-dir D:\MechanicsSketches-build
 ```
 
 The work folder holds the downloads (kept for the next run), the stage, the build environment and `dist\` with
-`MechanicsSketches-Setup-<version>.exe`, `SHA256SUMS.txt` and `sources\` (the source archives of PyQt5 and
-PyQt5-sip). Instead of `--work-dir` the environment variable `MECHANICSSKETCHES_BUILD_DIR` works too; without either,
+`MechanicsSketches-Setup-<version>.exe`, `SHA256SUMS.txt` and `sources\` (the archives named in `sources.lock`).
+Instead of `--work-dir` the environment variable `MECHANICSSKETCHES_BUILD_DIR` works too; without either,
 the build uses `build\installer\` in the checkout and puts the Setup into `dist\` of the checkout (both git-ignored).
 
 The author's working copy under `C:\lib` is synchronised by Nextcloud, so build there only with `--work-dir` pointing
@@ -52,9 +52,10 @@ outside it (or build from a separate clone): the build writes about 1 GB. It sto
 folder that a Nextcloud/ownCloud client synchronises (it looks for the client's `.sync_*.db`), unless
 `--allow-synced-work-dir` is given.
 
-Time and size (December 2026, a desktop PC with a fast connection): under 3 minutes from a fresh clone and an empty
-work folder, the downloads (about 150 MB: Python 49 MB, the wheels, the two source archives) included; ISCC takes
-under a minute of that. The native file dialogs add about a minute. Setup about 68 MB; installed about 290 MB (without the trimming it would be about 400 MB).
+Time and size (December 2026, a desktop PC with a fast connection): under 3 minutes from a fresh clone and an empty work
+folder, the downloads (about 150 MB: Python 49 MB, the wheels) included; ISCC takes under a minute of that. The native
+file dialogs add about a minute. Setup about 70 MB (estimated from the stage); installed about 290 MB (without the
+trimming it would be about 470 MB).
 
 The build stops loudly on: a hash that does not match, a wheel that holds more than the package, a dependency
 conflict (`pip check`), a file of a package that differs from its RECORD, a binary whose imports no longer resolve
@@ -72,23 +73,25 @@ Options: `--stage-only`, `--skip-stage` (compile the Setup from an existing stag
 
 A process has one DLL per name: the `msvcp140.dll` that Qt loads is also the one that the shell extensions of other
 programs get when Windows' file dialog brings them into the editor's process. The copy of 2020 (14.26) in the wheel
-PyQt5-Qt5 5.15.2 crashed the editor a few seconds after every Open, Save or Export dialog had appeared, on machines
-with an extension built with a recent toolset (found with the Nextcloud client's `NCOverlays.dll`): code built with
-Visual Studio 2022 17.10 or later creates `std::mutex` as a constant, and the old DLL follows a null pointer in it.
-Microsoft's rule is that the runtime must be at least as new as the newest toolset used by any component of the process.
+PyQt5-Qt5 5.15.2, which the Setup shipped before PySide6, crashed the editor a few seconds after every Open, Save or
+Export dialog had appeared, on machines with an extension built with a recent toolset (found with the Nextcloud client's
+`NCOverlays.dll`): code built with Visual Studio 2022 17.10 or later creates `std::mutex` as a constant, and the old DLL
+follows a null pointer in it. Microsoft's rule is that the runtime must be at least as new as the newest toolset used by
+any component of the process.
 
-So the build puts one set of a current version next to `python.exe`, where the loader looks first, and leaves the
-copies in `PyQt5\Qt5\bin` out. The files come from Microsoft's own server (`VC_RUNTIME_SOURCE`, pinned by SHA-256).
-`vc_runtime_problems` stops the build on a file older than 14.40, on two versions of one name and on a set that is not
-of one version; `native_dialogs.py` locks such a mutex through the staged DLL (on every machine) and opens the editor's
-real dialogs (with the extensions of the build machine). To check a runtime folder without any Setup run:
+So the build puts one set of a current version next to `python.exe`, where the loader looks first, and leaves the copies
+in `PySide6` and `shiboken6` (14.44, two files 14.24) out. The files come from Microsoft's own server
+(`VC_RUNTIME_SOURCE`, pinned by SHA-256). `vc_runtime_problems` stops the build on a file older than 14.40, on two
+versions of one name and on a set that is not of one version; `native_dialogs.py` locks such a mutex through the staged
+DLL (on every machine) and opens the editor's real dialogs (with the extensions of the build machine). To check a
+runtime folder without any Setup run:
 
 ```
 python installer/native_dialogs.py <installation folder>\runtime --work-dir D:\MechanicsSketches-build
 ```
 
-This is about the installation only: the editor installed with pip into another Python still uses the old copies of
-the PyQt5-Qt5 wheel, unless that Python has a newer `msvcp140.dll` next to its `python.exe` (Anaconda has one).
+This is about the installation only: the editor installed with pip and PyQt5 into another Python still uses the old
+copies of the PyQt5-Qt5 wheel, unless that Python has a newer `msvcp140.dll` next to its `python.exe` (Anaconda has one).
 
 ## Testing a built Setup
 
@@ -110,7 +113,8 @@ Windows account or machine, or uninstall first. `--allow-replacing-installation`
 
 - `constraints.txt`: the versions of a tested environment (`pip freeze` of a venv of the bundled Python in which the
   test suite passed, without test tools). `build-constraints.txt`: hatchling and its dependencies.
-- `requirements.lock`, `build-requirements.lock`, `sources.lock`: generated, with the SHA-256 that PyPI publishes:
+- `sources.lock`: source archives to publish next to the Setup; kept by hand.
+- `requirements.lock`, `build-requirements.lock`: generated, with the SHA-256 that PyPI publishes:
   ```
   python installer/build_installer.py --lock --work-dir D:\MechanicsSketches-build
   ```
@@ -121,8 +125,12 @@ Windows account or machine, or uninstall first. `--allow-replacing-installation`
   `--lock`.
 - The Visual C++ runtime, before every release: the newest released version in `VC_RUNTIME_SOURCE` (the comment there
   says where the address and the SHA-256 are), also in `third_party_native.txt`.
-- A new Qt module used by the package: add it to `QT_KEEP` (the build removes every other PyQt5 module with the Qt
-  libraries and plugins only it needs) and check the licences of what it brings.
+- A new Qt module used by the package: add it to `QT_KEEP` (the build removes every other PySide6 module with the Qt
+  libraries and plugins only it needs) and check the licences of what it brings: some modules of the wheel are GPL only
+  (`QT_GPL_ONLY`; the build stops when one is in the stage).
+- A new PySide6: compare the figures of both bindings first (`tests/test_qt_binding.py` covers the known differences;
+  Qt 6.11 introduced a black frame around labels in PDFs), then take the licence texts of the code inside Qt anew
+  (`third_party_native.txt`, from the `qt_attribution.json` files of that Qt version).
 - The icon: `python tools/make_icon.py --preview <folder>` draws `installer/mechanicssketches.ico` (needs Pillow).
 
 ## Cutting a release
@@ -136,8 +144,8 @@ Windows account or machine, or uninstall first. `--allow-replacing-installation`
    ```
 3. Tag the commit `v<version>` and push the tag.
 4. Create the GitHub release `v<version>` and attach from `dist\`: `MechanicsSketches-Setup-<version>.exe`,
-   `SHA256SUMS.txt` and the two archives in `sources\` (`THIRD_PARTY_NOTICES.txt` of the installation promises them
-   there; the GPL v3 asks that the source stays available as long as the Setup is offered).
+   `SHA256SUMS.txt` and the archives in `sources\`, if any (the LGPL v3 asks that the source of Qt and PySide6 stays
+   available as long as the Setup is offered; `THIRD_PARTY_NOTICES.txt` names its address on download.qt.io).
 
 ## Known limitations
 
@@ -149,8 +157,6 @@ Windows account or machine, or uninstall first. `--allow-replacing-installation`
   its raw text (`$F_1$`) in plain Times New Roman. `mpl_mathtext` needs nothing external (matplotlib's own math
   typesetting and fonts); `typst` needs the typst program on the PATH; `qt` shows the raw text. The library function
   `mpl_render` (the matplotlib renderer) uses LaTeX for every text. The build checks this (see above).
-- Qt is 5.15.2 (2020): the PyQt5-Qt5 wheels for Windows stop there. The copies of OpenSSL 1.x that come with it are
-  left out (QtNetwork has no TLS in this installation).
 - matplotlib keeps its font cache in `%USERPROFILE%\.matplotlib`; the uninstaller does not remove it.
 - Only x64; Windows 10 or later.
 - The Visual C++ runtime is as new as the release: a shell extension built with a toolset newer than that is outside
@@ -158,12 +164,13 @@ Windows account or machine, or uninstall first. `--allow-replacing-installation`
 
 ## Licences
 
-MechanicsSketches is MIT. The installation also contains PyQt5 (GPL v3) and Qt 5.15.2 (LGPL v3), so the installation
-as a whole is distributed under the GPL v3; `THIRD_PARTY_NOTICES.txt` (from `installer/THIRD_PARTY_NOTICES.txt`)
-says so and where the source code is. `THIRD_PARTY_LICENSES.txt` holds Python's licence, the curated texts of
-`installer/third_party_native.txt` (libraries compiled into Python, the Visual C++ runtime, PyQt5, Qt and the
-third-party code in it, from Qt 5.15.2's `qt_attribution.json` files) and the licence files of every installed
+MechanicsSketches is MIT. The installation also contains Qt, PySide6 and shiboken6 under the LGPL v3, as separate files
+that the user may replace; `THIRD_PARTY_NOTICES.txt` (from `installer/THIRD_PARTY_NOTICES.txt`) says so, how, and where
+the source code is, and `LGPL-3.0.txt` holds the texts of the LGPL v3 and the GPL v3. Qt's GPL-only modules and tools
+are left out. `THIRD_PARTY_LICENSES.txt` holds Python's licence, the curated texts of `installer/third_party_native.txt`
+(libraries compiled into Python, the Visual C++ runtime, PySide6, Qt and the third-party code in it, from Qt's
+`qt_attribution.json` files; still those of Qt 5.15.2, see the note there) and the licence files of every installed
 distribution. Files left out of the packages are listed in `BUILD_INFO.txt` and taken out of the packages' RECORD files;
 no other file of a package is changed. The Visual C++ runtime files are Microsoft Distributable Code: Microsoft lets
-licensed users of Visual Studio (the free Community edition counts) distribute them with their applications, so
-whoever publishes a Setup needs such a licence.
+licensed users of Visual Studio (the free Community edition counts) distribute them with their applications, so whoever
+publishes a Setup needs such a licence.

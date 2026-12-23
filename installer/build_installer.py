@@ -1,4 +1,4 @@
-"""Build the Windows installer of MechanicsSketches: one Setup.exe that holds Python, PyQt5, matplotlib, the MCP SDK
+"""Build the Windows installer of MechanicsSketches: one Setup.exe that holds Python, PySide6, matplotlib, the MCP SDK
 and the package, for people without Python. Standard library only; runs with any Python 3.11.4 or later on 64-bit
 Windows, from the root of a checkout:
 
@@ -26,11 +26,11 @@ Steps:
     `pip check`.
  4. Clean-up: no console-script shims (Scripts/ embeds the build machine's interpreter path; the shortcuts start
     everything with `pythonw -I -m ...`), no direct_url.json, no debug symbols; what TRIM and QT_KEEP leave out
-    (unused Qt modules, QML, Qt's translations, OpenGL fallbacks, end-of-life OpenSSL, the Visual C++ runtime of 2020
-    in PyQt5-Qt5, test suites), also in the RECORD files; one current Visual C++ runtime next to python.exe, from the
-    package of Microsoft pinned in VC_RUNTIME_SOURCE; a check that every import of every remaining binary resolves and
-    that the RECORD files are true; every module compiled ahead (unchecked-hash .pyc with relative file names); every
-    staged file is searched for this machine's build and home paths.
+    (unused Qt modules, among them all that are GPL only, Qt's tools, QML and translations, the OpenGL fallback, the
+    Visual C++ runtimes in PySide6 and shiboken6, test suites), also in the RECORD files; one current Visual C++
+    runtime next to python.exe, from the package of Microsoft pinned in VC_RUNTIME_SOURCE; a check that every import
+    of every remaining binary resolves and that the RECORD files are true; every module compiled ahead (unchecked-hash
+    .pyc with relative file names); every staged file is searched for this machine's build and home paths.
  5. Check: the Visual C++ runtime files of the stage follow the rules of vc_runtime_problems and serve components
     built with a current toolset (native_dialogs.mutex_check), both always fatal;
     the staged interpreter imports CHECK_IMPORTS (and MCP_SERVER when it exists); the shortcut's editor could
@@ -43,12 +43,11 @@ Steps:
  6. Licences: THIRD_PARTY_LICENSES.txt from Python's licence file, the curated texts of installer/third_party_native.txt
     and the metadata and licence files of every installed distribution. Every .dll of the stage must match
     NATIVE_COVERAGE, else the build stops. THIRD_PARTY_NOTICES.txt (installer/THIRD_PARTY_NOTICES.txt filled in): the
-    licence of the installation as a whole (GPL v3, because of PyQt5) and where the source code is; the wizard shows
+    licences of the parts (Qt and PySide6: LGPL v3) and where the source code is; the wizard shows
     it with the MIT licence before the installation. Also LICENSE.txt, BUILD_INFO.txt, the icon and the marker file
     mechanicssketches-installation.txt (with the AppId; the installer recognises its own folders by it).
- 7. ISCC compiles installer/mechanicssketches.iss with the version of the package; the source archives of the
-    copyleft packages (installer/sources.lock) are downloaded into dist/sources; dist/SHA256SUMS.txt lists the Setup
-    and those archives.
+ 7. ISCC compiles installer/mechanicssketches.iss with the version of the package; the source archives named in
+    installer/sources.lock are downloaded into dist/sources; dist/SHA256SUMS.txt lists the Setup and those archives.
 
 Options: --stage-only (steps 1-6), --skip-stage (only step 7, on an existing stage), --allow-dirty (see above),
 --lock (write the lock files anew and stop, see below), --require-mcp-server (a missing MCP server stops the build),
@@ -63,7 +62,8 @@ Updating:
   test and build tools) or installer/build-constraints.txt (hatchling and its dependencies), then
       python installer/build_installer.py --lock --allow-dirty
   which resolves them with the staged Python (binary wheels only) and writes installer/requirements.lock,
-  installer/build-requirements.lock and installer/sources.lock with the SHA-256 that PyPI publishes for each file.
+  installer/build-requirements.lock with the SHA-256 that PyPI publishes for each file. sources.lock (the source of
+  PySide6) is kept by hand: its archives are on download.qt.io, not on PyPI.
   Review the difference, check NATIVE_COVERAGE and installer/third_party_native.txt against what the new wheels
   bundle (the build stops on any .dll it does not know), and commit.
 The installer is not signed: Windows SmartScreen warns for every newly downloaded copy (installer/README.md).
@@ -98,7 +98,9 @@ LOCK = HERE / "requirements.lock"
 BUILD_LOCK = HERE / "build-requirements.lock"
 SOURCES_LOCK = HERE / "sources.lock"
 NATIVE = HERE / "third_party_native.txt"
+QT_NOTE = "TO BE UPDATED FOR QT 6"                       # in third_party_native.txt while that is not done
 NOTICES = HERE / "THIRD_PARTY_NOTICES.txt"
+LGPL = HERE / "LGPL-3.0.txt"                             # with the GPL v3, which it supplements
 APP = "MechanicsSketches"
 APP_ID = "413DF04E-C428-4EB4-8807-2482EBD0565C"          # AppIdPlain in mechanicssketches.iss
 MARKER = "mechanicssketches-installation.txt"            # Marker in mechanicssketches.iss
@@ -117,10 +119,11 @@ PYTHON = {
 }
 
 # The Visual C++ runtime of the installation: one set of files of one version, next to python.exe, where the loader
-# looks first. It replaces the vcruntime140 files that Python brings and the set of 2020 (14.26) in PyQt5-Qt5 (TRIM),
-# which crashed the editor in every native file dialog on machines with a recently built shell extension (see
-# native_dialogs.py). Microsoft's rule (learn.microsoft.com/cpp/porting/binary-compat-2015-2017): the runtime must be
-# at least as new as the newest toolset used by any component of the process - here also by other programs' extensions.
+# looks first. It replaces the vcruntime140 files that Python brings and the sets in PySide6 and shiboken6 (TRIM). An
+# older set (14.26, in PyQt5-Qt5) crashed the editor in every native file dialog on machines with a recently built shell
+# extension (see native_dialogs.py). Microsoft's rule (learn.microsoft.com/cpp/porting/binary-compat-2015-2017): the
+# runtime must be at least as new as the newest toolset used by any component of the process - here also by other
+# programs' extensions.
 # Source: the package with the folder VC\Redist\MSVC\<version>\x64\Microsoft.VC145.CRT of Visual Studio 2026, which
 # Microsoft's list of Distributable Code names, from Microsoft's own server; the address holds the SHA-256 that the
 # Visual Studio manifest states. To update: https://aka.ms/vs/18/stable/channel (JSON) names the manifest
@@ -136,7 +139,7 @@ VC_RUNTIME_SOURCE = {
     "version": "14.52.37029.0",
     # what the binaries of the stage import, no more: a name that is not here is found where the component that asks
     # for it brings it, or in Windows (vc_runtime_gaps tells when the stage needs another one)
-    "names": ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"),
+    "names": ("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll"),
 }
 # no runtime file may be older, not even a private copy with a hash in its name (numpy.libs): the toolset 14.40 (Visual
 # Studio 2022 17.10) is the one whose std::mutex an older msvcp140.dll cannot be trusted with (Microsoft's STL
@@ -147,44 +150,41 @@ VC_MINIMUM = (14, 40)
 # the checkout, add MCP_SERVER here as well (or build with --require-mcp-server).
 CHECK_IMPORTS = ["MechanicsSketches", "MechanicsSketches.app", "MechanicsSketches.editor",
                  "MechanicsSketches.qt_renderer", "MechanicsSketches.renderer", "MechanicsSketches.platform_util",
-                 "PyQt5.QtCore", "PyQt5.QtGui", "PyQt5.QtWidgets", "PyQt5.QtSvg", "PyQt5.QtPrintSupport",
-                 "PyQt5.QtNetwork", "PyQt5.QtXml", "matplotlib", "matplotlib.pyplot", "matplotlib.backends.backend_svg",
-                 "numpy", "mcp", "mcp.server.lowlevel", "mcp.server.stdio", "pydantic", "anyio"]
+                 "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets", "PySide6.QtSvg", "PySide6.QtSvgWidgets",
+                 "PySide6.QtPrintSupport", "matplotlib", "matplotlib.pyplot", "matplotlib.backends.backend_svg", "numpy",
+                 "mcp", "mcp.server.lowlevel", "mcp.server.stdio", "pydantic", "anyio"]
 # the module of the entry point mechanicssketches-mcp (pyproject.toml): it must import and have main(); while it is
 # not in the checkout the build warns, and with --require-mcp-server it stops
 MCP_SERVER = "MechanicsSketches.mcp_server"
 
 SP = "Lib/site-packages/"
-# Qt modules the installation keeps (PyQt5 module names). The package uses QtCore, QtGui, QtWidgets, QtSvg and
-# QtPrintSupport; QtNetwork, QtXml, QtDBus, QtOpenGL and QtWinExtras are small and stay for code to come. Every other
-# PyQt5 module goes, with the Qt libraries and plugin folders that only it needs (QML/Quick, 3D, multimedia,
-# location, sensors, SQL, web, Designer, ...). To use another Qt module, add it here (and check its licences).
-QT_KEEP = {"QtCore", "QtGui", "QtWidgets", "QtSvg", "QtPrintSupport", "QtNetwork", "QtXml", "QtDBus", "QtOpenGL",
-           "QtWinExtras"}
-# plugin folders of PyQt5/Qt5/plugins that stay (those of the kept modules); a plugin in them that needs a removed
-# Qt library (platforms/qwebgl.dll needs QtQuick) goes too
-QT_PLUGINS_KEEP = {"platforms", "imageformats", "iconengines", "styles", "printsupport", "platformthemes", "generic",
-                   "bearer"}
+# Qt modules the installation keeps (PySide6 module names): what the package uses (gui/qt.py). Every other PySide6 module
+# goes, with the Qt libraries and plugins that only it needs. Before adding one, check its licence: some modules of the
+# wheel are GPL only (https://doc.qt.io/qt-6/licensing.html lists them; QT_GPL_ONLY below).
+QT_KEEP = {"QtCore", "QtGui", "QtWidgets", "QtSvg", "QtSvgWidgets", "QtPrintSupport"}
+# plugin folders of PySide6/plugins that stay; a plugin in them that needs a removed Qt library goes too
+QT_PLUGINS_KEEP = {"platforms", "imageformats", "iconengines", "styles"}
+# name parts of the Qt libraries that The Qt Company offers under the GPL v3 but not under the LGPL v3 (the page above,
+# read for 6.12; protobuf, charts and datavisualization for safety): the build stops if one is in the stage
+QT_GPL_ONLY = re.compile(r"canvaspainter|coap|graphs|grpc|protobuf|httpserver|lottie|mqtt|networkauth|qmlcompiler|"
+                         r"quick3d|timeline|virtualkeyboard|waylandcompositor|charts|datavisualization", re.I)
 # further files and folders that are left out, relative to the runtime folder, with the reason; every entry must
 # exist (a changed wheel must be looked at again)
 TRIM = {
-    SP + "PyQt5/Qt5/qml": "QML modules, for QtQml/QtQuick, which are not kept",
-    SP + "PyQt5/Qt5/translations": "translations of Qt's own dialogs, loaded only through a QTranslator, which the "
-                                   "package does not install",
-    SP + "PyQt5/Qt5/qsci": "QScintilla API files (development)",
-    SP + "PyQt5/bindings": "sip specifications (for building other bindings)",
-    SP + "PyQt5/Qt5/bin/opengl32sw.dll": "software OpenGL (Mesa llvmpipe), a fallback for OpenGL contexts, which "
-                                         "the editor does not create",
-    SP + "PyQt5/Qt5/bin/libEGL.dll": "ANGLE (OpenGL ES on Direct3D), the same kind of fallback",
-    SP + "PyQt5/Qt5/bin/libGLESv2.dll": "ANGLE, the same",
-    SP + "PyQt5/Qt5/bin/d3dcompiler_47.dll": "Direct3D shader compiler of ANGLE, the same",
-    SP + "PyQt5/Qt5/bin/libcrypto-1_1-x64.dll": "OpenSSL 1.1.1 (end of life), loaded by QtNetwork only for TLS, "
-                                                "which nothing here uses; its licence does not go with the GPL",
-    SP + "PyQt5/Qt5/bin/libssl-1_1-x64.dll": "OpenSSL 1.1.1, the same",
-    SP + "PyQt5/Qt5/bin/libeay32.dll": "OpenSSL 1.0.2 (end of life), the same",
-    SP + "PyQt5/Qt5/bin/ssleay32.dll": "OpenSSL 1.0.2, the same",
-    **{SP + f"PyQt5/Qt5/bin/{n}.dll": "Visual C++ runtime 14.26 of 2020; VC_RUNTIME_SOURCE takes its place"
-       for n in ("concrt140", "msvcp140", "msvcp140_1", "msvcp140_2", "vcruntime140", "vcruntime140_1")},
+    **{SP + f"PySide6/{n}": "for developing with Qt" for n in ("doc", "glue", "include", "lib", "metatypes", "scripts",
+                                                              "typesystems")},
+    **{SP + f"shiboken6/{n}": "for building other bindings" for n in ("include", "lib")},
+    SP + "PySide6/qml": "QML modules, for QtQml/QtQuick, which are not kept",
+    SP + "PySide6/resources": "resources of QtWebEngine and the tools",
+    SP + "PySide6/translations": "translations of Qt's own dialogs, loaded only through a QTranslator, which the "
+                                 "package does not install",
+    SP + "PySide6/opengl32sw.dll": "software OpenGL (Mesa llvmpipe), a fallback for OpenGL contexts, which the editor "
+                                   "does not create",
+    SP + "PySide6/plugins/platforms/qdirect2d.dll": "another way to draw on the screen, only on request",
+    **{SP + f"{p}/{n}.dll": "Visual C++ runtime; VC_RUNTIME_SOURCE takes its place"
+       for p in ("PySide6", "shiboken6")
+       for n in ("concrt140", "msvcp140", "msvcp140_1", "msvcp140_2", "msvcp140_codecvt_ids", "vcamp140",
+                 "vccorlib140", "vcomp140", "vcruntime140", "vcruntime140_1")},
     SP + "matplotlib/mpl-data/sample_data": "example data of matplotlib's gallery",
 }
 TRIM_DIR_NAMES = {"tests"}          # test suites inside the packages (numpy, matplotlib, ...), anywhere in site-packages
@@ -199,7 +199,7 @@ KNOWN_MISSING = {"mfc140u.dll": "pythonwin (pywin32's MFC editor), which nothing
 # is not in this list stops the build: a new native library needs its licence checked first. .pyd files are the
 # extension modules of a distribution and must be listed in its RECORD (their licence is the distribution's).
 SPW = SP.replace("/", "\\").lower()
-QT = SPW + "pyqt5\\qt5\\"
+QT = SPW + "pyside6\\"
 NATIVE_COVERAGE = {
     **{f"{n}.dll": "Python (runtime/LICENSE.txt)" for n in ("python3", "python313")},
     **{n: "Microsoft Visual C++ runtime" for n in VC_RUNTIME_SOURCE["names"]},
@@ -207,15 +207,15 @@ NATIVE_COVERAGE = {
        for n in ("libcrypto-3-x64", "libffi-8", "libssl-3-x64", "sqlite3", "tcl86t", "tk86t", "zlib1")},
     **{f"tcl\\{n}": "Tcl/Tk (runtime/LICENSE.txt), Tix (third_party_native.txt)"
        for n in ("dde1.4\\tcldde14.dll", "reg1.3\\tclreg13.dll", "tix8.4.3\\tix84.dll")},
-    **{f"{QT}bin\\qt5{m[2:].lower()}.dll": "Qt 5.15.2 (LGPL v3) and the code it contains (third_party_native.txt)"
+    **{f"{QT}qt6{m[2:].lower()}.dll": "Qt 6 (LGPL v3) and the code it contains (third_party_native.txt)"
        for m in QT_KEEP},
-    **{f"{QT}plugins\\{n}.dll": "Qt 5.15.2 plugins (LGPL v3; libjpeg-turbo, libtiff, libwebp: third_party_native.txt)"
-       for n in ("bearer\\qgenericbearer", "generic\\qtuiotouchplugin", "iconengines\\qsvgicon",
-                 "imageformats\\qgif", "imageformats\\qicns", "imageformats\\qico", "imageformats\\qjpeg",
-                 "imageformats\\qsvg", "imageformats\\qtga", "imageformats\\qtiff", "imageformats\\qwbmp",
-                 "imageformats\\qwebp", "platforms\\qminimal", "platforms\\qoffscreen", "platforms\\qwindows",
-                 "platformthemes\\qxdgdesktopportal", "printsupport\\windowsprintersupport",
-                 "styles\\qwindowsvistastyle")},
+    f"{QT}pyside6.abi3.dll": "PySide6 (LGPL v3)",
+    f"{SPW}shiboken6\\shiboken6.abi3.dll": "shiboken6 (LGPL v3)",
+    **{f"{QT}plugins\\{n}.dll": "Qt 6 plugins (LGPL v3; libjpeg-turbo, libtiff, libwebp: third_party_native.txt)"
+       for n in ("iconengines\\qsvgicon", "imageformats\\qgif", "imageformats\\qicns", "imageformats\\qico",
+                 "imageformats\\qjpeg", "imageformats\\qsvg", "imageformats\\qtga", "imageformats\\qtiff",
+                 "imageformats\\qwbmp", "imageformats\\qwebp", "platforms\\qminimal", "platforms\\qoffscreen",
+                 "platforms\\qwindows", "styles\\qmodernwindowsstyle")},
     f"{SPW}numpy.libs\\libscipy_openblas64_-<h>.dll": "OpenBLAS and the GCC runtime (numpy's LICENSE.txt)",
     f"{SPW}numpy.libs\\msvcp140-<h>.dll": "Microsoft Visual C++ runtime",
     **{f"{SPW}{n}": "pywin32's licence files"
@@ -479,28 +479,6 @@ def write_lock(path: pathlib.Path, lines: list, source: pathlib.Path, what: str)
     say(f"  {path.name}: {len(lines)} entries")
 
 
-# the packages under a copyleft licence whose source the installation must point to (THIRD_PARTY_NOTICES.txt); their
-# source archives (sdists) are pinned in sources.lock and downloaded into dist/sources. PyQt5-Qt5 has no sdist: Qt's
-# source is named in THIRD_PARTY_NOTICES.txt.
-COPYLEFT_SDISTS = ("PyQt5", "PyQt5-sip")
-
-
-def lock_sources() -> list:
-    """Lines 'name==version url sha256' of the sdists of COPYLEFT_SDISTS at the versions of requirements.lock."""
-    pinned = locked_versions()
-    lines = []
-    for name in COPYLEFT_SDISTS:
-        ver = pinned[norm(name)]
-        req = urllib.request.Request(f"https://pypi.org/pypi/{name}/{ver}/json",
-                                     headers={"User-Agent": "build-installer"})
-        files = json.load(urllib.request.urlopen(req, timeout=60))["urls"]
-        sdists = [f for f in files if f["packagetype"] == "sdist"]
-        if len(sdists) != 1:
-            raise SystemExit(f"PyPI lists {len(sdists)} source archives for {name} {ver}.")
-        lines.append(f"{name}=={ver} {sdists[0]['url']} {sdists[0]['digests']['sha256']}")
-    return lines
-
-
 def make_locks() -> None:
     """--lock: resolve build-constraints.txt (hatchling) and, with a wheel built by those tools, constraints.txt for
     MechanicsSketches[all]; write the lock files."""
@@ -518,13 +496,8 @@ def make_locks() -> None:
            "--report", tmp / "report.json", f"{wheel}[all]"))
     write_lock(LOCK, lock_from_report(tmp / "report.json"), CONSTRAINTS,
                "every dependency of MechanicsSketches[all] (editor and MCP server)")
-    say("Source archives of the copyleft packages")
-    SOURCES_LOCK.write_text(
-        "# Generated by `python installer/build_installer.py --lock`: the source archives (sdists) of the copyleft\n"
-        "# packages at the versions of requirements.lock, with the SHA-256 PyPI publishes. The build downloads them\n"
-        "# into dist/sources (to be published next to the Setup). Format: name==version url sha256\n"
-        + "\n".join(lock_sources()) + "\n", encoding="utf-8", newline="\n")
-    say(f"  {SOURCES_LOCK.name}: {len(COPYLEFT_SDISTS)} entries")
+    if locked_versions()["pyside6-essentials"] not in SOURCES_LOCK.read_text(encoding="utf-8"):
+        say(f"  {SOURCES_LOCK.name} names the source of another PySide6: change it by hand")
 
 
 # ---------------------------------------------------------------------------------------------- 4. clean-up
@@ -566,39 +539,41 @@ def binaries(root: pathlib.Path) -> list:
 
 
 def trim_qt() -> float:
-    """Removes the PyQt5 modules not in QT_KEEP, the plugin folders not in QT_PLUGINS_KEEP, the Qt libraries that
-    nothing kept imports (directly or through another kept library), and kept plugins whose Qt libraries are gone.
-    Returns the MB removed."""
-    pyqt = RUNTIME / SP / "PyQt5"
-    qtbin, plugins = pyqt / "Qt5" / "bin", pyqt / "Qt5" / "plugins"
-    gone = []
-    modules = {f.name.split(".")[0] for f in pyqt.glob("Qt*.pyd")} - {"Qt"}
+    """Removes Qt's tools (designer.exe, qmllint.exe, ...: GPL v3 with an exception for what they produce), the PySide6
+    modules not in QT_KEEP, the plugin folders not in QT_PLUGINS_KEEP, the Qt libraries that nothing kept imports
+    (directly or through another kept library), and kept plugins whose Qt libraries are gone. Returns the MB removed."""
+    qt = RUNTIME / SP / "PySide6"                      # modules and Qt libraries lie next to each other
+    plugins = qt / "plugins"
+    gone = [f for f in qt.iterdir() if f.suffix in (".exe", ".pyi", ".lib")]
+    modules = {f.name.split(".")[0] for f in qt.glob("Qt*.pyd")}
     if not QT_KEEP <= modules:
-        raise SystemExit(f"PyQt5 lacks the kept modules {sorted(QT_KEEP - modules)}.")
-    for m in sorted(modules - QT_KEEP):
-        gone += [f for f in pyqt.glob(f"{m}.*") if f.suffix in (".pyd", ".pyi")]
+        raise SystemExit(f"PySide6 lacks the kept modules {sorted(QT_KEEP - modules)}.")
+    gone += [qt / f"{m}.pyd" for m in sorted(modules - QT_KEEP)]
     gone += [d for d in plugins.iterdir() if d.is_dir() and d.name not in QT_PLUGINS_KEEP]
     mb = sum(size_mb(p) for p in gone)
     for p in gone:
         shutil.rmtree(p) if p.is_dir() else p.unlink()
-    # Qt libraries: keep what the remaining PyQt5 modules need, directly or through another Qt library
-    qt_libs = {f.name.lower(): f for f in qtbin.glob("Qt5*.dll")}
-    needed, todo = set(), list(pyqt.glob("*.pyd"))
+    # libraries (Qt's and PySide6's own): keep what the remaining modules need, directly or through another one
+    libs = {f.name.lower(): f for f in qt.glob("*.dll")}
+    needed, todo = set(), list(qt.glob("*.pyd"))
     while todo:
         for imp in pe_imports(todo.pop()):
             low = imp.lower()
-            if low in qt_libs and low not in needed:
+            if low in libs and low not in needed:
                 needed.add(low)
-                todo.append(qt_libs[low])
-    for name, f in qt_libs.items():
+                todo.append(libs[low])
+    for name, f in libs.items():
         if name not in needed:
             mb += size_mb(f)
             f.unlink()
     for f in list(plugins.rglob("*.dll")):            # plugins whose Qt libraries were removed (or never shipped)
-        if any(i.lower().startswith("qt5") and not (qtbin / i).exists() for i in pe_imports(f)):
+        if any(i.lower().startswith("qt6") and not (qt / i).exists() for i in pe_imports(f)):
             say(f"  plugin {f.relative_to(plugins)} needs a Qt library that is not kept: removed")
             mb += size_mb(f)
             f.unlink()
+    gpl = [str(f.relative_to(qt)) for f in qt.rglob("*") if f.is_file() and QT_GPL_ONLY.search(f.name)]
+    if gpl:
+        raise SystemExit("Parts of Qt that are GPL only are still in the stage:\n  " + "\n  ".join(gpl))
     return mb
 
 
@@ -874,18 +849,19 @@ def check_runtime(require_mcp_server: bool) -> str:
             "    if not callable(getattr(mod, 'main', None)):\n"
             f"        raise SystemExit({MCP_SERVER!r} + ' has no main() (the entry point mechanicssketches-mcp)')\n"
             "    mcp_server = 'present'\n"
-            "import MechanicsSketches, PyQt5.QtCore, matplotlib, mcp\n"
+            "import MechanicsSketches, matplotlib, mcp\n"
+            "from MechanicsSketches.gui import qt\n"
             "from importlib.metadata import version\n"
-            "print(sys.version.split()[0], MechanicsSketches.__version__, PyQt5.QtCore.PYQT_VERSION_STR,\n"
-            "      PyQt5.QtCore.QT_VERSION_STR, matplotlib.__version__, version('mcp'), mcp_server)\n"
+            "print(sys.version.split()[0], MechanicsSketches.__version__, qt.API, qt.BINDING_VERSION, qt.QT_VERSION,\n"
+            "      matplotlib.__version__, version('mcp'), mcp_server)\n"
             "print(MechanicsSketches.__file__)\n")
     out = subprocess.run([str(c) for c in py("-B", "-c", code)], env=clean_env(minimal_path=True),
                          capture_output=True, text=True, cwd=WORK)
     if out.returncode != 0:
         raise SystemExit(f"The staged runtime fails the import check:\n{out.stdout}\n{out.stderr}")
     first, location = out.stdout.strip().splitlines()[-2:]
-    pyv, msv, pyqt, qt, mpl, mcpv, mcp_server = first.split()
-    say(f"  Python {pyv}, MechanicsSketches {msv}, PyQt5 {pyqt} (Qt {qt}), matplotlib {mpl}, mcp {mcpv}: all of "
+    pyv, msv, api, binding, qt, mpl, mcpv, mcp_server = first.split()
+    say(f"  Python {pyv}, MechanicsSketches {msv}, {api} {binding} (Qt {qt}), matplotlib {mpl}, mcp {mcpv}: all of "
         f"{len(CHECK_IMPORTS)} modules import")
     if not pathlib.Path(location).resolve().is_relative_to(RUNTIME.resolve()):
         raise SystemExit(f"MechanicsSketches was imported from {location}, not from the stage.")
@@ -905,7 +881,7 @@ WINDOW_PROBE = """\
 import os
 os.environ.pop("QT_QPA_PLATFORM", None)
 import MechanicsSketches.app
-from PyQt5.QtWidgets import QApplication
+from MechanicsSketches.gui.qt import QApplication
 app = QApplication.instance()
 print("none" if app is None else app.platformName())
 """
@@ -1050,7 +1026,7 @@ def write_licences(out: pathlib.Path, v: str) -> int:
             raise SystemExit(f"Python's LICENSE.txt no longer mentions {word!r}: check the licence notes.")
     index = [f"Python {PYTHON['version']} (python-build-standalone {PYTHON['release']})  PSF-2.0; with Tcl/Tk, bzip2 "
              "and Microsoft's conditions for its runtime files",
-             "Libraries compiled into Python, Qt 5.15.2 and the code it contains, the Microsoft runtime files  see the "
+             "Libraries compiled into Python, Qt 6 and the code it contains, the Microsoft runtime files  see the "
              "second part"]
     parts = [f"{rule}\nPython {PYTHON['version']}, built by python-build-standalone "
              f"(github.com/astral-sh/python-build-standalone, release {PYTHON['release']})\n{rule}\n"
@@ -1072,9 +1048,9 @@ def write_licences(out: pathlib.Path, v: str) -> int:
         files = licence_files(d["dir"], meta)
         body = "\n\n".join(f"--- {f.relative_to(d['dir'])} ---\n" + f.read_text(encoding="utf-8", errors="replace")
                            for f in files)
-        if norm(d["name"]) == "pyqt5" and not files:
-            body = ("PyQt5 is licensed under the GNU General Public License version 3 (GPL v3), whose full text is "
-                    "in the section PyQt5_Qt5 of this file (the wheel of PyQt5 itself carries no licence file). "
+        if norm(d["name"]) in ("pyside6-essentials", "shiboken6"):    # the wheel holds only Qt's commercial note
+            body = ("Used here under the GNU Lesser General Public License version 3 (LGPL v3). Its text and that "
+                    "of the GPL v3, which it supplements, is in LGPL-3.0.txt next to this file. "
                     "See THIRD_PARTY_NOTICES.txt.")
         elif not files:
             body = (meta["License"] or "").strip() or "(No licence text is included in the distribution; see its home page.)"
@@ -1097,8 +1073,9 @@ def notice_values(v: str, src: dict) -> dict:
         source = "built from a copy that is not a git checkout"
     else:
         source = f"commit {src['commit']}" + (" with uncommitted changes" if src["dirty"] else "")
-    return {"version": v, "source": source, "repo": REPO_URL, "pyqt5": pinned["pyqt5"],
-            "pyqt5_sip": pinned["pyqt5-sip"], "pyqt5_qt5": pinned["pyqt5-qt5"], "python": PYTHON["version"],
+    return {"version": v, "source": source, "repo": REPO_URL, "python": PYTHON["version"],
+            "pyside6": pinned["pyside6-essentials"], "shiboken6": pinned["shiboken6"],
+            "qt_series": pinned["pyside6-essentials"].rpartition(".")[0],
             "vc_runtime": VC_RUNTIME_SOURCE["version"]}
 
 
@@ -1111,6 +1088,7 @@ def write_notes(v: str, src: dict) -> None:
     (WORK / "INFO_PAGE.txt").write_text(
         notices.rstrip() + "\n\n" + "-" * 70 + "\nLICENSE.txt (MechanicsSketches)\n\n" + licence,
         encoding="utf-8", newline="\r\n")
+    (STAGE / LGPL.name).write_text(LGPL.read_text(encoding="utf-8"), encoding="utf-8", newline="\r\n")
     shutil.copy2(ICON, STAGE / "mechanicssketches.ico")
     (STAGE / MARKER).write_text(
         f"This folder is an installation of MechanicsSketches (AppId {APP_ID}).\n"
@@ -1125,10 +1103,10 @@ def write_notes(v: str, src: dict) -> None:
         f"Visual C++ runtime: {VC_RUNTIME_SOURCE['version']} ({VC_RUNTIME_SOURCE['file']} from "
         f"download.visualstudio.microsoft.com, SHA-256 {VC_RUNTIME_SOURCE['sha256']}): "
         f"{', '.join(VC_RUNTIME_SOURCE['names'])} next to python.exe; the vcruntime140 files of Python and the copies in "
-        "PyQt5-Qt5 are replaced by them\n"
+        "PySide6 and shiboken6 are replaced by them\n"
         "Left out of the packages (installer/build_installer.py: TRIM, TRIM_DIR_NAMES, QT_KEEP): "
         + "; ".join(sorted(TRIM)) + "; every folder named " + ", ".join(sorted(TRIM_DIR_NAMES))
-        + "; the PyQt5 modules other than " + ", ".join(sorted(QT_KEEP))
+        + "; the PySide6 modules other than " + ", ".join(sorted(QT_KEEP))
         + " with the Qt libraries and plugins only they need. The RECORD files of the packages do not list what was "
         "left out; no other file of a package was changed.\n",
         encoding="utf-8", newline="\r\n")
@@ -1161,6 +1139,9 @@ def stage(src: dict, require_mcp_server: bool, release: bool) -> None:
     say(f"  every .dll of the runtime is one of the {len(NATIVE_COVERAGE)} listed in NATIVE_COVERAGE; the {n_pyd} "
         ".pyd files are extension modules of Python (DLLs\\) or of a distribution whose RECORD lists them")
     write_notes(v, src)
+    if QT_NOTE in NATIVE.read_text(encoding="utf-8"):
+        warn("third_party_native.txt: the licence texts of the code inside Qt are still those of Qt 5.15.2, not of the "
+             f"Qt in PySide6 {locked_versions()['pyside6-essentials']}", release, "--release")
     n = write_licences(STAGE / "THIRD_PARTY_LICENSES.txt", v)
     say(f"THIRD_PARTY_LICENSES.txt: Python, the native libraries and {n} distributions; THIRD_PARTY_NOTICES.txt")
     hits = find_build_paths()
@@ -1203,7 +1184,7 @@ def compile_installer(iscc: pathlib.Path) -> pathlib.Path:
 
 def fetch_sources() -> list:
     """The source archives of sources.lock into dist/sources (hash-checked); returns their paths."""
-    say("Source archives of the copyleft packages (sources.lock)")
+    say("Source archives (sources.lock)")
     out = []
     for line in SOURCES_LOCK.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.startswith("#"):
