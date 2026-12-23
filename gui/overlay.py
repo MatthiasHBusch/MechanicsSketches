@@ -13,11 +13,16 @@ coordinates (y up) to device coordinates.
 import math
 
 from PyQt5.QtCore import QLineF, QPointF, QRectF, Qt
-from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetricsF, QPainterPath, QPen
+from PyQt5.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QPainterPath, QPen,
+                         QPolygonF)
 from PyQt5.QtWidgets import QApplication, QWidget
 
 SELECTION_COLOR = QColor(0, 120, 215)
 HANDLE_SIZE = 8.0
+#: The selection frame runs this far outside the drawing and is at least MIN_FRAME wide and high,
+#: so a thin line can still be grabbed inside its frame.
+FRAME_GAP = 3.0
+MIN_FRAME = 16.0
 
 
 class Mapper:
@@ -60,37 +65,87 @@ def _cosmetic(color, width=1.0, style=Qt.SolidLine):
     return pen
 
 
+def united(rects):
+    """The rect around all given rects (at least one)."""
+    whole = QRectF(rects[0])
+    for r in rects[1:]:
+        whole = whole.united(r)
+    return whole
+
+
+def selection_frame(mapper, rects):
+    """Device rect of the dashed frame around the sketch rects (drawn and grabbed there)."""
+    g = FRAME_GAP if len(rects) == 1 else 2 * FRAME_GAP      # outside the frames of the members
+    d = mapper.rect(united(rects)).adjusted(-g, -g, g, g)
+    dx, dy = max(0.0, MIN_FRAME - d.width()) / 2, max(0.0, MIN_FRAME - d.height()) / 2
+    return d.adjusted(-dx, -dy, dx, dy)
+
+
 def draw_selection(painter, mapper, rects, color=SELECTION_COLOR):
-    """Dashed frames (3 px outside) around the given sketch rects."""
+    """The dashed selection frame around the given sketch rects.
+
+    Several rects: one dashed frame around all of them (the one that can be
+    dragged) and a thin faint one around each.
+    """
+    rects = [r for r in rects if r is not None]
+    if not rects:
+        return
     painter.save()
     painter.setBrush(Qt.NoBrush)
-    for r in rects:
-        if r is None:
-            continue
-        d = mapper.rect(r).adjusted(-3, -3, 3, 3)
-        painter.setPen(_cosmetic("white", 3))
-        painter.drawRect(d)
-        painter.setPen(_cosmetic(color, 1, Qt.DashLine))
-        painter.drawRect(d)
+    if len(rects) > 1:
+        faint, g = QColor(color), FRAME_GAP
+        faint.setAlpha(110)
+        painter.setPen(_cosmetic(faint, 1))
+        for r in rects:
+            painter.drawRect(mapper.rect(r).adjusted(-g, -g, g, g))
+    d = selection_frame(mapper, rects)
+    painter.setPen(_cosmetic("white", 3))
+    painter.drawRect(d)
+    painter.setPen(_cosmetic(color, 1, Qt.DashLine))
+    painter.drawRect(d)
     painter.restore()
 
 
-def draw_handles(painter, mapper, handles):
-    """Drag handles: ``[(kind, x, y)]`` with kind "anchor", "point" or "rotate"."""
+def draw_handles(painter, mapper, handles, active=None):
+    """Drag handles: ``[(kind, x, y)]``.
+
+    Points of the element ("anchor", "end") are white squares, corners of a
+    polygon ("point") light blue ones; sizes and angles are yellow diamonds;
+    "rotate" is a round knob. The handle with index ``active`` (under the
+    mouse or being dragged) is filled blue.
+    """
     painter.save()
     s = HANDLE_SIZE
-    for kind, x, y in handles:
+    for i, (kind, x, y) in enumerate(handles):
         p = mapper.point(x, y)
-        if kind == "rotate":
-            painter.setPen(_cosmetic(SELECTION_COLOR, 1.5))
-            painter.setBrush(QBrush(QColor("white")))
-            painter.drawEllipse(p, s * 0.6, s * 0.6)
-            painter.setBrush(QBrush(SELECTION_COLOR))
-            painter.drawEllipse(p, 2, 2)
+        painter.setPen(_cosmetic(SELECTION_COLOR, 1.5))
+        if i == active:
+            fill = SELECTION_COLOR
+        elif kind in ("size", "angle"):
+            fill = QColor(255, 226, 110)
         else:
-            painter.setPen(_cosmetic(SELECTION_COLOR, 1.5))
-            painter.setBrush(QBrush(QColor("white") if kind == "anchor" else QColor(220, 235, 255)))
+            fill = QColor(220, 235, 255) if kind == "point" else QColor("white")
+        painter.setBrush(QBrush(fill))
+        if kind == "rotate":
+            painter.drawEllipse(p, s * 0.6, s * 0.6)
+            painter.setBrush(QBrush(QColor("white") if i == active else SELECTION_COLOR))
+            painter.drawEllipse(p, 2, 2)
+        elif kind in ("size", "angle"):
+            k = s * 0.68
+            painter.drawPolygon(QPolygonF([QPointF(p.x() - k, p.y()), QPointF(p.x(), p.y() - k),
+                                           QPointF(p.x() + k, p.y()), QPointF(p.x(), p.y() + k)]))
+        else:
             painter.drawRect(QRectF(p.x() - s / 2, p.y() - s / 2, s, s))
+    painter.restore()
+
+
+def draw_fixed_point(painter, mapper, x, y):
+    """The point that stays while a selection is resized."""
+    p = mapper.point(x, y)
+    painter.save()
+    painter.setPen(_cosmetic("white", 1.5))
+    painter.setBrush(QBrush(SELECTION_COLOR))
+    painter.drawEllipse(p, 4, 4)
     painter.restore()
 
 
@@ -342,12 +397,12 @@ def draw_flash(painter, mapper, rects, alpha):
 
 
 def draw_snap(painter, mapper, x, y, kind):
-    """Indicator of a snapped point: square (object point) or cross (grid)."""
+    """Indicator of a snapped point: square (object point) or cross (grid, angle step)."""
     p = mapper.point(x, y)
     painter.save()
     painter.setPen(_cosmetic(QColor(230, 0, 120), 1.5))
     painter.setBrush(Qt.NoBrush)
-    if kind == "grid":
+    if kind in ("grid", "angle"):
         painter.drawLine(QLineF(p.x() - 5, p.y(), p.x() + 5, p.y()))
         painter.drawLine(QLineF(p.x(), p.y() - 5, p.x(), p.y() + 5))
     else:
@@ -424,6 +479,7 @@ def draw_hint(painter, cursor, lines, drawn=(), font=None, bounds=None):
     return box
 
 
-__all__ = ["Mapper", "draw_selection", "draw_handles", "handle_at", "draw_marks",
+__all__ = ["Mapper", "united", "selection_frame", "draw_selection", "draw_handles", "draw_fixed_point",
+           "handle_at", "draw_marks",
            "draw_id_labels", "draw_grid", "nice_step", "draw_flash", "draw_snap",
            "draw_rubber_band", "draw_guide", "QPainterPath"]

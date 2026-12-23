@@ -42,13 +42,15 @@ from dataclasses import dataclass, field
 
 from . import base as _base
 from . import elements as _el
+from . import handles as _handles
 from .expressions import to_serialisable, validate_expr
 
 __all__ = [
     "ParamSpec", "ElementSpec", "UnknownElementError", "KINDS", "GROUPS", "CATEGORIES",
     "element_names", "get_spec", "spec_for", "is_component_type", "object_kind", "catalogue",
     "create", "regenerate", "validate_params", "get_params", "set_params", "default_name",
-    "translate_component", "rotate_component", "anchor_points", "PRIMITIVE_TYPES",
+    "translate_component", "rotate_component", "scale_component", "scale_params",
+    "anchor_points", "connection_points", "reference_point", "direction", "handles", "drag_handle", "PRIMITIVE_TYPES",
 ]
 
 #: Parameter kinds (how a value is edited and validated).
@@ -123,6 +125,12 @@ class ParamSpec:
         role: Semantic role for editors: ``x``, ``y``, ``angle``, ``scale``,
             ``length``, ``annotation``, ``fontsize``, ``offset``, ``color``,
             ``style``, ``layer``, ``count``, ``shape`` or "".
+        scaling: What a uniform scaling of the element does to the value:
+            ``"position"`` (a coordinate: moves with the pivot), ``"length"``
+            (in sketch units: multiplied by the factor - ``scale_factor``,
+            absolute lengths, label offsets, absolute font sizes and line
+            widths) or ``""`` (unchanged: angles, counts, multiples of
+            ``scale_factor``, fractions, styles). See :func:`scale_params`.
         group: Property-form section, one of :data:`GROUPS`.
         label: Short English label for a property form, e.g. "Angle (°)"
             (every parameter has one; see :data:`PARAM_LABELS`).
@@ -148,6 +156,7 @@ class ParamSpec:
     label: str = ""
     arg: str = ""
     label_de: str = ""
+    scaling: str = ""
 
     def label_for(self, language="en"):
         """The form label in ``language`` ("de" or "en"); the name if none is set.
@@ -183,7 +192,7 @@ class ParamSpec:
         if not compact:
             d.update(role=self.role, group=self.group, label=self.label or self.name,
                      label_de=self.label_de or self.label or self.name,
-                     step=self.step, arg=self.arg or self.name)
+                     step=self.step, arg=self.arg or self.name, scaling=self.scaling)
         return d
 
     def check(self, value):
@@ -302,6 +311,12 @@ class ElementSpec:
         add: The ``add_*`` callable (components) or None.
         make_name, add_name: Public function names, for code generation.
         stored_type: For primitives the stored ``type`` (``rectangle`` -> ``polygon``).
+        in_library: False hides the entry from the editor's library and Insert
+            menu. It stays fully usable everywhere else: scripts, files, the
+            code panel, agents, :func:`create`, :func:`catalogue`.
+        superseded_by: Name of the element that stands for a hidden one in the
+            library ("" = none); searching the library for the hidden
+            element's names finds it.
     """
 
     name: str
@@ -318,6 +333,8 @@ class ElementSpec:
     make_name: str = ""
     add_name: str = ""
     stored_type: str = ""
+    in_library: bool = True
+    superseded_by: str = ""
     _index: dict = field(default_factory=dict, compare=False, repr=False)
 
     def param(self, name):
@@ -369,6 +386,8 @@ class ElementSpec:
         d["anchors"] = [list(a) for a in self.anchors]
         if self.rotation:
             d["rotation"] = list(self.rotation)
+        if not compact:
+            d.update(in_library=self.in_library, superseded_by=self.superseded_by)
         d["params"] = [p.to_dict(compact) for p in self.params]
         return d
 
@@ -475,9 +494,21 @@ _SPECS = {}          # name -> ElementSpec (components and primitives)
 _ORDER = []          # display order
 
 
+def _default_scaling(name, role, anchor_names):
+    """``ParamSpec.scaling`` where the table does not say it: anchors are positions; the
+    symbol size, lengths, offsets and absolute font sizes are in sketch units."""
+    if name in anchor_names:
+        return "position"
+    return "length" if name in ("scale_factor", "fontsize") or role in ("length", "offset") else ""
+
+
 def _component(name, label_en, label_de, category, summary, anchors=(("cx", "cy"),),
-               rotation=("angle_deg",), params=None):
-    """Register the component ``name`` built from make_<name>/add_<name> signatures."""
+               rotation=("angle_deg",), params=None, superseded_by=""):
+    """Register the component ``name`` built from make_<name>/add_<name> signatures.
+
+    ``superseded_by`` names the element that replaces this one in the editor's
+    library; the entry is then hidden there (and only there).
+    """
     make = getattr(_el, f"make_{name}")
     add = getattr(_el, f"add_{name}")
     overrides = params or {}
@@ -485,6 +516,7 @@ def _component(name, label_en, label_de, category, summary, anchors=(("cx", "cy"
     if unknown:
         raise RuntimeError(f"registry: overrides for unknown parameters of {name}: {unknown}")
     specs = []
+    anchor_names = {n for pair in anchors for n in pair}
     for pname, p in inspect.signature(make).parameters.items():
         info = dict(COMMON.get(pname, {}))
         info.update(overrides.get(pname, {}))
@@ -494,6 +526,7 @@ def _component(name, label_en, label_de, category, summary, anchors=(("cx", "cy"
         required = p.default is inspect.Parameter.empty
         default = None if required else p.default
         optional = info.pop("optional", default is None and not required)
+        info.setdefault("scaling", _default_scaling(pname, info.get("role", ""), anchor_names))
         if info.get("kind") == "choice" and not info.get("choices"):
             raise RuntimeError(f"registry: choice parameter {pname!r} of {name} has no choices")
         specs.append(ParamSpec(name=pname, default=default, required=required, optional=optional,
@@ -505,7 +538,8 @@ def _component(name, label_en, label_de, category, summary, anchors=(("cx", "cy"
     spec = ElementSpec(name=name, kind="component", label_en=label_en, label_de=label_de,
                        category=category, summary=summary, params=tuple(specs),
                        anchors=tuple(tuple(a) for a in anchors), rotation=tuple(rotation),
-                       make=make, add=add, make_name=make.__name__, add_name=add.__name__)
+                       make=make, add=add, make_name=make.__name__, add_name=add.__name__,
+                       in_library=not superseded_by, superseded_by=superseded_by)
     _SPECS[name] = spec
     _ORDER.append(name)
 
@@ -537,18 +571,22 @@ _component("roller_support", "Roller support", "Loslager", "Supports",
                        hatching=dict(doc="Draw the ground hatching strokes under the baseline."),
                        **_annot("Placed left of the triangle.")))
 _component("fixed_support", "Fixed support", "Einspannung", "Supports",
-           "Clamped wall with hatching; (cx, cy) = where the beam meets the wall; angle 0 = "
-           "vertical wall, hatching on the left, beam to the right.",
+           "Clamped wall with hatching; with length and angle also any free-standing ground or "
+           "wall; (cx, cy) = where the beam meets the wall (its centre); angle 0 = vertical wall, "
+           "hatching on the left, beam to the right.",
            params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = vertical wall with "
                                           "hatching on the left (beam to the right), 90 = "
                                           "horizontal wall with hatching below."),
-                       length=dict(kind="float", min=0, min_exclusive=True, step=0.1,
+                       length=dict(kind="float", min=0, min_exclusive=True, step=0.1, scaling="",
                                    doc="Wall length as a multiple of 2.5*scale_factor "
                                        "(dimensionless, default 1)."),
                        abs_length=dict(kind="float", role="length", min=0, min_exclusive=True,
                                        none_means="use length",
                                        doc="Absolute wall length in sketch units (independent "
                                            "of scale_factor); None = use length."),
+                       side=dict(kind="choice", choices=("left", "right"),
+                                 doc="Side of the wall material at angle 0: 'left' or 'right' "
+                                     "(mirrored hatching)."),
                        **_annot("Placed above the wall.")))
 _component("sleeve_support", "Sliding sleeve", "Verschiebehülse", "Supports",
            "Moment-only support: pi-shaped sleeve plus wall; (cx, cy) = beam end; angle 0 = "
@@ -556,15 +594,17 @@ _component("sleeve_support", "Sliding sleeve", "Verschiebehülse", "Supports",
            params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = support on the left of "
                                           "(cx, cy), beam to the right."),
                        **_annot("Placed above the wall.")))
+# The two hatchings are a fixed support with abs_length, angle_deg and side; the editor offers
+# only that one. They stay for the scripts and files that use them.
 _component("ground_hatching", "Ground hatching", "Bodenschraffur", "Supports",
            "Free-standing baseline with 45-degree hatching (ground); (cx, cy) = centre of the "
-           "baseline; angle 0 = horizontal, hatching below.",
+           "baseline; angle 0 = horizontal, hatching below.", superseded_by="fixed_support",
            params=dict(length=dict(doc="Baseline length in sketch units."),
                        angle_deg=dict(doc="Rotation in degrees, CCW; 0 = horizontal baseline."),
                        up=dict(kind="bool", doc="True: hatching above the line (ceiling).")))
 _component("wall_hatching", "Wall hatching", "Wandschraffur", "Supports",
            "Free-standing vertical baseline with hatching (wall); (cx, cy) = centre; angle 0 = "
-           "vertical, hatching on the left.",
+           "vertical, hatching on the left.", superseded_by="fixed_support",
            params=dict(length=dict(doc="Baseline length in sketch units."),
                        angle_deg=dict(doc="Additional rotation in degrees, CCW; 0 = vertical."),
                        side=dict(kind="choice", choices=("left", "right"),
@@ -833,6 +873,7 @@ _component("spring", "Spring", "Feder", "Springs & dampers",
                        style=dict(kind="choice", choices=("zigzag", "helix"),
                                   doc="'zigzag' (usual symbol) or 'helix' (sinusoidal)."),
                        linewidth=dict(kind="float", min=0, min_exclusive=True, group="Style",
+                                      scaling="length",
                                       none_means="0.05 * scale_factor",
                                       doc="Absolute line width in sketch units; None = "
                                           "0.05*scale_factor."),
@@ -936,7 +977,7 @@ _component("spring_support", "Spring support", "Federlager", "Supports",
            "Linear spring from (cx, cy) to a hatched ground; angle 0 = spring below the point.",
            params=dict(angle_deg=dict(doc="Rotation in degrees, CCW; 0 = spring below (cx, cy)."),
                        spring_length=dict(kind="float", role="length", min=0, min_exclusive=True,
-                                          step=0.5, doc="Spring length in units of "
+                                          scaling="", step=0.5, doc="Spring length in units of "
                                                         "scale_factor."),
                        coils=dict(kind="int", role="count", min=1, doc="Number of zigzag coils."),
                        **_annot("Placed beside the spring.")))
@@ -1143,7 +1184,7 @@ _component("internal_force_diagram", "Internal-force diagram", "Schnittgrößenv
 # =============================================================================
 
 _P_LW = dict(name="lw", kind="float", arg="linewidth", min=0, group="Style", role="style", step=0.5,
-             doc="Line width in sketch units (elements use 0.05*scale_factor).")
+             scaling="length", doc="Line width in sketch units (elements use 0.05*scale_factor).")
 _P_L = dict(name="l", kind="int", arg="layer", group="Advanced", role="layer",
             doc="Layer (z-order); higher is drawn on top. Elements use 3..10.")
 _P_EC = dict(name="edgecolor", kind="color", group="Style", role="color",
@@ -1168,6 +1209,8 @@ def _primitive(name, label_en, label_de, summary, make, params, anchors=(), rota
             p = sig[arg]
             info["default"] = None if p.default is inspect.Parameter.empty else p.default
             info.setdefault("required", p.default is inspect.Parameter.empty)
+        positions = {n for pair in anchors for n in pair} | {"points"}
+        info.setdefault("scaling", _default_scaling(info["name"], info.get("role", ""), positions))
         specs.append(ParamSpec(**info))
     _SPECS[name] = ElementSpec(name=name, kind="primitive", label_en=label_en, label_de=label_de,
                                category="Primitives", summary=summary, params=tuple(specs),
@@ -1416,6 +1459,7 @@ PARAM_LABEL_OVERRIDES = {
     ("break_line", "gap"): ("Gap of double line", "Abstand der Doppellinie"),
     ("leader_line", "style"): ("Line shape", "Linienform"),
     ("wall_hatching", "side"): ("Material side", "Materialseite"),
+    ("fixed_support", "side"): ("Material side", "Materialseite"),
     ("internal_force_diagram", "side"): ("Positive side", "Positive Seite"),
     ("internal_force_diagram", "annotation"): ("Diagram name", "Name des Verlaufs"),
     ("internal_force_diagram", "offsetx"): ("Name offset x", "Name verschieben x"),
@@ -1473,12 +1517,14 @@ _apply_labels()
 # Lookup
 # =============================================================================
 
-def element_names(kind=None, category=None):
+def element_names(kind=None, category=None, library=False):
     """Names of all registered elements, in library order (by category).
 
     Args:
         kind: None (all), "component" or "primitive".
         category: Restrict to one of :data:`CATEGORIES` (default all).
+        library: True: only those the editor offers in its library and Insert
+            menu (:attr:`ElementSpec.in_library`).
 
     Returns:
         List of names (``c_type`` values and primitive names).
@@ -1486,9 +1532,12 @@ def element_names(kind=None, category=None):
     Example:
         >>> "beam" in element_names("component")
         True
+        >>> "wall_hatching" in element_names(), "wall_hatching" in element_names(library=True)
+        (True, False)
     """
     names = [n for n in _ORDER if (kind is None or _SPECS[n].kind == kind)
-             and (category is None or _SPECS[n].category == category)]
+             and (category is None or _SPECS[n].category == category)
+             and (_SPECS[n].in_library or not library)]
     order = {c: i for i, c in enumerate(CATEGORIES)}
     return sorted(names, key=lambda n: (order.get(_SPECS[n].category, 99), _ORDER.index(n)))
 
@@ -1879,6 +1928,131 @@ def anchor_points(obj):
     return [(params[a], params[b]) for a, b in spec.anchors]
 
 
+def handles(obj):
+    """The drag handles of a component or primitive (see :mod:`MechanicsSketches.handles`).
+
+    Args:
+        obj: Object dict.
+
+    Returns:
+        List of :class:`~MechanicsSketches.handles.Handle` (name, kind, x, y,
+        params, fixed, axis, value); ``[]`` for plain groups.
+
+    Example:
+        >>> [(h.name, h.x, h.y) for h in handles(create("arrow", cx=0, cy=0, length=90,
+        ...                                             scale_factor=20))]
+        [('tail', 0.0, 0.0), ('tip', 100.0, 0.0)]
+    """
+    spec = spec_for(obj)
+    return [] if spec is None else _handles.handles_for(spec.name, get_params(obj), spec.anchors)
+
+
+def drag_handle(obj, name, x, y, snap=None):
+    """The parameter changes of dragging the handle ``name`` of ``obj`` to (x, y).
+
+    The object is not changed; pass the result to :func:`set_params` or
+    ``SketchDocument.update``.
+
+    Args:
+        obj: Object dict.
+        name: Name of the handle (:func:`handles`).
+        x, y: Where it is dragged to, in sketch units.
+        snap: Optional function rounding a size or angle (size and angle
+            handles only).
+
+    Raises:
+        ValueError: If the object has no such handle (the message lists them).
+
+    Example:
+        >>> wall = create("fixed_support", cx=0, cy=0, scale_factor=20)     # 50 long, upright
+        >>> drag_handle(wall, "end", 100, -25)["angle_deg"]               # start (0, -25) stays
+        -90.0
+    """
+    for h in handles(obj):
+        if h.name == name:
+            return h.drag(x, y, snap)
+    names = ", ".join(h.name for h in handles(obj)) or "none"
+    raise ValueError(f"no handle {name!r}; this object has: {names}")
+
+
+def connection_points(obj):
+    """The points of an object that belong onto points of other objects, as a list of (x, y).
+
+    The anchor points; for loads, ground and wall hatchings and thickness dimensions also the
+    ends of the span; for a dimension the measured points at the feet of its helper lines. The
+    editor snaps these points when an object is moved, and snaps other objects to them.
+
+    Example:
+        >>> connection_points(create("distributed_load", cx=50, cy=0, length=100))
+        [(50, 0), (0.0, 0.0), (100.0, 0.0)]
+    """
+    spec = spec_for(obj)
+    if spec is None:
+        return []
+    if spec.name in ("dimension_arrow", "dimension_arrow_pp"):
+        return list(_handles.dimension_feet(get_params(obj)))
+    points = anchor_points(obj)
+    if spec.name in ("distributed_load", "shear_distributed_load", "ground_hatching",
+                     "wall_hatching", "dimension_thickness"):
+        points += [(h.x, h.y) for h in handles(obj)]
+    return points
+
+
+def reference_point(obj):
+    """The one point (x, y) an element hangs on, or None if there is no such point.
+
+    The hinge of a support, the point a force acts on, the centre of a wheel or of a load: the
+    anchor of an element that has exactly one. The editor resizes such an element about this
+    point, so that it stays where it is attached. None for elements between two points, for
+    dimensions (they measure between two points, however they are stored), primitives and groups.
+
+    Example:
+        >>> reference_point(create("force", cx=40, cy=5))
+        (40, 5)
+        >>> reference_point(create("beam", ax=0, ay=0, bx=50, by=0)) is None
+        True
+    """
+    spec = spec_for(obj)
+    if (spec is None or spec.kind != "component" or len(spec.anchors) != 1
+            or spec.name.startswith("dimension_")):
+        return None
+    return anchor_points(obj)[0]
+
+
+def direction(obj):
+    """The angle in degrees that says how an object is turned, or None.
+
+    The rotation parameter of an element, the direction A->B of one between
+    two points, the first side of a rectangle; None for objects without a
+    direction (hinge, circle, other polygons, groups). Rotating the object by
+    ``d`` changes it by ``d``.
+
+    Example:
+        >>> direction(create("force", angle_deg=30)), direction(create("hinge"))
+        (30.0, None)
+        >>> direction(create("beam", ax=0, ay=0, bx=0, by=50))
+        90.0
+    """
+    spec = spec_for(obj)
+    if spec is None:
+        return None
+    params = get_params(obj)
+    try:
+        if spec.name == "arc" and params["width"] != params["height"]:
+            return float(params["angle"])           # rotating turns the ellipse, not theta
+        if spec.rotation_param:
+            return float(params[spec.rotation_param] or 0.0)
+        points = anchor_points(obj)
+        if spec.name == "polygon" and not _handles.is_rectangle(points):
+            return None
+        if spec.name == "polyline" or len(points) < 2:
+            return None
+        (x0, y0), (x1, y1) = points[:2]
+        return math.degrees(math.atan2(y1 - y0, x1 - x0))
+    except (TypeError, ValueError):
+        return None
+
+
 def translate_component(obj, dx, dy):
     """Return a copy of a component moved by (dx, dy) through its anchor parameters.
 
@@ -1918,3 +2092,107 @@ def rotate_component(obj, angle_deg, cx, cy):
     for r in spec.rotation:
         changes[r] = (params[r] or 0.0) + angle_deg
     return set_params(obj, changes)
+
+
+def scale_params(c_type, params, factor, cx=0.0, cy=0.0):
+    """The parameters that change when an element is scaled uniformly about (cx, cy).
+
+    The scaled element draws exactly the scaled drawing (positions, sizes, text
+    heights and line widths) and stays an element with all its parameters:
+    coordinates move, ``scale_factor`` and every value in sketch units are
+    multiplied, multiples of ``scale_factor``, angles, counts and styles stay
+    (:attr:`ParamSpec.scaling`).
+
+    Args:
+        c_type: Element or primitive name.
+        params: Its complete parameters (:func:`get_params`).
+        factor: Scale factor (> 0).
+        cx, cy: Fixed point in sketch units.
+
+    Returns:
+        Dict of the changed parameters only, for :func:`set_params`.
+
+    Raises:
+        ValueError: If ``factor`` is not a finite number > 0 or a scaled value
+            is out of range (e.g. infinite).
+
+    Example:
+        >>> f = get_params(create("force", cx=10, cy=0, scale_factor=20, offsetx=4))
+        >>> ch = scale_params("force", f, 1.5)
+        >>> ch["cx"], ch["scale_factor"], ch["offsetx"], "arrow_length" in ch
+        (15.0, 30.0, 6.0, False)
+    """
+    if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not (
+            math.isfinite(factor) and factor > 0):
+        raise ValueError(f"the scale factor must be a finite number > 0, got {factor!r}")
+    spec = get_spec(c_type)
+    old_sf = params.get("scale_factor")
+    lengths = {}
+    if isinstance(old_sf, (int, float)) and old_sf:
+        lengths = _scaled_lengths({p.name: params[p.name] for p in spec.params if p.scaling ==
+                                   "length" and params.get(p.name) is not None}, old_sf, factor)
+    out = {}
+    for p in spec.params:
+        value = params.get(p.name)
+        if not p.scaling or value is None:
+            continue
+        if p.kind == "points":
+            out[p.name] = [(cx + (x - cx) * factor, cy + (y - cy) * factor) for x, y in value]
+        elif p.scaling == "position":
+            pivot = cy if p.role == "y" else cx
+            out[p.name] = pivot + (value - pivot) * factor
+        else:
+            out[p.name] = lengths.get(p.name, _twelve(value * factor))
+    return validate_params(spec.name, out, partial=True)
+
+
+def _twelve(v):
+    """``v`` with 12 significant digits (13.5 * 1.15 -> 15.525, not 15.524999999999999)."""
+    return float(f"{v:.12g}")
+
+
+def _scaled_lengths(values, old_sf, factor):
+    """``{name: value * factor}`` with every ratio to the scale factor kept to the last bit.
+
+    The elements work in units of scale_factor and decide there: 75/30 = 2.5
+    units of span draw 2 load arrows, 2.5000000000000004 would draw 3; a hatch
+    line through a corner comes and goes the same way. So the rounding of the
+    products (and, if need be, of the new scale factor) is chosen to give the
+    same quotients.
+    """
+    first = None
+    new_sf = _twelve(old_sf * factor)
+    for k in range(17):                        # 0, +1, -1, +2, ... units in the last place
+        sf = new_sf + (k + 1) // 2 * (1 if k % 2 else -1) * math.ulp(new_sf)
+        out, exact = {"scale_factor": sf}, True
+        for name, value in values.items():
+            if name == "scale_factor":
+                continue
+            ratio = value / old_sf
+            near = ratio * sf
+            for v in (_twelve(value * factor), near, math.nextafter(near, math.inf),
+                      math.nextafter(near, -math.inf)):
+                if v / sf == ratio:
+                    break
+            else:
+                v, exact = _twelve(value * factor), False
+            out[name] = v
+        if exact:
+            return out
+        first = first or out
+    return first
+
+
+def scale_component(obj, factor, cx=0.0, cy=0.0):
+    """Return a copy of a component scaled uniformly by ``factor`` about (cx, cy).
+
+    Unlike :func:`MechanicsSketches.base.scale`, which returns a plain group,
+    the result is still the element, with its parameters scaled
+    (:func:`scale_params`).
+
+    Example:
+        >>> s = scale_component(create("beam", ax=0, ay=0, bx=100, by=0, scale_factor=10), 2)
+        >>> s["c_type"], s["c_params"]["bx"], s["c_params"]["scale_factor"]
+        ('beam', 200.0, 20.0)
+    """
+    return set_params(obj, scale_params(obj["c_type"], _component_params(obj), factor, cx, cy))

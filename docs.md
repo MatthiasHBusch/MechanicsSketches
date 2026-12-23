@@ -67,6 +67,7 @@ MechanicsSketches/
 ├── elements.py          # Pre-built mechanical components (make_* / add_*)
 ├── expressions.py       # Safe formula strings for load distributions ("0.5 - t")
 ├── registry.py          # Catalogue of every element/primitive and its parameters
+├── handles.py           # Drag handles of every element: position, and what a drag changes
 ├── document.py          # SketchDocument: ids, operations, undo/redo, .msketch files
 ├── codegen.py           # Sketch <-> Python script (to_python, from_python, run_script)
 ├── qt_renderer.py       # Qt-based rendering engine (default, supports PDF/PNG/SVG)
@@ -229,8 +230,8 @@ Pre-built mechanical components for engineering diagrams.
 | `add_pinned_support(sketch, ..., name="")` | | Add to sketch with group wrapper | |
 | `make_roller_support(cx, cy, angle_deg, scale_factor)` | Loslager | Roller support with sliding gap | Below beam, supporting upward |
 | `add_roller_support(sketch, ..., name="")` | | Add to sketch with group wrapper | |
-| `make_fixed_support(cx, cy, angle_deg, scale_factor, length=1.0, abs_length=None)` | Einspannung | Fixed/clamped support with wall hatching. `abs_length` overrides `length` with an absolute scene-unit size (scale-independent). | Vertical wall, hatching left |
-| `add_fixed_support(sketch, ..., length=1.0, abs_length=None, name="")` | | Add to sketch with group wrapper | |
+| `make_fixed_support(cx, cy, angle_deg, scale_factor, length=1.0, abs_length=None, side="left")` | Einspannung | Fixed/clamped support with wall hatching. `abs_length` overrides `length` with an absolute scene-unit size (scale-independent). `side="right"` mirrors the hatching. | Vertical wall, hatching left |
+| `add_fixed_support(sketch, ..., length=1.0, abs_length=None, name="", side="left")` | | Add to sketch with group wrapper | |
 | `make_sleeve_support(cx, cy, angle_deg, scale_factor)` | Verschiebehülse | Moment-only support (π-shape + fixed wall behind). Resists rotation, allows translation in both directions. | π with vertical crossbar left, legs pointing right; wall further left with hatching |
 | `add_sleeve_support(sketch, ..., name="")` | | Add to sketch with group wrapper | |
 | `make_hinge(cx, cy, scale_factor)` | Gelenk | Hinge joint (simple circle) | N/A (no angle param) |
@@ -239,6 +240,8 @@ Pre-built mechanical components for engineering diagrams.
 #### Hatching (free-standing ground/wall)
 
 Same visual style as the hatching under the support symbols — for spring foundations, guides, and rigid environments not covered by a support component.
+
+`add_fixed_support` draws the same with `abs_length`, `angle_deg` and `side` (ground: `angle_deg=90`; ceiling: `angle_deg=90, side="right"`), and the editor's library offers only that one element for all three. The functions below stay for scripts and files that use them.
 
 | Function | German Name | Description | Orientation (angle_deg=0) |
 |----------|-------------|-------------|---------------------------|

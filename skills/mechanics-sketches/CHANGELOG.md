@@ -40,6 +40,19 @@
 - Form labels in English and German for every parameter (`ParamSpec.label`,
   `label_de`, `label_for(language)`), so the editor need not show raw names such as
   `cx` or `angle_deg`
+- Direct manipulation in the editor: drag the dashed selection frame to resize one or
+  several objects in proportion (a support or force stays on its point); two end handles on arrows, forces, moment vectors,
+  loads, walls and dimensions (the other end stays), handles for the single sizes and
+  angles of gears, pulleys, masses, cross-sections, arcs, springs, circles, ellipses,
+  rectangles ...; angles and sizes snap with the grid (Alt: free)
+- A recent file on a network server that does not answer no longer freezes the editor:
+  after five seconds it says so and offers to remove the entry
+- `registry.handles` / `drag_handle` (module `handles`): the same handles in plain Python
+- Operation `scale` (`SketchDocument.scale`, `{"op": "scale"}`): scales elements as
+  elements, line widths and labels included
+- `fixed_support`: `side` ("left"/"right"); with `abs_length` and `angle_deg` it draws any
+  ground or wall and is the one entry for all three in the editor's library.
+  `ground_hatching` and `wall_hatching` stay for scripts and files
 - New parameters with neutral defaults: `moment`: `radius`; `moment_arrow` /
   `moment_arrow_pull`: `arrow_length`; `distributed_load`: `label_start`,
   `label_end` (q0/q1 of a trapezoid); `damper`: `cylinder`; `break_line`: `size`,

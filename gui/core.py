@@ -345,6 +345,26 @@ class EditorCore(QObject):
         self.document.rotate(ids, angle_deg, cx, cy,
                              label=f"Rotate {_what(self.document, ids)} by {angle_deg:g}°")
 
+    def scale(self, ids=None, factor=1.0, pivot=None):
+        """Scale objects uniformly about ``pivot`` (default: rotation_pivot)."""
+        ids = self.top_level(self._ids(ids))
+        cx, cy = pivot if pivot is not None else self.rotation_pivot(ids)
+        self.document.scale(ids, factor, cx, cy,
+                            label=f"Scale {_what(self.document, ids)} by {factor:.4g}")
+
+    def drag_handle(self, oid, handle, changes):
+        """Commit a drag of a :class:`~MechanicsSketches.handles.Handle`: one undo step."""
+        what = _what(self.document, [oid])
+        if handle.kind in ("size", "angle"):
+            spec = registry.spec_for(self.document.get(oid))
+            name = handle.label[0] if handle.label else spec.param(handle.params[0]).label
+            label = f"Change {name.replace(' (°)', '').lower()} of {what}"
+        elif handle.kind == "end":
+            label = f"Drag end of {what}"
+        else:
+            label = f"Move point of {oid}"
+        self.set_params([oid], changes, label=label)
+
     def group(self, ids=None, name="Group"):
         """Group objects of the same parent; selects and returns the group id."""
         ids = self.top_level(self._ids(ids))
@@ -480,7 +500,7 @@ class EditorCore(QObject):
 
     # ----------------------------------------------------------------- snapping
     def snap_points(self, exclude=()):
-        """Characteristic points of all objects (anchors, bbox centres, mid points).
+        """Characteristic points of all objects (connection points, bbox centres, mid points).
 
         Returns:
             List of ``(x, y, kind)`` with kind "anchor", "center" or "mid".
@@ -494,7 +514,7 @@ class EditorCore(QObject):
             if oid in excl:
                 continue
             try:
-                anchors = registry.anchor_points(obj)
+                anchors = registry.connection_points(obj)
             except Exception:  # noqa: BLE001 - odd objects of old files
                 anchors = []
             for x, y in anchors:
@@ -505,7 +525,7 @@ class EditorCore(QObject):
             spec = registry.spec_for(obj)
             if obj.get("type") == "line":
                 pass
-            elif spec is None or len(anchors) != 1:
+            elif spec is None or spec.placement != "point":
                 from ..document import object_bounds
                 b = object_bounds(obj)
                 if b is not None:

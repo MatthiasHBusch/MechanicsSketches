@@ -25,7 +25,7 @@ from PyQt5.QtWidgets import (QAction, QActionGroup, QApplication, QDockWidget, Q
 from .. import __version__, registry
 from ..codegen import ScriptError, from_python, to_python
 from ..document import DocumentError, SketchDocument
-from . import autosave, icons, picture
+from . import autosave, icons, picture, reach
 from .agent_panel import AgentPanel
 from .code_panel import CodePanel
 from .core import CLIPBOARD_MIME, EditorCore
@@ -105,9 +105,10 @@ class MainWindow(QMainWindow, HostBase):
         v.cursorMoved.connect(self._cursor_moved)
         v.zoomChanged.connect(self._zoom_changed)
         v.contextMenuRequested.connect(self._canvas_menu)
-        v.fileDropped.connect(self.open_path)
+        v.fileDropped.connect(self._open_dropped)
         v.elementDropped.connect(self._element_dropped)
         self.setAcceptDrops(True)
+        self._looking = False            # in _reachable
 
         self._restore_layout()
         self._update_title()
@@ -303,7 +304,7 @@ class MainWindow(QMainWindow, HostBase):
         m.addActions([self.a_select_all, self.a_select_none])
         m = mb.addMenu(tr("&Insert"))
         cats = {}
-        for name in registry.element_names():
+        for name in registry.element_names(library=True):
             spec = registry.get_spec(name)
             sub = cats.get(spec.category)
             if sub is None:
@@ -783,6 +784,8 @@ class MainWindow(QMainWindow, HostBase):
     def open_path(self, path, ask=True):
         """Open a sketch (.msketch/.json) or import a Python script (.py)."""
         path = os.path.abspath(path)
+        if not self._reachable(path):
+            return False
         if ask and not self.maybe_save():
             return False
         if path.lower().endswith(".py"):
@@ -802,6 +805,32 @@ class MainWindow(QMainWindow, HostBase):
                               ("\n..." if len(doc.load_report) > 20 else ""),
                               "\n".join(doc.load_report))
         return True
+
+    def _reachable(self, path):
+        """Look for the file's drive or server (:mod:`.reach`: the window stays alive). If it does
+        not answer, say so, offer to take the file off the recent files and return False."""
+        if self._looking:                # another file dropped while still looking for the first
+            return False
+
+        def busy():
+            self._msg_timer.stop()       # this message stays until the answer is there
+            self._set_msg(tr("Looking for %s ...") % path, False)
+        self._looking = True
+        try:
+            if reach.reachable(path, busy):
+                return True
+        finally:
+            self._looking = False
+            self.show_status("")
+        title = tr("File not reachable")
+        text = tr("%s\n\nThe drive or server of this file does not answer.") % path
+        if os.path.normcase(path) in map(os.path.normcase, self.settings.recent_files()):
+            if self.dialogs.ask_yes_no(title, text + "\n\n" +
+                                       tr("Remove the file from the list of recent files?")):
+                self.settings.remove_recent(path)
+        else:
+            self.dialogs.error(title, text)
+        return False
 
     def save_file(self):
         doc = self.core.document
@@ -966,11 +995,12 @@ class MainWindow(QMainWindow, HostBase):
         return False
 
     def show_manual(self):
+        """Open the manual that belongs to this copy: the wheel and the setup bring it along."""
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         path = os.path.join(here, "docs_editor.md")
         if os.path.exists(path):
             QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-        else:       # installed copy: the manual is not in the wheel
+        else:       # a copy without its documentation files
             QDesktopServices.openUrl(QUrl(
                 "https://github.com/MatthiasHBusch/MechanicsSketches/blob/main/docs_editor.md"))
 
@@ -986,8 +1016,13 @@ class MainWindow(QMainWindow, HostBase):
     def dropEvent(self, ev):
         for url in ev.mimeData().urls():
             if url.isLocalFile():
-                self.open_path(url.toLocalFile())
+                self._open_dropped(url.toLocalFile())
                 break
+
+    def _open_dropped(self, path):
+        """Open a dropped file once the drop is over: until the drop handler returns, the program
+        the file comes from (Explorer) waits, and opening may ask or report something."""
+        QTimer.singleShot(0, lambda: self.open_path(path))
 
     # ============================================================ closing
     def closeEvent(self, ev):

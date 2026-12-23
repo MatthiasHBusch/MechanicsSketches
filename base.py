@@ -496,8 +496,11 @@ def scale(obj_or_list, cx, cy, factor, scale_linewidth=False):
     Texts move and their ``fontsize`` is scaled (a missing ``fontsize`` is
     taken as 20, the renderers' default). Line widths are scaled only if
     ``scale_linewidth`` is True. A component (group with ``c_type``) cannot
-    express an arbitrary scaling in its parameters, so its scaled copy is
-    returned as a plain group (``c_type``/``c_params`` removed).
+    express every such scaling in its parameters (its line widths belong to
+    its size), so its scaled copy is returned as a plain group
+    (``c_type``/``c_params`` removed). To scale a component as a component,
+    line widths included, use ``registry.scale_component`` or the ``scale``
+    operation of a ``SketchDocument``.
 
     Args:
         obj_or_list: One object dict, or a list/tuple of them.
@@ -521,27 +524,27 @@ def scale(obj_or_list, cx, cy, factor, scale_linewidth=False):
             o["x"] = [cx + (x - cx)*factor for x in o["x"]]
             o["y"] = [cy + (y - cy)*factor for y in o["y"]]
             if scale_linewidth:
-                o["lw"] *= factor
+                o["lw"] = o.get("lw", 1.0) * factor
         elif o["type"] == "circle":
             o["x"] = cx + (o["x"] - cx)*factor
             o["y"] = cy + (o["y"] - cy)*factor
             o["r"] *= factor
             if scale_linewidth:
-                o["lw"] *= factor
+                o["lw"] = o.get("lw", 1.0) * factor
         elif o["type"] in ("polygon", "polyline"):
             o["points"] = [(cx + (x - cx)*factor, cy + (y - cy)*factor) for x, y in o["points"]]
             if scale_linewidth:
-                o["lw"] *= factor
+                o["lw"] = o.get("lw", 1.0) * factor
         elif o["type"] == "arc":
             o["x"], o["y"] = (cx + (o["x"] - cx)*factor, cy + (o["y"] - cy)*factor)
             o["width"], o["height"] = (o["width"] * factor, o["height"] * factor)
             if scale_linewidth:
-                o["lw"] *= factor
+                o["lw"] = o.get("lw", 1.0) * factor
         elif o["type"] == "ellipse":
             o["x"], o["y"] = (cx + (o["x"] - cx)*factor, cy + (o["y"] - cy)*factor)
             o["rx"], o["ry"] = (o["rx"] * factor, o["ry"] * factor)
             if scale_linewidth:
-                o["lw"] *= factor
+                o["lw"] = o.get("lw", 1.0) * factor
         elif o["type"] == "text":
             o["x"] = cx + (o["x"] - cx)*factor
             o["y"] = cy + (o["y"] - cy)*factor

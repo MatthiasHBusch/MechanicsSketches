@@ -133,7 +133,7 @@ Coordinates are sketch units with **y up**; angles in degrees, counter-clockwise
 | `ms_catalogue` | look | The elements (beam, supports, forces, loads, dimensions, ...) and, per element, every parameter with unit and default. |
 | `ms_help` | look | This page and the agent's reference pages (workflow, operations, scripting, the library manual). |
 | `ms_show` | steer | Select objects, zoom, mark things with short texts, leave a note - in one call. |
-| `ms_edit` | edit | A batch of operations (add, update, remove, move, rotate, duplicate, group, ...) as one undo step. |
+| `ms_edit` | edit | A batch of operations (add, update, remove, move, rotate, scale, duplicate, group, ...) as one undo step. |
 | `ms_run_script` | edit | Python code against the open sketch (loops, computed geometry), as one undo step. Runs with your rights. |
 | `ms_undo` | edit | Undo (or redo) the agent's own last step. |
 | `ms_save` | edit | Save, or save as. |

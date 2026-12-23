@@ -191,6 +191,12 @@ def element_icon(name, size=ICON_SIZE):
     return icon
 
 
+def _hidden_labels(name):
+    """Names of the hidden elements ``name`` stands for ("Bodenschraffur"), for the search."""
+    hidden = (registry.get_spec(n) for n in registry.element_names())
+    return [text for s in hidden if s.superseded_by == name for text in (s.label_en, s.label_de)]
+
+
 class _Tree(QTreeWidget):
     """The list: rows a little taller than text, icons drawn completely inside them."""
 
@@ -268,7 +274,7 @@ class LibraryPanel(QWidget):
 
     def _populate(self):
         cats = {}
-        for name in registry.element_names():
+        for name in registry.element_names(library=True):
             spec = registry.get_spec(name)
             cat = cats.get(spec.category)
             if cat is None:
@@ -299,7 +305,7 @@ class LibraryPanel(QWidget):
             self._fit_rows()
 
     def names(self):
-        """Element names in the library (all registry entries)."""
+        """Element names in the library (the registry entries with ``in_library``)."""
         return list(self._items)
 
     def _filter(self, text):
@@ -307,7 +313,7 @@ class LibraryPanel(QWidget):
         for name, item in self._items.items():
             spec = registry.get_spec(name)
             hay = " ".join([name, spec.label_en, spec.label_de, spec.summary,
-                            spec.category]).lower()
+                            spec.category] + _hidden_labels(name)).lower()
             item.setHidden(not all(w in hay for w in words))
         for i in range(self.tree.topLevelItemCount()):
             cat = self.tree.topLevelItem(i)

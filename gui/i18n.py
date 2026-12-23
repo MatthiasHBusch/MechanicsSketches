@@ -174,4 +174,25 @@ GERMAN = {
     "Click start point and end point (or drag) of %s. Shift: 15° steps.":
         "Anfangs- und Endpunkt von %s klicken (oder ziehen). Umschalt: 15°-Schritte.",
     "Agent: %s": "Agent: %s", "Recovered sketch": "Wiederhergestellte Skizze",
+    # direct manipulation on the canvas (handles, frame, rotating)
+    "Drag to resize, the proportions stay. Fixed: %s (Shift: %s). Alt: without steps.":
+        "Ziehen ändert die Größe, die Proportionen bleiben. Fest: %s (Umschalt: %s). "
+        "Alt: ohne Stufen.",
+    "Fixed: %s": "Fest: %s", "reference point": "Bezugspunkt",
+    "opposite corner": "gegenüberliegende Ecke", "centre": "Mitte",
+    # files on drives and servers that do not answer
+    "Looking for %s ...": "Suche %s ...", "File not reachable": "Datei nicht erreichbar",
+    "%s\n\nThe drive or server of this file does not answer.":
+        "%s\n\nDas Laufwerk oder der Server dieser Datei antwortet nicht.",
+    "Remove the file from the list of recent files?":
+        "Die Datei aus der Liste „Zuletzt geöffnet“ entfernen?",
+    "Drag to rotate. Shift: 15° steps, Alt: free.":
+        "Ziehen dreht. Umschalt: 15°-Schritte, Alt: frei.",
+    "Drag to change: %s": "Ziehen ändert: %s",
+    "Drag this end, the other one stays. Shift: 15° steps, Alt: free.":
+        "Dieses Ende ziehen, das andere bleibt stehen. Umschalt: 15°-Schritte, Alt: frei.",
+    "Drag this corner.": "Diese Ecke ziehen.",
+    "Drag to move the point.": "Ziehen verschiebt den Punkt.",
+    "Length = %s   Angle = %s°": "Länge = %s   Winkel = %s°",
+    "Size × %s": "Größe × %s",
 }

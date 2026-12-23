@@ -208,6 +208,18 @@ class SketchScene(QGraphicsScene):
             self._remove(item)
         self._previews = []
 
+    def preview_rects(self):
+        """Bounding rect of each preview object (sketch units)."""
+        out = []
+        for item in self._previews:
+            rect = None
+            for it in drawing_items(item):
+                r = it.sceneBoundingRect()
+                rect = r if rect is None else rect.united(r)
+            if rect is not None:
+                out.append(rect)
+        return out
+
     # --------------------------------------------------------------- queries
     def top_items(self):
         """Top-level object items in drawing order."""
@@ -310,6 +322,17 @@ class SketchScene(QGraphicsScene):
             it = self._by_id.get(oid)
             if it is not None:
                 it.set_drag_offset(dx, dy)
+
+    def set_scaling(self, ids, factor, cx, cy):
+        """Show the objects scaled about (cx, cy) (live resizing); factor 1 resets.
+
+        The items are transformed, not rebuilt: a label at a new size would be typeset
+        by LaTeX again at every mouse move.
+        """
+        for oid in ids:
+            it = self._by_id.get(oid)
+            if it is not None:
+                it.set_drag_scale(factor, cx, cy)
 
     def set_hidden(self, ids, hidden):
         """Hide or show the drawing of objects (while a preview replaces them)."""

@@ -194,7 +194,7 @@ REVISION = {"type": "integer", "minimum": 0,
 LABEL = {"type": "string", "minLength": 1, "maxLength": 80,
          "description": "a few words for the undo history and the Agent panel, in the user's language, e.g. "
                         "\"Streckenlast ergänzt\"; shown as \"Agent: <label>\""}
-OPS = ["add", "update", "remove", "move", "rotate", "duplicate", "reorder", "group", "ungroup", "rename",
+OPS = ["add", "update", "remove", "move", "rotate", "scale", "duplicate", "reorder", "group", "ungroup", "rename",
        "set_sketch", "replace"]
 HELP_TOPICS = {
     "workflow": "How to work with the editor through these tools: the steps, conventions and typical sizes",
@@ -353,6 +353,7 @@ def _tools():
              "{\"op\": \"update\", \"id\": \"e3\", \"params\": {\"angle_deg\": 90}}; "
              "{\"op\": \"remove\", \"ids\": [\"e3\"]}; {\"op\": \"move\", \"ids\": [...], \"dx\": 10, \"dy\": 0}; "
              "{\"op\": \"rotate\", \"ids\": [...], \"angle_deg\": 90, \"cx\": 0, \"cy\": 0}; "
+             "{\"op\": \"scale\", \"ids\": [...], \"factor\": 1.5} (about \"cx\", \"cy\"; keeps proportions); "
              "{\"op\": \"duplicate\", \"ids\": [...], \"dx\": 30, \"dy\": 0}; "
              "{\"op\": \"reorder\", \"ids\": [...], \"to\": \"front\"}; {\"op\": \"group\", \"ids\": [...], "
              "\"name\": \"...\"}; {\"op\": \"ungroup\", \"id\": \"e9\"}; {\"op\": \"rename\", \"id\": \"e3\", "
@@ -1036,6 +1037,7 @@ with its index (counted from 0). Coordinates in sketch units (y up), angles in d
 | remove | `ids` | - |
 | move | `ids`, `dx`, `dy` | - |
 | rotate | `ids`, `angle_deg`, optional `cx`, `cy` (default: centre of their bounding box) | - |
+| scale | `ids`, `factor` (> 0), optional `cx`, `cy` (fixed point; default: centre of their bounding box) | - |
 | duplicate | `ids`, `dx`, `dy` (+ `ref` for the first copy) | ids |
 | reorder | `ids`, `to`: "front", "back", "up", "down" or an index | - |
 | group | `ids`, `name` (+ `ref`) | 1 id |
@@ -1047,6 +1049,12 @@ with its index (counted from 0). Coordinates in sketch units (y up), angles in d
 `params` are the element's parameters as `ms_catalogue(names=[type])` lists them; unknown names and values out
 of range are refused with a suggestion ("unknown parameter 'cX' (did you mean 'cx'?)"). `update` changes only
 the parameters given.
+
+`scale` makes objects larger or smaller in proportion: positions, lengths, text heights and line widths. Elements
+stay elements; their `scale_factor` and every parameter in sketch units (coordinates, `length`, `radius`, `fontsize`,
+label offsets ...) are multiplied, angles, counts and values in units of scale_factor (`arrow_length`, `width` of a
+spring ...) stay. Give `cx`, `cy` to keep a point where it is, e.g. the hinge of a support. To change one size
+only, `update` that parameter; to enlarge only the symbol of a beam, `update` its `scale_factor`.
 
 **References inside a batch.** `"ref": "b"` on an add, duplicate or group lets later operations of the same batch
 name the new object `"@b"`:

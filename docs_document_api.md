@@ -7,6 +7,7 @@ docstring with an example; this page is the map.
 
 ```
 registry.py   what exists: elements, primitives, parameters (validate, create, regenerate)
+handles.py    drag handles of every element: position, and what dragging one changes
 document.py   the one editable sketch: ids, operations, undo/redo, revisions, events, files
 codegen.py    sketch <-> Python script; run code against a document
 expressions.py safe formula strings for 'expr' parameters ("0.5 - t", "sin(pi*t)")
@@ -23,6 +24,7 @@ Rule: **the GUI, the code panel and the MCP server change a sketch only through
 from MechanicsSketches import registry
 
 registry.element_names(kind=None, category=None)  # ["pinned_support", ...]; kind "component"/"primitive"
+registry.element_names(library=True)               # only what the editor offers (spec.in_library)
 spec = registry.get_spec("force")                 # also "Kraft", "add_force", "make_force"
 spec.label_en, spec.label_de, spec.category, spec.summary
 spec.params            # tuple of ParamSpec in make_* signature order
@@ -36,6 +38,7 @@ p.default, p.required, p.optional, p.none_means   # optional: None allowed, none
 p.choices, p.min, p.max, p.min_exclusive, p.step
 p.role      # x y angle length scale offset fontsize annotation color style shape count layer
             #   - for handles, snapping and form widgets
+p.scaling   # "position" | "length" | "" - what a uniform scaling does to the value (see scale_params)
 p.group     # Geometry | Annotation | Style | Advanced  (property form sections)
 p.doc       # one sentence with the unit ("Direction in degrees, CCW; 0 = pointing down ...")
 p.check(value) -> (normalised, problem_or_None)
@@ -54,6 +57,17 @@ registry.default_name(c_type, params)        # the automatic display name
 registry.object_kind(obj)                    # "component" | "primitive" | "group" | "unknown_component" | "unknown"
 registry.anchor_points(obj); registry.translate_component(obj, dx, dy)
 registry.rotate_component(obj, angle_deg, cx, cy)
+registry.scale_component(obj, factor, cx, cy)       # still a component (base.scale gives a plain group)
+registry.scale_params(c_type, params, factor, cx, cy)  # only the parameters that change
+
+for h in registry.handles(obj):                     # what the editor lets the user drag
+    h.name, h.kind, h.x, h.y                        # "tip", "end", 90.0, 0.0
+    h.params, h.fixed, h.value                      # parameters a drag changes; the point that stays; size
+changes = registry.drag_handle(obj, "tip", 60, 60)  # {"length": ..., "angle_deg": ..., "cx": ...}
+doc.update(oid, changes)
+registry.connection_points(obj)                     # points that snap onto other objects
+registry.reference_point(obj)                       # the one point an element hangs on, or None
+registry.direction(obj)                             # angle an object is turned by, or None
 ```
 
 Notes
@@ -68,6 +82,16 @@ Notes
   `sin cos tan exp log sqrt abs min max ...`, constants `pi e tau`) or, in
   scripts, a callable. Callables are stored sampled (101 points, compressed
   to a constant or two points when possible), so the file stays JSON.
+* Handles: kinds `anchor` (a defining point), `end` (the other end stays; length,
+  angle and the stored point follow), `point` (polygon corner), `size` and
+  `angle` (one number; `drag_handle(..., snap=f)` rounds it). The functions are
+  exact inverses of the drawing: dragging a handle onto its own place changes
+  nothing, and an impossible drag is limited to valid parameters. Useful for an
+  agent, too: "make the arrow end at (120, 40)" needs no trigonometry.
+* `spec.in_library` is False for `ground_hatching` and `wall_hatching`
+  (`spec.superseded_by` = `"fixed_support"`): the editor's library and Insert
+  menu leave them out; everything else - scripts, files, `create`, the
+  catalogue, agents - treats them like any element.
 * Plain groups have no parameters; unknown `c_type`s (files from newer
   versions) are treated as plain groups and are never dropped.
 * A drift test keeps the registry equal to the `make_*` signatures: adding a
@@ -100,12 +124,19 @@ the file (`format: 2`, `next_id`) and never reused, not even after undo.
 | `remove(ids)` | `{"op":"remove","ids":["e7"]}` | - |
 | `move(ids, dx, dy)` | `{"op":"move","ids":[...],"dx":10,"dy":0}` | - |
 | `rotate(ids, angle_deg, cx, cy)` | `{"op":"rotate",...}` (centre default: bbox centre) | - |
+| `scale(ids, factor, cx, cy)` | `{"op":"scale","ids":[...],"factor":1.5}` (fixed point default: bbox centre) | - |
 | `duplicate(ids, dx, dy)` | `{"op":"duplicate",...}` | new ids |
 | `reorder(ids, to)` | `to`: `"front"`, `"back"`, `"up"`, `"down"`, index | - |
 | `group(ids, name)` / `ungroup(id, explode=False)` | `explode` turns a component into primitives | group id / child ids |
 | `rename(id, name)` | | - |
 | `set_sketch(name, parameters)` | | - |
 | `replace(sketch)` | keeps ids that still exist; unchanged objects stay identical | - |
+
+`scale` scales everything the objects draw, text heights and line widths
+included. An element stays an element: its coordinates move, `scale_factor`
+and every parameter in sketch units are multiplied; multiples of
+`scale_factor` (`arrow_length`, spring `width` ...), angles and counts stay
+(`ParamSpec.scaling`; `tests/test_scale.py` checks every element).
 
 Every method also takes `label=`, `author=` (`"user"`, `"agent"`,
 `"script"`) and `expect_revision=`.
