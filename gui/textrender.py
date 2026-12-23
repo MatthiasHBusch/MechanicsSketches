@@ -16,11 +16,14 @@ component's items on every parameter change, so results are cached by
 """
 
 import logging
+import math
 import re
+import struct
 from collections import OrderedDict
 from io import BytesIO
 
-from .qt import QByteArray, QSvgRenderer, font_families
+from .qt import (QByteArray, QFontMetricsF, QGuiApplication, QRawFont, QSvgRenderer, QTextBlockFormat,
+                 QTextCursor, font_families)
 
 log = logging.getLogger(__name__)
 
@@ -164,6 +167,61 @@ def get_math_font():
     return ""
 
 
+#: Pixel size plain labels are laid out in (GText then scales them down).
+QT_TEXT_PX = 200
+#: (ascent, descent, line gap) of Times New Roman at that size on a Windows display: Windows takes
+#: them from a table of its own (VDMX) there, which the general rule below does not know.
+_TIMES_ON_WINDOWS = (180, 45, 8)
+
+
+def _qt5_line(font):
+    """(ascent, descent, line gap) of a font in the whole pixels Qt 5 works with, or None.
+
+    Qt 5 asks Windows on a real display and FreeType on the offscreen platform; both derive the
+    numbers from the tables "hhea" and "OS/2" of the font file, each with its own rounding.
+    """
+    windows = QGuiApplication.platformName() == "windows"
+    if windows and font.family() == "Times New Roman" and font.pixelSize() == QT_TEXT_PX:
+        return _TIMES_ON_WINDOWS
+    raw = QRawFont.fromFont(font)
+    hhea, os2 = bytes(raw.fontTable("hhea")), bytes(raw.fontTable("OS/2"))
+    if len(hhea) < 10 or len(os2) < 78:
+        return None
+    k = font.pixelSize() / raw.unitsPerEm()
+    ascent, descent, gap = struct.unpack(">hhh", hhea[4:10])
+    if windows:
+        up, down = struct.unpack(">HH", os2[74:78])
+        gap -= up + down - (ascent - descent)
+        return tuple(max(0, math.floor(k * v + 0.5)) for v in (up, down, gap))
+    up, down = math.ceil(k * ascent), math.ceil(-k * descent)
+    return up, down, math.floor(k * (ascent - descent + gap) + 0.5) - up - down
+
+
+def use_qt5_lines(item):
+    """Give the lines of a QGraphicsTextItem under Qt 6 the height they have under Qt 5.
+
+    The line height of a plain label is its font size in the sketch, and Qt 6 measures lines without
+    the font's line gap: Times New Roman of 200 pixels is 230 high in Qt 5 and 221 in Qt 6. Every
+    plain label would come out 4 % larger and a little higher than in the sketches drawn so far.
+    """
+    line = _qt5_line(item.font())
+    if line is None:
+        return
+    now = QFontMetricsF(item.font())
+    missing = line[0] + line[1] + max(line[2], 0) - math.ceil(now.height() + max(now.leading(), 0))
+    block = QTextBlockFormat()
+    block.setLineHeight(missing, QTextBlockFormat.LineHeightTypes.LineDistanceHeight.value)
+    cursor = QTextCursor(item.document())
+    cursor.select(QTextCursor.SelectionType.Document)
+    cursor.mergeBlockFormat(block)
+    # the same border around the text, but the baseline as far down as in Qt 5
+    frame = item.document().rootFrame()
+    border, lower = frame.frameFormat(), line[0] - now.ascent()
+    border.setTopMargin(border.topMargin() + lower)
+    border.setBottomMargin(border.bottomMargin() - lower)
+    frame.setFrameFormat(border)
+
+
 def _typeset(mode, text, fontsize, color):
     if mode == "mpl_latex":
         result = render_mpl_svg(text, fontsize, color, use_latex=True)
@@ -202,6 +260,10 @@ def typeset_svg(mode, text, fontsize, color):
     entry = None
     if result:
         svg_data, w, h = result
+        # Glyphs are filled, not stroked. Qt 6.11 and 6.12 stroke them all the same in PDFs - also
+        # matplotlib's invisible page background, a black frame around the label - unless the
+        # inherited line width is 0. (Elements that have a stroke state its width themselves.)
+        svg_data = svg_data.replace(b"<svg ", b'<svg stroke-width="0" ', 1)
         entry = (QSvgRenderer(QByteArray(svg_data)), w, h)
     _svg_cache[key] = entry
     while len(_svg_cache) > _CACHE_SIZE:

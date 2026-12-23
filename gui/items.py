@@ -24,7 +24,7 @@ flips y. Line widths and font sizes are in sketch units as well.
 import math
 
 from . import textrender
-from .qt import (QBrush, QColor, QFont, QGraphicsEllipseItem, QGraphicsItem, QGraphicsItemGroup,
+from .qt import (QT6, QBrush, QColor, QFont, QGraphicsEllipseItem, QGraphicsItem, QGraphicsItemGroup,
                  QGraphicsLineItem, QGraphicsPathItem, QGraphicsPolygonItem, QGraphicsSvgItem,
                  QGraphicsTextItem, QPainterPath, QPen, QPointF, QPolygonF, QRectF, Qt, QTransform)
 
@@ -278,13 +278,16 @@ class GText(SketchItemMixin, QGraphicsItemGroup):
 
         if not item:  # Qt native text (or fallback)
             item = QGraphicsTextItem(text)
+            item.setDefaultTextColor(QColor("black"))      # not the desktop's (white in dark mode)
             f = item.font()
             math_font = textrender.get_math_font()
             if math_font:
                 f.setFamily(math_font)
-            f.setPixelSize(200)                       # render big, scale down: quality
+            f.setPixelSize(textrender.QT_TEXT_PX)     # render big, scale down: quality
             f.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
             item.setFont(f)
+            if QT6:
+                textrender.use_qt5_lines(item)
             rect = item.boundingRect()
             actual_px = rect.height()
             scale_factor = target_height / actual_px if actual_px > 0 else 1.0

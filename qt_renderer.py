@@ -78,7 +78,8 @@ _setup_font_directory()
 # Qt is optional - allows package to be imported even without it
 _qt_problem = None
 try:
-    from .gui.qt import (QApplication, QImage, QMarginsF, QPageSize, QPainter, QPrinter, QRectF, QSizeF,
+    from .gui.qt import (QT6, QApplication, QGraphicsPathItem, QImage, QMarginsF, QPageSize, QPainter,
+                         QPainterPath, QPainterPathStroker, QPen, QPrinter, QRectF, QSizeF,
                          QSvgGenerator, Qt)
     # No QApplication is created at import: it would bind the whole process to
     # the "offscreen" platform, and the editor (``python -m
@@ -158,6 +159,54 @@ def _get_scene_bounds(scene, margin=0.05):
 # Core Rendering Functions (shared by editor and headless API)
 # =============================================================================
 
+class _Qt5Hairlines:
+    """Lines of width 0 in PDFs as Qt 5 writes them, while a scene is painted with Qt 6.
+
+    Qt 5 writes the outline of the line as a filled shape practically without area; Qt 6 writes a
+    stroke of width 0, which PDF defines as the thinnest line of the device. Chrome, Edge and other
+    viewers show the first as nothing or as a faint line and the second as a black one - around
+    every surface drawn with ``linewidth=0``, where no outline was wanted.
+    """
+    WIDTH = 0.004        # sketch units, what Qt 5 comes to
+
+    def __init__(self, scene):
+        self.scene = scene
+        self.changed = []
+
+    def __enter__(self):
+        for item in self.scene.items() if QT6 else ():
+            if not hasattr(item, "pen") or item.pen().widthF() > 0:
+                continue
+            pen, path = item.pen(), QPainterPath()
+            if hasattr(item, "line"):
+                path.moveTo(item.line().p1())
+                path.lineTo(item.line().p2())
+            elif hasattr(item, "polygon"):
+                path.addPolygon(item.polygon())
+                path.closeSubpath()
+            elif hasattr(item, "path"):
+                path = item.path()
+            else:
+                path.addEllipse(item.rect())
+            stroker = QPainterPathStroker(pen)
+            stroker.setWidth(self.WIDTH)
+            outline = QGraphicsPathItem(stroker.createStroke(path))
+            outline.setPen(QPen(Qt.PenStyle.NoPen))
+            outline.setBrush(pen.brush())
+            outline.setTransform(item.sceneTransform())
+            outline.setOpacity(item.opacity())
+            outline.setVisible(item.isVisible())
+            outline.setZValue(item.zValue() + 5e-8)          # between it and the next item (gui.scene.Z_EPS)
+            self.scene.addItem(outline)
+            item.setPen(QPen(Qt.PenStyle.NoPen))
+            self.changed.append((item, pen, outline))
+
+    def __exit__(self, *exc):
+        for item, pen, outline in self.changed:
+            self.scene.removeItem(outline)
+            item.setPen(pen)
+
+
 def render_scene_to_pdf(scene, filename, margin=0.05):
     """
     Render a QGraphicsScene to vector PDF.
@@ -195,8 +244,11 @@ def render_scene_to_pdf(scene, filename, margin=0.05):
             f"Check that the path is writable and not in use."
         )
     
-    # Get the actual page rect we're painting to
-    page_rect = printer.pageRect(QPrinter.Unit.DevicePixel)
+    # The page in device pixels. Not printer.pageRect(): Qt 5 rounds there, Qt 6 cuts off, and
+    # the drawing would get another size (by up to one pixel of 1/1200 inch).
+    points = printer.pageLayout().pageSize().sizePoints()
+    k = printer.resolution() / 72.0
+    page_rect = QRectF(0, 0, int(points.width() * k + 0.5), int(points.height() * k + 0.5))
     
     # Apply Y-flip transformation to match editor view orientation
     painter.translate(0, page_rect.height())
@@ -204,7 +256,8 @@ def render_scene_to_pdf(scene, filename, margin=0.05):
     
     # Define target rectangle (full page) and render
     target_rect = QRectF(0, 0, page_rect.width(), page_rect.height())
-    scene.render(painter, target_rect, bounds)
+    with _Qt5Hairlines(scene):
+        scene.render(painter, target_rect, bounds)
     painter.end()
 
 
