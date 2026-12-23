@@ -77,6 +77,9 @@
   `rigid_corner` closes the joint of the two members; `cut_forces` heads as `moment`
 
 ### Fixed
+- Windows Setup: the installed editor crashed seconds after a Save, Open or Export
+  dialog appeared on machines with recent shell extensions (e.g. Nextcloud); the Setup
+  now ships one current Visual C++ runtime instead of the 2020 copy inside PyQt5
 - `cut_forces` with `face="negative"`: the moment was drawn with the wrong sense
   (mirroring reversed it twice); Q and M labels no longer overlap there
 - `linestyle="--"`, `":"`, `"-."` were drawn solid (now normalised to the names)
