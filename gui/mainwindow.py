@@ -995,11 +995,12 @@ class MainWindow(QMainWindow, HostBase):
         return False
 
     def show_manual(self):
+        """Open the manual that belongs to this copy: the wheel and the setup bring it along."""
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         path = os.path.join(here, "docs_editor.md")
         if os.path.exists(path):
             QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-        else:       # installed copy: the manual is not in the wheel
+        else:       # a copy without its documentation files
             QDesktopServices.openUrl(QUrl(
                 "https://github.com/MatthiasHBusch/MechanicsSketches/blob/main/docs_editor.md"))
 

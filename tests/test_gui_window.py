@@ -12,6 +12,7 @@ from the document (it must never drift).
 """
 import json
 import math
+import os
 
 import pytest
 from PyQt5.QtCore import QPointF, Qt
@@ -841,3 +842,18 @@ def test_no_keyboard_shortcut_is_ambiguous(win):
     assert not {k: v for k, v in owners.items() if len(v) > 1}
     redo = {ks.toString(QKeySequence.PortableText) for ks in win.a_redo.shortcuts()}
     assert {"Ctrl+Y", "Ctrl+Shift+Z"} <= redo
+
+
+def test_f1_opens_the_manual_of_this_copy(win, monkeypatch):
+    """Installed copies have it, too: pyproject.toml puts docs*.md next to the modules."""
+    from MechanicsSketches.gui import mainwindow
+    opened = []
+    monkeypatch.setattr(mainwindow.QDesktopServices, "openUrl", lambda url: opened.append(url) or True)
+    assert "F1" in [s.toString() for s in win.a_manual.shortcuts()]
+    win.a_manual.trigger()
+    package = os.path.dirname(os.path.abspath(registry.__file__))
+    assert len(opened) == 1
+    assert os.path.samefile(opened[0].toLocalFile(), os.path.join(package, "docs_editor.md"))
+    repository = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(repository, "pyproject.toml"), encoding="utf-8") as f:
+        assert '"/docs*.md"' in f.read()
