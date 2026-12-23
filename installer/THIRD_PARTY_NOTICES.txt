@@ -25,8 +25,9 @@ Source code
   - MechanicsSketches, and the scripts that build this installer from it (the folder installer/ of the
     repository): {repo}, the release tag v{version}
     (this installation was built from {source}).
-  - Qt {qt}, PySide6 {pyside6} and shiboken6 {shiboken6}: these complete source archives, unchanged as The Qt Company
-    publishes them, are next to the Setup on the page of its release, {repo}/releases/tag/v{version}
+  - Qt {qt}, PySide6 {pyside6} and shiboken6 {shiboken6}: the complete source archives, unchanged as The Qt Company
+    publishes them, are next to the Setup on the page of its release,
+    {repo}/releases/tag/v{version}
 {archives}
     The Qt Company offers them, too:
     https://download.qt.io/archive/qt/{qt_series}/{qt}/submodules/ and
