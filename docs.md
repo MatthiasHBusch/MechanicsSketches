@@ -1,6 +1,6 @@
 # MechanicsSketches Documentation
 
-**MechanicsSketches** is a Python library for creating, editing, and rendering technical sketches for engineering mechanics. It provides a programmatic API for building sketches composed of primitives and pre-built mechanical components, a Qt-based renderer (with matplotlib fallback) supporting PDF/PNG/SVG output, and a graphical editor built with PyQt5.
+**MechanicsSketches** is a Python library for creating, editing, and rendering technical sketches for engineering mechanics. It provides a programmatic API for building sketches composed of primitives and pre-built mechanical components, a Qt-based renderer (with matplotlib fallback) supporting PDF/PNG/SVG output, and a graphical editor built with Qt (PySide6 or PyQt5).
 
 ---
 
